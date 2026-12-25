@@ -57,8 +57,9 @@ It prints the file's name and `OK`. On Windows, run this in PowerShell and compa
 Get-FileHash .\maison-<version>.msi
 ```
 
-GitHub also keeps a signed record of where each file was built. With the [GitHub CLI](https://cli.github.com), check it
-with `gh attestation verify <file> --repo archrival2/maison`.
+GitHub also keeps a signed record of where each file was built. With the [GitHub CLI](https://cli.github.com) 2.49 or
+newer, check it with `gh attestation verify <file> --repo archrival2/maison`. Some Linux distributions have an older
+version.
 
 ## Set up the first machine
 
