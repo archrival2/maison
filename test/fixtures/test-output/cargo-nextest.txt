@@ -1,0 +1,28 @@
+────────────
+    Starting 2 tests across 1 binary
+        PASS [   0.004s] (1/2) calc-rust tests::adds
+        FAIL [   0.004s] (2/2) calc-rust tests::subtracts_seeded_failure
+  stdout ───
+
+    running 1 test
+    test tests::subtracts_seeded_failure ... FAILED
+
+    failures:
+
+    failures:
+        tests::subtracts_seeded_failure
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+  stderr ───
+
+    thread 'tests::subtracts_seeded_failure' (1234) panicked at src/lib.rs:16:9:
+    assertion `left == right` failed
+      left: 1
+     right: 3
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+────────────
+     Summary [   0.004s] 2 tests run: 1 passed, 1 failed, 0 skipped
+        FAIL [   0.004s] (2/2) calc-rust tests::subtracts_seeded_failure
+error: test run failed

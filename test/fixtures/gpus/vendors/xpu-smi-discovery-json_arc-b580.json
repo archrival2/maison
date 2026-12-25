@@ -1,0 +1,15 @@
+{
+    "device_list": [
+        {
+            "device_function_type": "physical",
+            "device_id": 0,
+            "device_name": "Intel(R) Arc(TM) B580 Graphics",
+            "device_type": "GPU",
+            "drm_device": "/dev/dri/card2",
+            "pci_bdf_address": "0000:09:00.0",
+            "pci_device_id": "0xe20b",
+            "uuid": "00000000-0000-0000-0000-000000000000",
+            "vendor_name": "Intel(R) Corporation"
+        }
+    ]
+}

@@ -1,0 +1,35 @@
+#!/bin/sh
+# maison prerm: on removal (not an upgrade), remove each user's Maison services; their data and work folders are
+# kept (`maison setup uninstall --remove-data` removes those, by hand).
+set -e
+ROOT="${DPKG_ROOT:-}"
+[ "$1" = remove ] || exit 0
+rm -f "$ROOT/opt/maison/previous.json"
+[ -z "$ROOT" ] || exit 0
+# Node: on PATH, else where Node's own tarball and the distributions put it (a maintainer script's PATH isn't the
+# user's). NODE is the first supported one; ANY_NODE the first found at all.
+NODE= ANY_NODE=
+for n in "$(command -v node 2>/dev/null || true)" /usr/local/bin/node /usr/bin/node /usr/bin/nodejs; do
+  [ -n "$n" ] && [ -x "$n" ] || continue
+  [ -n "$ANY_NODE" ] || ANY_NODE=$n
+  if "$n" -e '@NODE_CHECK@' 2>/dev/null; then NODE=$n; break; fi
+done
+[ -n "$NODE" ] || { echo "maison: no supported Node; services, if any, are left: systemctl --user disable --now maison-worker maison-coordinator" >&2; exit 0; }
+units=$("$NODE" /opt/maison/lib/maison.mjs setup status --all-users --json 2>/dev/null) || { echo "maison: couldn't list the services; remove them with: maison setup uninstall (before removing the package)" >&2; exit 0; }
+printf '%s' "$units" | "$NODE" -e 'let d = ""; process.stdin.on("data", (c) => (d += c)).on("end", () => {
+  let l = []; try { l = JSON.parse(d); } catch {} if (!Array.isArray(l)) l = l.services ?? [];
+  const seen = new Set();
+  for (const u of l) if (/^[a-z_][a-z0-9_.-]*$/i.test(u.user) && /^(worker|coordinator|both)$/.test(u.role) && !seen.has(u.user + u.role)) { seen.add(u.user + u.role); console.log(u.user, u.role); }
+})' | {
+  n=0
+  while read -r user role; do
+    n=$((n + 1))
+    uid=$(id -u "$user" 2>/dev/null) || continue
+    home=$(getent passwd "$user" | cut -d: -f6)
+    runuser -u "$user" -- env HOME="$home" XDG_RUNTIME_DIR="/run/user/$uid" "$NODE" /opt/maison/lib/maison.mjs setup uninstall --role "$role" --yes \
+      && echo "maison: removed the $role service of $user (data kept)" \
+      || echo "maison: couldn't remove the $role service of $user; as $user run: maison setup uninstall --role $role" >&2
+  done
+  [ "$n" -gt 0 ] || echo "maison: no user has Maison services, so none was removed (data folders are kept)"
+}
+exit 0

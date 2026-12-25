@@ -1,0 +1,7 @@
+{
+  "failing": [
+    "saves an order and reads it back"
+  ],
+  "rootCause": "No database is listening on 127.0.0.1:5432, so the store test cannot connect.",
+  "keyLocation": "src/db.mjs:22"
+}

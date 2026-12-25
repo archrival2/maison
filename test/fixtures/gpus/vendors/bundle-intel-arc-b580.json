@@ -1,0 +1,31 @@
+{
+  "about": "xpu-smi-discovery-json_arc-b580.json, vulkaninfo-summary_linux-mesa_arc-b580.txt, clinfo-l_intel-neo_b580-discrete-plus-cpu-runtime.txt; ids from them",
+  "v": 1,
+  "platform": "linux",
+  "ramMB": 32000,
+  "files": {
+    "/sys/class/drm/card1/device/vendor": "0x8086\n",
+    "/sys/class/drm/card1/device/device": "0xe20b\n",
+    "/sys/class/drm/card1/device/class": "0x030000\n",
+    "/sys/class/drm/card1/device/uevent": "DRIVER=xe",
+    "pci.ids": "8086  Intel Corporation\n\te20b  Battlemage G21 [Arc B580]"
+  },
+  "exists": [
+    "/usr/lib/x86_64-linux-gnu/libze_loader.so.1",
+    "/usr/lib/x86_64-linux-gnu/libze_intel_gpu.so.1"
+  ],
+  "cmds": {
+    "xpu-smi": {
+      "code": 0,
+      "out": "{\"device_list\":[{\"device_function_type\":\"physical\",\"device_id\":0,\"device_name\":\"Intel(R) Arc(TM) B580 Graphics\",\"device_type\":\"GPU\",\"pci_device_id\":\"0xe20b\",\"vendor_name\":\"Intel(R) Corporation\"}]}"
+    },
+    "vulkaninfo": {
+      "code": 0,
+      "out": "==========\nVULKANINFO\n==========\n\nVulkan Instance Version: 1.4.341\n\n\nInstance Extensions: count = 25\n-------------------------------\nVK_EXT_acquire_drm_display             : extension revision 1\nVK_EXT_acquire_xlib_display            : extension revision 1\nVK_EXT_debug_report                    : extension revision 10\nVK_EXT_debug_utils                     : extension revision 2\nVK_EXT_direct_mode_display             : extension revision 1\nVK_EXT_display_surface_counter         : extension revision 1\nVK_EXT_headless_surface                : extension revision 1\nVK_EXT_layer_settings                  : extension revision 2\nVK_EXT_surface_maintenance1            : extension revision 1\nVK_EXT_swapchain_colorspace            : extension revision 5\nVK_KHR_device_group_creation           : extension revision 1\nVK_KHR_display                         : extension revision 23\nVK_KHR_external_fence_capabilities     : extension revision 1\nVK_KHR_external_memory_capabilities    : extension revision 1\nVK_KHR_external_semaphore_capabilities : extension revision 1\nVK_KHR_get_display_properties2         : extension revision 1\nVK_KHR_get_physical_device_properties2 : extension revision 2\nVK_KHR_get_surface_capabilities2       : extension revision 1\nVK_KHR_portability_enumeration         : extension revision 1\nVK_KHR_surface                         : extension revision 25\nVK_KHR_surface_protected_capabilities  : extension revision 1\nVK_KHR_wayland_surface                 : extension revision 6\nVK_KHR_xcb_surface                     : extension revision 6\nVK_KHR_xlib_surface                    : extension revision 6\nVK_LUNARG_direct_driver_loading        : extension revision 1\n\nInstance Layers: count = 7\n--------------------------\nVK_LAYER_ALVR_capture             ALVR display intercept layer                                 1.0.68   version 1\nVK_LAYER_MESA_anti_lag            Open-source implementation of the VK_AMD_anti_lag extension. 1.4.303  version 1\nVK_LAYER_MESA_device_select       Linux device selection layer                                 1.4.303  version 1\nVK_LAYER_VALVE_steam_fossilize_32 Steam Pipeline Caching Layer                                 1.3.207  version 1\nVK_LAYER_VALVE_steam_fossilize_64 Steam Pipeline Caching Layer                                 1.3.207  version 1\nVK_LAYER_VALVE_steam_overlay_32   Steam Overlay Layer                                          1.3.207  version 1\nVK_LAYER_VALVE_steam_overlay_64   Steam Overlay Layer                                          1.3.207  version 1\n\nDevices:\n========\nGPU0:\n\tapiVersion         = 1.4.328\n\tdriverVersion      = 25.3.5\n\tvendorID           = 0x8086\n\tdeviceID           = 0xe20b\n\tdeviceType         = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU\n\tdeviceName         = Intel(R) Arc(tm) B580 Graphics (BMG G21)\n\tdriverID           = DRIVER_ID_INTEL_OPEN_SOURCE_MESA\n\tdriverName         = Intel open-source Mesa driver\n\tdriverInfo         = Mesa 25.3.5-arch1.1\n\tconformanceVersion = 1.4.0.0\n"
+    },
+    "clinfo": {
+      "code": 0,
+      "out": "root@42fd09b541c1:/app# clinfo -l\nPlatform #0: Intel(R) OpenCL\n `-- Device #0: AMD Ryzen 7 5700X3D 8-Core Processor           \nPlatform #1: Intel(R) OpenCL Graphics (discrete)\n `-- Device #0: Intel(R) Arc(TM) B580 Graphics\n"
+    }
+  }
+}

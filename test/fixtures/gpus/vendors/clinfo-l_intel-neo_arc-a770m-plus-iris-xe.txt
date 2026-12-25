@@ -1,0 +1,5 @@
+❯ ./clinfo -l
+Platform #0: Intel(R) OpenCL Graphics
+ `-- Device #0: Intel(R) Arc(TM) A770M Graphics
+Platform #1: Intel(R) OpenCL Graphics
+ `-- Device #0: Intel(R) Iris(R) Xe Graphics

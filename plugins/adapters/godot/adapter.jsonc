@@ -1,0 +1,48 @@
+// Godot projects: GDScript (and C# with the .NET build). The toolchain is the godot tool's installs (worker.json
+// "tools", PATH, the usual folders), each counted once it ran a project headless; a C# project runs on one that
+// proved the .NET build. The project is imported first (a warm workspace keeps .godot/). Tests run headless with the
+// project's own framework: GUT (addons/gut) or GdUnit4 (addons/gdUnit4); both write JUnit, read for each failing test's
+// file:line. See docs/godot.md.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "adapter",
+  "name": "godot",
+  "description": "Godot projects, headless: import, build check, and tests with GUT or GdUnit4",
+  // A sandboxed job reaches nothing: the frameworks are the project's own addons.
+  "network": [],
+  "detect": { "tool": { "name": "godot", "needs": "headless" } },
+  "project": "godot",
+  "infer": { "priority": 30, "markers": [{ "file": "^project\\.godot$" }] },
+  "prepare": [{ "name": "import", "cwd": "{projectDir}", "run": ["{godot:q} --headless --path . --import"] }],
+  "actions": {
+    // Every script loads (check.gd; Godot itself ends with 0 when one doesn't) and the main scene starts (one frame).
+    "build": { "steps": [{ "name": "scripts", "cwd": "{projectDir}", "run": ["{godot:q} --headless --path . {adapterDir:q}/check.tscn"] }, { "name": "build", "cwd": "{projectDir}", "run": ["{godot:q} --headless --path . --quit"] }] },
+    "test": {
+      "steps": [
+        // GUT and GdUnit4 leave out a test script that doesn't load.
+        { "name": "scripts", "cwd": "{projectDir}", "run": ["{godot:q} --headless --path . {adapterDir:q}/check.tscn"] },
+        {
+          "name": "test",
+          "if": "gut",
+          "cwd": "{projectDir}",
+          "run": [
+            "{godot:q} --headless --path . -s res://addons/gut/gut_cmdln.gd -gexit -gjunit_xml_file={resultsDir:q}/gut.xml",
+            { "if": "gutConfig", "then": [], "else": ["-gdir={testDir} -ginclude_subdirs"] }
+          ]
+        },
+        {
+          "name": "test",
+          "if": "gdunit",
+          "unless": "gut",
+          "cwd": "{projectDir}",
+          // -c: every test runs (GdUnit4 stops a suite at its first failure otherwise).
+          "run": ["{godot:q} --headless --path . -s -d res://addons/gdUnit4/bin/GdUnitCmdTool.gd --ignoreHeadlessMode -c -a {testDir} -rd {resultsDir:q}/gdunit"],
+          // Every test passed, but some left objects behind (orphan nodes).
+          "okExit": [101]
+        }
+      ]
+    }
+  },
+  "results": ["junit"]
+}

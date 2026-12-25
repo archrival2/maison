@@ -1,0 +1,94 @@
+// .NET: dotnet restore/build/test/publish/pack. The "dotnet" project helper adds two variables: mtp (global.json from
+// the job's folder up opts in to Microsoft.Testing.Platform, whose test apps reject MSBuild switches and --logger) and
+// trxReport (a project references the MTP TRX extension, so --report-trx is accepted).
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "adapter",
+  "name": "dotnet",
+  "description": ".NET SDK: solutions and C#/F#/VB projects",
+  // Hosts a sandboxed job may reach: the package registries.
+  "network": ["api.nuget.org", "*.nuget.org"],
+  "detect": {
+    "versions": { "run": "dotnet --list-sdks", "match": "^(\\d+\\.\\d+\\.\\d+[\\w.-]*)\\s", "all": true }
+  },
+  "project": "dotnet",
+  "infer": {
+    "priority": 10,
+    "markers": [
+      { "file": "\\.(sln|slnx)$", "depth": 0 },
+      { "file": "\\.(csproj|fsproj|vbproj)$", "depth": 2 }
+    ]
+  },
+  "actions": {
+    // In macOS's sandbox (seatbelt) MSBuild can't open its worker nodes' sockets (it puts them in /tmp, outside
+    // the job's folders): everything runs in one process there (-m:1, no build servers).
+    "restore": { "steps": [{ "name": "restore", "run": ["dotnet restore", { "if": "seatbelt", "then": ["-m:1 --disable-build-servers"] }] }] },
+    // Node reuse keeps MSBuild nodes running after the build (faster next time): only where the folder persists.
+    "build": { "steps": [{ "name": "build", "run": ["dotnet build -nologo", { "if": "nodeReuse", "then": [], "else": ["-nodeReuse:false"] }, { "if": "seatbelt", "then": ["-m:1 --disable-build-servers"] }] }] },
+    "test": {
+      "steps": [
+        {
+          "name": "test",
+          "run": [
+            {
+              "if": "mtp",
+              "then": ["dotnet test", { "if": "trxReport", "then": ["--report-trx"] }, "--results-directory {resultsDir:q}", { "if": "only", "then": ["{only} --ignore-exit-code 8"] }],
+              "else": [
+                "dotnet test -nologo",
+                { "if": "nodeReuse", "then": [], "else": ["-nodeReuse:false"] },
+                { "if": "seatbelt", "then": ["-m:1 --disable-build-servers"] },
+                "--logger \"trx;LogFilePrefix=bm\" --logger \"console;verbosity=normal\" --results-directory {resultsDir:q}",
+                { "if": "only", "then": ["--filter {only:q}"] }
+              ]
+            }
+          ]
+        }
+      ],
+      // The test host talks to `dotnet test` over a local TCP socket, which macOS's sandbox denies (and loosening
+      // it would let a job reach the machine's own local services): sandboxed tests run in a Linux sandbox only.
+      "sandbox": { "needs": ["sandbox=bwrap"], "why": ".NET tests can't run in macOS's sandbox (the test host talks to dotnet test over a local socket, which it blocks); a Linux machine's sandbox runs them" }
+    },
+    "publish": { "steps": [{ "name": "publish", "run": ["dotnet publish -nologo", { "if": "nodeReuse", "then": [], "else": ["-nodeReuse:false"] }, { "if": "seatbelt", "then": ["-m:1 --disable-build-servers"] }] }] },
+    "pack": { "steps": [{ "name": "pack", "run": ["dotnet pack -nologo", { "if": "nodeReuse", "then": [], "else": ["-nodeReuse:false"] }, { "if": "seatbelt", "then": ["-m:1 --disable-build-servers"] }] }] }
+  },
+  "env": {
+    "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
+    "DOTNET_NOLOGO": "1",
+    "DOTNET_SKIP_FIRST_TIME_EXPERIENCE": "1",
+    "DOTNET_CLI_HOME": "{cache}/dotnet-home",
+    "NUGET_PACKAGES": "{cache}/nuget/packages",
+    "NUGET_HTTP_CACHE_PATH": "{cache}/nuget/http-cache",
+    "NUGET_PLUGINS_CACHE_PATH": "{cache}/nuget/plugins-cache",
+    "MSBUILDDISABLENODEREUSE": { "value": "1", "unless": "nodeReuse" },
+    "DOTNET_CLI_USE_MSBUILD_SERVER": "0",
+    // Every push is a new snapshot commit. Stamped into each assembly (InformationalVersion "+sha", SourceLink), it
+    // would make every project rebuild in a warm workspace. Artifacts (publish, pack) keep it.
+    "EnableSourceControlManagerQueries": { "value": "false", "notFor": ["publish", "pack"] },
+    "EnableSourceLink": { "value": "false", "notFor": ["publish", "pack"] }
+  },
+  // --shards N: list the tests, split by class (a test's name without its method), run each piece's classes:
+  // VSTest with --filter, Microsoft.Testing.Platform (xunit.v3) with --filter-class per class (and exit code 8, "zero
+  // tests ran", ignored: a test project with none of the piece's classes runs nothing).
+  "shard": {
+    "unit": "class",
+    "list": {
+      "steps": [{ "name": "list", "run": [{ "if": "mtp", "then": ["dotnet test --list-tests"], "else": ["dotnet test -nologo --list-tests", { "if": "nodeReuse", "then": [], "else": ["-nodeReuse:false"] }] }, "{args}"] }],
+      // A test shown without its class (NUnit, MSTest, a display name) can't be split. Microsoft.Testing.Platform
+      // indents tests by two spaces and prints nothing else so; VSTest by four, after MSBuild's own indented lines.
+      "match": [
+        { "if": "mtp", "match": "^\\s{2}(?:((?:[A-Za-z_][\\w+`]*\\.)*[A-Za-z_][\\w+`]*)\\.[A-Za-z_]\\w*(?:<.*>)?(?:\\(.*\\))?\\s*|.*\\S.*)$" },
+        { "match": "^(?:\\s{2,}((?:[A-Za-z_][\\w+`]*\\.)*[A-Za-z_][\\w+`]*)\\.[A-Za-z_]\\w*(?:<.*>)?(?:\\(.*\\))?\\s*|    (?!\\d+ (?:Warning|Error)\\(s\\))\\S.*)$" }
+      ]
+    },
+    "only": [
+      { "if": "mtp", "each": "--filter-class {id:q}", "join": " " },
+      { "each": "FullyQualifiedName~{id}.", "join": "|" }
+    ],
+    // Each test's time from VSTest's console lines ("  Passed Ns.Class.Method [12 ms]"): a class's time is learned
+    // from its own tests, not as a share of its piece. (Microsoft.Testing.Platform prints none: shares are learned.)
+    "times": "^\\s+(?:Passed|Failed|Skipped)\\s+(?<unit>(?:[A-Za-z_][\\w+`]*\\.)*[A-Za-z_][\\w+`]*)\\.[A-Za-z_]\\w*(?:<.*>)?(?:\\(.*\\))?\\s+\\[(?<dur>[^\\]]+)\\]"
+  },
+  "results": ["trx"],
+  "caches": ["dotnet-home", "nuget"]
+}

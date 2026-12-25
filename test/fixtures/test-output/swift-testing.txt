@@ -1,0 +1,9 @@
+◇ Test run started.
+◇ Test subtractsSeededFailure() started.
+◇ Test adds() started.
+✔ Test adds() passed after 0.001 seconds.
+✘ Test subtractsSeededFailure() recorded an issue at CalcTests.swift:9:5: Expectation failed: add(2, -1) == 3
+↳ add(2, -1) == 3 → false
+↳   add(2, -1) → 1
+✘ Test subtractsSeededFailure() failed after 0.001 seconds with 1 issue.
+✘ Test run with 2 tests in 0 suites failed after 0.001 seconds with 1 issue.

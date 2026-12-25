@@ -1,0 +1,82 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+/work/src/Shipping/Label.cs(14,19): warning CS8618: Non-nullable property 'Carrier' must contain a non-null value when exiting constructor. [/work/src/Shipping/Shipping.csproj]
+  Shipping -> /work/src/Shipping/bin/Debug/net10.0/Shipping.dll
+  Shipping.Tests -> /work/tests/Shipping.Tests/bin/Debug/net10.0/Shipping.Tests.dll
+Test run for /work/tests/Shipping.Tests/bin/Debug/net10.0/Shipping.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.1 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+  Passed Shipping.Tests.HeaderTests.AddsHeader_WhenEmpty [17 ms]
+  Passed Shipping.Tests.LineTests.ValidatesLine_WhenEmpty [1 ms]
+  Passed Shipping.Tests.ItemTests.ValidatesHeader_WhenEmpty [25 ms]
+  Passed Shipping.Tests.LineTests.LoadsLine_WhenEmpty [9 ms]
+  Passed Shipping.Tests.HeaderTests.ValidatesLine_WhenEmpty [1 ms]
+  Passed Shipping.Tests.OrderTests.AddsHeader_WhenEmpty [17 ms]
+  Passed Shipping.Tests.HeaderTests.AddsItem_WhenEmpty [33 ms]
+  Passed Shipping.Tests.HeaderTests.AddsLine_WhenEmpty [17 ms]
+  Passed Shipping.Tests.LineTests.AddsLine_WhenEmpty [17 ms]
+  Passed Shipping.Tests.ItemTests.AddsLine_WhenEmpty [1 ms]
+  Passed Shipping.Tests.LineTests.AddsHeader_WhenEmpty [9 ms]
+  Passed Shipping.Tests.ItemTests.LoadsHeader_WhenEmpty [9 ms]
+  Passed Shipping.Tests.ItemTests.ValidatesLine_WhenEmpty [9 ms]
+  Passed Shipping.Tests.HeaderTests.LoadsLine_WhenEmpty [17 ms]
+  Passed Shipping.Tests.HeaderTests.LoadsHeader_WhenEmpty [25 ms]
+  Passed Shipping.Tests.LineTests.LoadsItem_WhenEmpty [1 ms]
+  Passed Shipping.Tests.HeaderTests.LoadsItem_WhenEmpty [33 ms]
+  Passed Shipping.Tests.ItemTests.LoadsItem_WhenEmpty [1 ms]
+  Passed Shipping.Tests.HeaderTests.ValidatesItem_WhenEmpty [17 ms]
+  Passed Shipping.Tests.HeaderTests.LoadsItem_WhenNull [25 ms]
+  Passed Shipping.Tests.LineTests.LoadsHeader_WhenEmpty [25 ms]
+  Passed Shipping.Tests.LineTests.ValidatesItem_WhenEmpty [17 ms]
+  Passed Shipping.Tests.HeaderTests.ValidatesHeader_WhenEmpty [1 ms]
+  Passed Shipping.Tests.LineTests.AddsItem_WhenEmpty [9 ms]
+  Passed Shipping.Tests.ItemTests.AddsItem_WhenEmpty [9 ms]
+  Passed Shipping.Tests.ItemTests.LoadsLine_WhenEmpty [9 ms]
+  Passed Shipping.Tests.ItemTests.AddsHeader_WhenEmpty [1 ms]
+  Passed Shipping.Tests.LineTests.ValidatesHeader_WhenEmpty [17 ms]
+  Passed Shipping.Tests.TagTests.AddsLine_WhenEmpty [17 ms]
+  Passed Shipping.Tests.ItemTests.ValidatesItem_WhenEmpty [17 ms]
+  Passed Shipping.Tests.ItemTests.ValidatesTag_WhenEmpty [1 ms]
+  Failed Shipping.Tests.LabelTests.Print_UsesBillingAddressWhenNoShippingAddress [5 ms]
+  Error Message:
+   System.NullReferenceException : Object reference not set to an instance of an object.
+  Stack Trace:
+     at Shipping.AddressFormatter.Format(Address address) in /work/src/Shipping/AddressFormatter.cs:line 31
+     at Shipping.Label.Render() in /work/src/Shipping/Label.cs:line 52
+     at Shipping.Tests.LabelTests.Print_UsesBillingAddressWhenNoShippingAddress() in /work/tests/Shipping.Tests/LabelTests.cs:line 64
+
+  Passed Shipping.Tests.LineTests.SavesItem_WhenEmpty [1 ms]
+  Passed Shipping.Tests.OrderTests.LoadsHeader_WhenEmpty [9 ms]
+  Passed Shipping.Tests.HeaderTests.ValidatesTag_WhenEmpty [25 ms]
+  Passed Shipping.Tests.OrderTests.LoadsItem_WhenEmpty [25 ms]
+  Passed Shipping.Tests.ItemTests.SavesHeader_WhenEmpty [25 ms]
+  Passed Shipping.Tests.LineTests.RemovesHeader_WhenEmpty [25 ms]
+  Passed Shipping.Tests.ItemTests.LoadsTag_WhenEmpty [33 ms]
+  Passed Shipping.Tests.LineTests.LoadsItem_WhenNull [1 ms]
+  Passed Shipping.Tests.ItemTests.RejectsHeader_WhenEmpty [17 ms]
+  Passed Shipping.Tests.ItemTests.AddsEntry_WhenEmpty [17 ms]
+  Passed Shipping.Tests.LineTests.LoadsEntry_WhenEmpty [1 ms]
+  Passed Shipping.Tests.HeaderTests.SavesHeader_WhenEmpty [33 ms]
+  Passed Shipping.Tests.ItemTests.LoadsLine_WhenNull [17 ms]
+  Passed Shipping.Tests.HeaderTests.RemovesItem_WhenEmpty [25 ms]
+  Passed Shipping.Tests.ItemTests.LoadsOrder_WhenEmpty [9 ms]
+  Passed Shipping.Tests.ItemTests.AddsLine_WhenNull [1 ms]
+  Passed Shipping.Tests.EntryTests.LoadsLine_WhenEmpty [1 ms]
+  Passed Shipping.Tests.LineTests.RejectsLine_WhenEmpty [33 ms]
+  Passed Shipping.Tests.TagTests.AddsHeader_WhenEmpty [25 ms]
+  Passed Shipping.Tests.ItemTests.RemovesItem_WhenEmpty [9 ms]
+  Passed Shipping.Tests.ItemTests.SavesItem_WhenEmpty [33 ms]
+  Passed Shipping.Tests.EntryTests.LoadsHeader_WhenEmpty [33 ms]
+  Passed Shipping.Tests.LineTests.ValidatesEntry_WhenEmpty [9 ms]
+  Passed Shipping.Tests.EntryTests.ValidatesHeader_WhenEmpty [17 ms]
+  Passed Shipping.Tests.LineTests.RemovesItem_WhenEmpty [17 ms]
+  Passed Shipping.Tests.LineTests.ValidatesLine_WhenNull [17 ms]
+  Passed Shipping.Tests.LineTests.LoadsTag_WhenEmpty [9 ms]
+  Passed Shipping.Tests.ItemTests.RejectsLine_WhenEmpty [17 ms]
+  Passed Shipping.Tests.ItemTests.ValidatesItem_WhenNull [9 ms]
+  Passed Shipping.Tests.EntryTests.AddsHeader_WhenEmpty [1 ms]
+  Passed Shipping.Tests.OrderTests.ValidatesLine_WhenEmpty [17 ms]
+
+Failed!  - Failed:     1, Passed:    62, Skipped:     0, Total:    63, Duration: 672 ms - Shipping.Tests.dll (net10.0)

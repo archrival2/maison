@@ -1,0 +1,7 @@
+{
+  "failing": [
+    "slugify keeps digits"
+  ],
+  "rootCause": "slugify strips digits along with punctuation, so 'Post 2027' becomes 'post-'.",
+  "keyLocation": "test/slug.test.js:21"
+}

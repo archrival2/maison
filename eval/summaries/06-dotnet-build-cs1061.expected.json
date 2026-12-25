@@ -1,0 +1,7 @@
+{
+  "failing": [
+    "compile"
+  ],
+  "rootCause": "PriceList.GetPrice no longer exists (renamed in Catalog), but Storefront still calls it in two places.",
+  "keyLocation": "src/Storefront/CartController.cs:58"
+}

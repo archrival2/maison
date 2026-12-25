@@ -1,0 +1,53 @@
+// A Chromium browser (Chrome, Chromium or Edge), headless, for screenshots of web pages. Every install found is
+// reported with its brand and full version; it counts for screenshots only after it took a real one, as the account
+// jobs run under (Edge refuses to start headless as Windows' SYSTEM account, for one). The flags keep it away from
+// the signed-in user's profile, keychain and password store: each run gets a profile folder of its own.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "browser",
+  "description": "A Chromium browser (Google Chrome, Chromium or Microsoft Edge) run headless. Its version comes from a page it loads (brand and full version); screenshots count only after a test screenshot, taken as the account jobs run under.",
+  "find": {
+    "names": ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "microsoft-edge-stable"],
+    "windows": [
+      "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe",
+      "%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe",
+      "%ProgramFiles%\\Chromium\\Application\\chrome.exe",
+      "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe",
+      "%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe"
+    ],
+    "macos": [
+      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      "/Applications/Chromium.app/Contents/MacOS/Chromium",
+      "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+      "~/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      "~/Applications/Chromium.app/Contents/MacOS/Chromium"
+    ],
+    "linux": ["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/opt/google/chrome/chrome", "/usr/bin/microsoft-edge"]
+  },
+  "version": {
+    "args": [
+      "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--password-store=basic",
+      "--user-data-dir={tmp}/maison-browser-version", "--virtual-time-budget=3000", "--dump-dom", "{def}/version.html"
+    ],
+    "timeoutSec": 60,
+    "match": "MAISON_BROWSER (?<brand>[A-Za-z][A-Za-z ]*?)/(?<version>\\d+(?:\\.\\d+){1,3})",
+    // Chrome and Edge of one version draw alike; another brand is another build.
+    "fingerprint": ["MAISON_BROWSER (?<brand>[A-Za-z][A-Za-z ]*?)/"]
+  },
+  "capabilities": {
+    "screenshot": {
+      "description": "A screenshot of a test page, 320x240",
+      "args": [
+        "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--password-store=basic",
+        "--hide-scrollbars", "--force-device-scale-factor=1", "--user-data-dir={tmp}/maison-browser-shot",
+        "--screenshot={tmp}/maison-browser-probe.png", "--window-size=320,240", "{def}/probe.html"
+      ],
+      "timeoutSec": 60,
+      "expect": "(?<bytes>\\d{3,}) bytes written to file",
+      "explain": "the browser did not save a screenshot (as the account jobs run under)",
+      "cacheHours": 24
+    }
+  }
+}

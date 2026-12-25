@@ -1,0 +1,7 @@
+{
+  "failing": [
+    "Queueing.Tests.WorkerTests.Drain_CompletesWhenQueueEmpty"
+  ],
+  "rootCause": "Worker.DrainAsync never completes when the queue is already empty, so the test hits its 5 s timeout.",
+  "keyLocation": "src/Queueing/Worker.cs:77"
+}

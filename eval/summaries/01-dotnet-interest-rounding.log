@@ -1,0 +1,66 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Ledger -> /work/src/Ledger/bin/Debug/net10.0/Ledger.dll
+  Ledger.Tests -> /work/tests/Ledger.Tests/bin/Debug/net10.0/Ledger.Tests.dll
+Test run for /work/tests/Ledger.Tests/bin/Debug/net10.0/Ledger.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.1 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+  Passed Ledger.Tests.LineTests.AddsLine_WhenEmpty [9 ms]
+  Passed Ledger.Tests.HeaderTests.AddsLine_WhenEmpty [17 ms]
+  Passed Ledger.Tests.HeaderTests.ValidatesItem_WhenEmpty [33 ms]
+  Passed Ledger.Tests.HeaderTests.LoadsLine_WhenEmpty [1 ms]
+  Passed Ledger.Tests.HeaderTests.ValidatesLine_WhenEmpty [25 ms]
+  Passed Ledger.Tests.ItemTests.LoadsLine_WhenEmpty [17 ms]
+  Passed Ledger.Tests.ItemTests.ValidatesLine_WhenEmpty [1 ms]
+  Passed Ledger.Tests.ItemTests.ValidatesHeader_WhenEmpty [9 ms]
+  Passed Ledger.Tests.LineTests.LoadsItem_WhenEmpty [33 ms]
+  Passed Ledger.Tests.LineTests.LoadsLine_WhenEmpty [9 ms]
+  Passed Ledger.Tests.ItemTests.AddsItem_WhenEmpty [1 ms]
+  Passed Ledger.Tests.LineTests.ValidatesLine_WhenEmpty [33 ms]
+  Passed Ledger.Tests.ItemTests.AddsLine_WhenEmpty [17 ms]
+  Passed Ledger.Tests.LineTests.AddsItem_WhenEmpty [25 ms]
+  Passed Ledger.Tests.ItemTests.LoadsHeader_WhenEmpty [25 ms]
+  Passed Ledger.Tests.LineTests.ValidatesItem_WhenEmpty [9 ms]
+  Passed Ledger.Tests.HeaderTests.ValidatesHeader_WhenEmpty [1 ms]
+  Passed Ledger.Tests.LineTests.LoadsHeader_WhenEmpty [25 ms]
+  Passed Ledger.Tests.ItemTests.LoadsItem_WhenEmpty [33 ms]
+  Passed Ledger.Tests.LineTests.AddsHeader_WhenEmpty [1 ms]
+  Passed Ledger.Tests.HeaderTests.LoadsHeader_WhenEmpty [25 ms]
+  Passed Ledger.Tests.ItemTests.ValidatesItem_WhenEmpty [17 ms]
+  Passed Ledger.Tests.HeaderTests.LoadsItem_WhenEmpty [1 ms]
+  Failed Ledger.Tests.InterestTests.MonthlyInterest_RoundsToCents [9 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+   Expected: 10.05m
+   Actual:   10.04m
+  Stack Trace:
+     at Ledger.Tests.InterestTests.MonthlyInterest_RoundsToCents() in /work/tests/Ledger.Tests/InterestTests.cs:line 27
+     --- End of stack trace from previous location ---
+
+  Passed Ledger.Tests.LineTests.ValidatesEntry_WhenEmpty [25 ms]
+  Passed Ledger.Tests.HeaderTests.AddsHeader_WhenEmpty [9 ms]
+  Passed Ledger.Tests.ItemTests.AddsHeader_WhenEmpty [9 ms]
+  Passed Ledger.Tests.HeaderTests.AddsItem_WhenEmpty [9 ms]
+  Passed Ledger.Tests.LineTests.SavesLine_WhenEmpty [9 ms]
+  Passed Ledger.Tests.LineTests.ValidatesHeader_WhenEmpty [17 ms]
+  Passed Ledger.Tests.ItemTests.LoadsHeader_WhenNull [9 ms]
+  Passed Ledger.Tests.ItemTests.AddsLine_WhenNull [25 ms]
+  Passed Ledger.Tests.LineTests.SavesItem_WhenEmpty [1 ms]
+  Passed Ledger.Tests.ItemTests.ValidatesEntry_WhenEmpty [1 ms]
+  Passed Ledger.Tests.OrderTests.LoadsItem_WhenEmpty [25 ms]
+  Passed Ledger.Tests.LineTests.RejectsLine_WhenEmpty [1 ms]
+  Passed Ledger.Tests.HeaderTests.LoadsLine_WhenNull [1 ms]
+  Passed Ledger.Tests.EntryTests.AddsHeader_WhenEmpty [33 ms]
+  Passed Ledger.Tests.TagTests.AddsHeader_WhenEmpty [17 ms]
+  Passed Ledger.Tests.TagTests.LoadsHeader_WhenEmpty [17 ms]
+  Passed Ledger.Tests.LineTests.LoadsOrder_WhenEmpty [17 ms]
+  Passed Ledger.Tests.TagTests.AddsItem_WhenEmpty [33 ms]
+  Passed Ledger.Tests.ItemTests.SavesItem_WhenEmpty [33 ms]
+  Passed Ledger.Tests.HeaderTests.AddsItem_WhenNull [33 ms]
+  Passed Ledger.Tests.ItemTests.ValidatesItem_WhenNull [25 ms]
+  Passed Ledger.Tests.LineTests.ValidatesLine_WhenNull [25 ms]
+  Passed Ledger.Tests.HeaderTests.SavesLine_WhenEmpty [17 ms]
+
+Failed!  - Failed:     1, Passed:    46, Skipped:     0, Total:    47, Duration: 200 ms - Ledger.Tests.dll (net10.0)

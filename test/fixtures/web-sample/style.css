@@ -1,0 +1,10 @@
+/* Maison's web screenshot sample (7e). */
+html, body { margin: 0; background: #f2f4f8; }
+header { height: 64px; background: #29335c; border-bottom: 6px solid #f3a712; }
+main { padding: 32px; }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+.card { height: 120px; border-radius: 0; border: 4px solid #29335c; }
+.card.a { background: #e4572e; }
+.card.b { background: #a8c686; }
+.card.c { background: #669bbc; }
+.art { margin-top: 32px; display: flex; gap: 32px; }

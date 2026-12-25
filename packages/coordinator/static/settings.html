@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings: Maison</title>
+<link rel="icon" href="/assets/icon-small.svg">
+<link rel="preload" href="/assets/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/tokens.css">
+<link rel="stylesheet" href="/assets/base.css">
+<link rel="stylesheet" href="/assets/settings.css">
+<script type="module" src="/assets/settings.js"></script>
+</head>
+<body class="settings-page">
+<div class="wrap">
+  <header class="masthead">
+    <h1 class="wordmark"><a href="/"><img src="/assets/maison.svg" width="525" height="109" alt="Maison"></a></h1>
+    <nav class="pages" aria-label="Pages"><a href="/">Dashboard</a><a href="/jobs">Jobs</a><a href="/sessions" id="sessions-link">Sessions</a><a href="/settings" aria-current="page">Settings</a></nav>
+    <button id="theme" type="button">Dark</button>
+  </header>
+  <div id="asking" aria-live="polite"></div>
+  <div class="cols">
+    <nav class="side" aria-label="Settings"><input id="find" type="search" placeholder="Find a setting" aria-label="Find a setting"></nav>
+    <main></main>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+</body>
+</html>

@@ -1,0 +1,16 @@
+=== RUN   TestParseDuration
+=== RUN   TestParseDuration/hours
+=== RUN   TestParseDuration/hours_and_minutes
+    duration_test.go:31: ParseDuration("1h30m") = 1h0m0s, want 1h30m0s
+=== RUN   TestParseDuration/minutes
+--- FAIL: TestParseDuration (0.00s)
+    --- PASS: TestParseDuration/hours (0.00s)
+    --- FAIL: TestParseDuration/hours_and_minutes (0.00s)
+    --- PASS: TestParseDuration/minutes (0.00s)
+=== RUN   TestFormatDuration
+--- PASS: TestFormatDuration (0.00s)
+=== RUN   TestRoundDuration
+--- PASS: TestRoundDuration (0.00s)
+FAIL
+FAIL	example.test/timeutil	0.012s
+FAIL

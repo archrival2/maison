@@ -1,0 +1,9 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Catalog -> /work/src/Catalog/bin/Debug/net10.0/Catalog.dll
+/work/src/Storefront/CartController.cs(58,32): error CS1061: 'PriceList' does not contain a definition for 'GetPrice' and no accessible extension method 'GetPrice' accepting a first argument of type 'PriceList' could be found (are you missing a using directive or an assembly reference?) [/work/src/Storefront/Storefront.csproj]
+/work/src/Storefront/CheckoutController.cs(23,28): error CS1061: 'PriceList' does not contain a definition for 'GetPrice' and no accessible extension method 'GetPrice' accepting a first argument of type 'PriceList' could be found (are you missing a using directive or an assembly reference?) [/work/src/Storefront/Storefront.csproj]
+
+Build FAILED.
+    0 Warning(s)
+    2 Error(s)

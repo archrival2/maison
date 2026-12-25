@@ -1,0 +1,45 @@
+// opusenc (opus-tools), the Opus encoder: found on PATH and in the usual folders; see plugins/tools/encoders/README.md.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "opusenc",
+  "description": "opusenc (opus-tools), the Opus encoder, run as a standalone program. Counts as an encoder only after a 1-second test encode passed.",
+  "find": {
+    "names": [
+      "opusenc"
+    ],
+    "windows": [
+      "%ProgramFiles%\\opusenc\\opusenc.exe",
+      "%SystemDrive%\\Users\\*\\scoop\\apps\\opusenc\\current\\opusenc.exe",
+      "%ProgramData%\\chocolatey\\bin\\opusenc.exe"
+    ],
+    "macos": [
+      "/opt/homebrew/bin/opusenc",
+      "/usr/local/bin/opusenc"
+    ],
+    "linux": [
+      "/usr/bin/opusenc",
+      "/usr/local/bin/opusenc"
+    ]
+  },
+  "version": {
+    "args": [
+      "--version"
+    ],
+    "timeoutSec": 30,
+    "match": "opus-tools (?<version>\\d+(?:\\.\\d+)*)"
+  },
+  "capabilities": {
+    "opus": {
+      "description": "encodes Opus: a 1-second test encode passed",
+      "args": [
+        "{def}/test-1s.wav",
+        "{tmp}/maison-probe.opus"
+      ],
+      "timeoutSec": 60,
+      "expect": "Encoding complete",
+      "explain": "(?i)((?:error|cannot|can't|unable|failed)[^\\n]*)"
+    }
+  }
+}

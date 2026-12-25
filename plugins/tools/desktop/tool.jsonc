@@ -1,0 +1,12 @@
+// Pictures of desktop programs' windows, taken by the machine's per-user helper (maison-helper) as the user
+// signed in there: a machine has this tool while its helper is connected, has features.screenshots turned on in its
+// helper.json, and its self-test (a small window of the OS's own, its picture taken) passed. The worker finds and
+// probes nothing for it. See packages/worker/src/helper/screenshots.ts.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "desktop",
+  "description": "Pictures of desktop programs' windows, taken by the machine's per-user helper as the signed-in user.",
+  "helper": "screenshots"
+}

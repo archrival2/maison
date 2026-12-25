@@ -1,0 +1,14 @@
+// llama.cpp's llama-server. Port 8080 is used by many other programs, so it is only probed when the owner names
+// it in a worker's llmServers.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "engine",
+  "name": "llamacpp",
+  "description": "llama.cpp llama-server (OpenAI-compatible at :8080/v1; probed only when named)",
+  "port": 8080,
+  "base": "/v1",
+  "probeByDefault": false,
+  "loaded": { "how": "all" },
+  "info": { "contextLength": ["meta.n_ctx_train"] }
+}

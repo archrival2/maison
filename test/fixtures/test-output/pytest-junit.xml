@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="2" time="0.012" timestamp="2026-12-16T00:00:00" hostname="host"><testcase classname="tests.test_calc" name="test_adds" file="tests/test_calc.py" line="3" time="0.000" /><testcase classname="tests.test_calc" name="test_subtracts_seeded_failure" file="tests/test_calc.py" line="7" time="0.000"><failure message="assert 1 == 3&#10; +  where 1 = add(2, -1)">def test_subtracts_seeded_failure():
+&gt;       assert add(2, -1) == 3
+E       assert 1 == 3
+E        +  where 1 = add(2, -1)
+
+tests/test_calc.py:9: AssertionError</failure></testcase></testsuite></testsuites>

@@ -1,0 +1,7 @@
+{
+  "failing": [
+    "compile"
+  ],
+  "rootCause": "chart.ts assigns a string where a number is expected (and passes a possibly undefined label), so tsc fails.",
+  "keyLocation": "src/widgets/chart.ts:44"
+}

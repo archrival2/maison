@@ -1,0 +1,36 @@
+// Text to image on a ComfyUI the pool found. The workflow is txt2img.json (ComfyUI's API format, SDXL by
+// default): copy this folder to add others. Each image is its own request with the next seed, so every result says
+// the seed that makes it again.
+{
+  "$schema": "../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "plugin",
+  "name": "image-generate",
+  "description": "Generate images from a text prompt on a machine whose ComfyUI has a checkpoint and a free GPU; each image reports its seed.",
+  "expose": {
+    "command": "generate-image",
+    "summary": "Generate images from a prompt on the pool's GPU",
+    "description": "Generate images from a text prompt (Stable Diffusion XL by default) on a machine of the pool that runs ComfyUI with a free GPU. Returns the job; when it has passed, call fetch_artifacts with its id for the PNG files, or list_artifacts for their URLs. Each file name carries its seed (001-seed1234.png): pass seed to make one again. Asynchronous: it answers after wait seconds with the job id if not done yet.",
+    "positional": "prompt",
+    "out": "images",
+    "unavailable": "no image generator available"
+  },
+  "serves": "images",
+  "tool": "comfyui",
+  "request": "txt2img.json",
+  "repeat": { "count": "count", "seed": "seed" },
+  "needs": ["comfyui:checkpoint"],
+  "params": {
+    "prompt": { "type": "string", "required": true, "description": "What the image shows" },
+    "negative": { "type": "string", "default": "", "description": "What it should not show" },
+    "size": { "type": "string", "pattern": "^(?:[1-9]\\d{1,3})x(?:[1-9]\\d{1,3})$", "default": "1024x1024", "description": "WIDTHxHEIGHT in pixels (multiples of 8; SDXL is trained at 1024x1024)" },
+    "count": { "type": "int", "min": 1, "max": 64, "default": 1, "description": "How many images" },
+    "seed": { "type": "int", "min": 0, "max": 2147483647, "description": "The first image's seed (the next ones count up); random when not given" },
+    "steps": { "type": "int", "min": 1, "max": 150, "default": 25, "description": "Sampling steps" },
+    "cfg": { "type": "number", "min": 1, "max": 30, "default": 7, "description": "How closely to follow the prompt" },
+    "checkpoint": { "type": "string", "pattern": "^[\\w .()+-]{1,120}\\.(?:safetensors|ckpt)$", "default": "sd_xl_base_1.0.safetensors", "description": "The model weights file in ComfyUI's models/checkpoints" }
+  },
+  "outputs": { "globs": ["*.png"] },
+  "timeoutSec": 3600,
+  "resources": { "gpu": true, "gpuMemMB": 9000 }
+}

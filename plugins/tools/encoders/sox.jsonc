@@ -1,0 +1,34 @@
+// SoX, the audio converter: found on PATH and in the usual folders; see plugins/tools/encoders/README.md.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "sox",
+  "description": "SoX, the audio converter, run as a standalone program. Reported as a fact (its version).",
+  "find": {
+    "names": [
+      "sox"
+    ],
+    "windows": [
+      "%ProgramFiles%\\sox\\sox.exe",
+      "%SystemDrive%\\Users\\*\\scoop\\apps\\sox\\current\\sox.exe",
+      "%ProgramData%\\chocolatey\\bin\\sox.exe"
+    ],
+    "macos": [
+      "/opt/homebrew/bin/sox",
+      "/usr/local/bin/sox"
+    ],
+    "linux": [
+      "/usr/bin/sox",
+      "/usr/local/bin/sox"
+    ]
+  },
+  "version": {
+    "args": [
+      "--version"
+    ],
+    "timeoutSec": 30,
+    "match": "SoX v(?<version>\\d+(?:\\.\\d+)*)"
+  },
+  "capabilities": {}
+}

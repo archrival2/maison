@@ -1,0 +1,30 @@
+{
+  "about": "vulkaninfo-summary-devices_linux-radv_rx7900xtx-plus-raphael-igpu.txt (ids from it) and amdsmi-static-asic-json_rx7900xtx.json",
+  "v": 1,
+  "platform": "linux",
+  "ramMB": 64000,
+  "files": {
+    "/sys/class/drm/card0/device/vendor": "0x1002\n",
+    "/sys/class/drm/card0/device/device": "0x744c\n",
+    "/sys/class/drm/card0/device/class": "0x030000\n",
+    "/sys/class/drm/card0/device/uevent": "DRIVER=amdgpu",
+    "/sys/class/drm/card1/device/vendor": "0x1002\n",
+    "/sys/class/drm/card1/device/device": "0x164e\n",
+    "/sys/class/drm/card1/device/class": "0x030000\n",
+    "/sys/class/drm/card1/device/uevent": "DRIVER=amdgpu",
+    "pci.ids": "1002  Advanced Micro Devices, Inc. [AMD/ATI]\n\t164e  Raphael\n\t744c  Navi 31 [Radeon RX 7900 XT/7900 XTX/7900 GRE/7900M]"
+  },
+  "exists": [
+    "/dev/kfd"
+  ],
+  "cmds": {
+    "vulkaninfo": {
+      "code": 0,
+      "out": "Devices:\n========\nGPU0:\n        apiVersion         = 1.4.363\n        driverVersion      = 26.3.2\n        vendorID           = 0x1002\n        deviceID           = 0x744c\n        deviceType         = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU\n        deviceName         = AMD Radeon RX 7900 XTX (RADV NAVI31)\n        driverID           = DRIVER_ID_MESA_RADV\n        driverName         = radv\n        driverInfo         = Mesa 26.3.2-arch3.1\n        conformanceVersion = 1.4.5.3\nGPU1:\n        apiVersion         = 1.4.363\n        driverVersion      = 26.3.2\n        vendorID           = 0x1002\n        deviceID           = 0x164e\n        deviceType         = PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU\n        deviceName         = AMD Ryzen 9 7950X3D 16-Core Processor (RADV RAPHAEL_MENDOCINO)\n        driverID           = DRIVER_ID_MESA_RADV\n        driverName         = radv\n        driverInfo         = Mesa 26.3.2-arch3.1\n        conformanceVersion = 1.4.5.3\n"
+    },
+    "amd-smi": {
+      "code": 0,
+      "out": "{\"gpu_data\":[{\"gpu\":0,\"asic\":{\"market_name\":\"AMD Radeon RX 7900 XTX\",\"vendor_id\":\"0x1002\",\"vendor_name\":\"Advanced Micro Devices Inc. [AMD/ATI]\",\"subvendor_id\":\"0x1eae\",\"device_id\":\"0x744c\",\"subsystem_id\":\"0x7901\",\"rev_id\":\"0xc8\",\"oam_id\":\"N/A\",\"num_compute_units\":96,\"target_graphics_version\":\"gfx1100\"}}]}"
+    }
+  }
+}

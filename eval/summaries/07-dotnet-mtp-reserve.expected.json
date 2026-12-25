@@ -1,0 +1,7 @@
+{
+  "failing": [
+    "Inventory.Tests.StockTests.Reserve_ThrowsWhenQuantityExceedsStock"
+  ],
+  "rootCause": "Stock.Reserve does not throw InsufficientStockException when more is reserved than is in stock.",
+  "keyLocation": "tests/Inventory.Tests/StockTests.cs:88"
+}

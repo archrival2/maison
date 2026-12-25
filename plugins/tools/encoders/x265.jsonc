@@ -1,0 +1,47 @@
+// x265, the HEVC encoder: found on PATH and in the usual folders; see plugins/tools/encoders/README.md.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "x265",
+  "description": "x265, the HEVC encoder, run as a standalone program. Counts as an encoder only after a 1-second test encode passed.",
+  "find": {
+    "names": [
+      "x265"
+    ],
+    "windows": [
+      "%ProgramFiles%\\x265\\x265.exe",
+      "%SystemDrive%\\Users\\*\\scoop\\apps\\x265\\current\\x265.exe",
+      "%ProgramData%\\chocolatey\\bin\\x265.exe"
+    ],
+    "macos": [
+      "/opt/homebrew/bin/x265",
+      "/usr/local/bin/x265"
+    ],
+    "linux": [
+      "/usr/bin/x265",
+      "/usr/local/bin/x265"
+    ]
+  },
+  "version": {
+    "args": [
+      "--version"
+    ],
+    "timeoutSec": 30,
+    "match": "HEVC encoder version (?<version>\\d+(?:\\.\\d+)*)"
+  },
+  "capabilities": {
+    "hevc": {
+      "description": "encodes HEVC: a 1-second test encode passed",
+      "args": [
+        "--input",
+        "{def}/test-1s.y4m",
+        "--output",
+        "{tmp}/maison-probe.hevc"
+      ],
+      "timeoutSec": 60,
+      "expect": "encoded (?<frames>[1-9]\\d*) frames",
+      "explain": "(?i)((?:error|cannot|can't|unable|failed)[^\\n]*)"
+    }
+  }
+}

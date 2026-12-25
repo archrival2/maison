@@ -1,0 +1,23 @@
+=== RUN   TestUpper
+=== RUN   TestUpper/a
+=== RUN   TestUpper/b
+    rev_test.go:9: Upper("b") = "b", want "B"
+=== RUN   TestUpper/c
+--- FAIL: TestUpper (0.00s)
+    --- PASS: TestUpper/a (0.00s)
+    --- FAIL: TestUpper/b (0.00s)
+    --- PASS: TestUpper/c (0.00s)
+=== RUN   TestNested
+=== RUN   TestNested/outer
+=== RUN   TestNested/outer/inner
+    rev_test.go:18: deep failure 7
+=== RUN   TestNested/outer/ok
+--- FAIL: TestNested (0.00s)
+    --- FAIL: TestNested/outer (0.00s)
+        --- FAIL: TestNested/outer/inner (0.00s)
+        --- PASS: TestNested/outer/ok (0.00s)
+=== RUN   TestPlain
+--- PASS: TestPlain (0.00s)
+FAIL
+FAIL	example.com/gostr	0.002s
+FAIL

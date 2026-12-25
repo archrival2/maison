@@ -1,0 +1,52 @@
+// Release fan-out: `maison release PATH` publishes a .NET program Native AOT for several targets at once, each on a
+// machine whose probe proved it can build that target (no machine named), and gathers one folder per target. Where
+// the machine is the target's own kind (OS and CPU), the tests run there too (--tests). release.proj does a piece.
+{
+  "$schema": "../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "plugin",
+  "name": "release-aot",
+  "description": "Publish a .NET program Native AOT for several targets (OS and CPU), each on a machine that can build it; tests run on each target's own kind of machine; one folder per target.",
+  "network": ["api.nuget.org", "*.nuget.org"],
+  "expose": {
+    "command": "release",
+    "summary": "Publish a .NET program Native AOT for several targets across the pool",
+    "description": "Publish a .NET program as Native AOT executables for several targets (win-x64, win-arm64, linux-x64, linux-arm64, osx-x64, osx-arm64; default all) in one call, each on a machine that proved it can build that target, and gather them into one folder per target. path is the program's folder (or the repository, with project). Every target is built with one SDK version: the newest every target's machine has, or sdk to pin it. With tests, the test project also runs wherever the machine is the target's own OS and CPU; the result says per target where it was built and whether its tests ran. A target no machine can build is refused up front, with why per machine.",
+    "out": "release"
+  },
+  "idempotent": true,
+  "tool": "dotnet-aot",
+  "params": {
+    "targets": {
+      "type": "enum",
+      "list": true,
+      "values": ["win-x64", "win-arm64", "linux-x64", "linux-arm64", "osx-x64", "osx-arm64"],
+      "default": "win-x64,win-arm64,linux-x64,linux-arm64,osx-x64,osx-arm64",
+      "needs": { "win-x64": "win-x64", "win-arm64": "win-arm64", "linux-x64": "linux-x64", "linux-arm64": "linux-arm64", "osx-x64": "osx-x64", "osx-arm64": "osx-arm64" },
+      "description": "The targets to publish, comma-separated"
+    },
+    "project": { "type": "string", "pattern": "^[\\w./-]+\\.(cs|fs|vb)proj$", "description": "The program's project, from the folder given (default: the one project there)" },
+    "tests": { "type": "string", "pattern": "^[\\w./-]+$", "description": "A test project (file or folder, from the folder given) to run on each target's own kind of machine" },
+    "sdk": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+(-[\\w.]+)?$", "description": "The .NET SDK version every target is built with (default: the newest one that every target's machine has)" }
+  },
+  "split": {
+    "by": ["list"],
+    "param": "targets",
+    "unit": "target",
+    "units": "targets",
+    "repo": true,
+    "perSlot": 1,
+    // Each OS has its own build of the SDK, but a release comes from one SDK version (as with encoders).
+    "sameBuild": false,
+    "sameVersion": "sdk"
+  },
+  "command": [
+    "msbuild", "{def}/release.proj", "-nologo", "-v:m", "-p:Rid={targets}", "-p:Out={out}/{targets}",
+    { "if": "project", "then": ["-p:Project={project}"] },
+    { "if": "tests", "then": ["-p:Tests={tests}"] }
+  ],
+  "outputs": { "globs": ["**"] },
+  // Which targets ran their tests, and why the others didn't: one line in the group's result.
+  "remark": { "label": "tests", "match": "maison-release: \\S+ tests (?<state>run|not run)(?: here)?(?: \\((?<why>[^)]*)\\))?" },
+  "timeoutSec": 3600
+}

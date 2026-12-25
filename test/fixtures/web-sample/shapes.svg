@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160" viewBox="0 0 240 160">
+  <!-- Maison's web screenshot sample (7e): straight-edged shapes only. -->
+  <rect width="240" height="160" fill="#ffffff"/>
+  <rect x="20" y="20" width="80" height="120" fill="#29335c"/>
+  <rect x="120" y="20" width="100" height="50" fill="#e4572e"/>
+  <rect x="120" y="90" width="100" height="50" fill="#669bbc"/>
+</svg>

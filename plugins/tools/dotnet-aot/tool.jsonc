@@ -1,0 +1,75 @@
+// A .NET SDK that publishes Native AOT programs, with one capability per build target it has proved by publishing
+// a tiny program for it (probe/): needs like dotnet-aot:win-arm64 pick a machine that can build that target. Native
+// AOT doesn't cross OSes, so only the targets of the machine's own OS are tried (a Linux SDK built by a distribution
+// reports its own RID, e.g. ubuntu.24.04-x64: any RID but win and osx is Linux); another CPU of the same OS needs a
+// cross toolchain (Windows: the Visual Studio ARM64 build tools; macOS: the command-line tools build both).
+// These probes are real builds: their results are kept a week per install (a rebench probes again). They publish
+// through publish.proj, as release-aot does: a source-built SDK (Homebrew's) gets Microsoft's AOT packs from NuGet.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "dotnet-aot",
+  "description": ".NET SDK publishing Native AOT programs: one capability per target (OS and CPU) it can build",
+  "find": { "names": ["dotnet"] },
+  // DOTNET_ROOT: the SDK the program belongs to, so the build's own dotnet calls use the same one.
+  "env": { "DOTNET_ROOT": "{dir}", "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1", "DOTNET_SKIP_FIRST_TIME_EXPERIENCE": "1" },
+  "version": { "args": ["--version"], "match": "^(?<version>\\d+\\.\\d+\\.\\d+)" },
+  "inventory": { "args": ["--info"] },
+  "capabilities": {
+    "win-x64": {
+      "description": "a tiny Native AOT program publishes for win-x64 (Windows x64)",
+      "listed": "(?m)^\\s*RID:\\s+win-",
+      "unlisted": "another OS: Native AOT builds only for the OS it runs on",
+      "args": ["msbuild", "{def}/publish.proj", "-nologo", "-v:m", "-p:Rid=win-x64", "-p:Project={def}/probe/Probe.csproj", "-p:Artifacts={tmp}/aot-win-x64", "-p:Out={tmp}/aot-win-x64/out"],
+      "expect": "Probe -> .*aot-win-x64[\\\\/]out",
+      "timeoutSec": 900,
+      "cacheHours": 168
+    },
+    "win-arm64": {
+      "description": "a tiny Native AOT program publishes for win-arm64 (Windows arm64)",
+      "listed": "(?m)^\\s*RID:\\s+win-",
+      "unlisted": "another OS: Native AOT builds only for the OS it runs on",
+      "args": ["msbuild", "{def}/publish.proj", "-nologo", "-v:m", "-p:Rid=win-arm64", "-p:Project={def}/probe/Probe.csproj", "-p:Artifacts={tmp}/aot-win-arm64", "-p:Out={tmp}/aot-win-arm64/out"],
+      "expect": "Probe -> .*aot-win-arm64[\\\\/]out",
+      "timeoutSec": 900,
+      "cacheHours": 168
+    },
+    "linux-x64": {
+      "description": "a tiny Native AOT program publishes for linux-x64 (Linux x64)",
+      "listed": "(?m)^\\s*RID:\\s+(?!win|osx)\\S+-",
+      "unlisted": "another OS: Native AOT builds only for the OS it runs on",
+      "args": ["msbuild", "{def}/publish.proj", "-nologo", "-v:m", "-p:Rid=linux-x64", "-p:Project={def}/probe/Probe.csproj", "-p:Artifacts={tmp}/aot-linux-x64", "-p:Out={tmp}/aot-linux-x64/out"],
+      "expect": "Probe -> .*aot-linux-x64[\\\\/]out",
+      "timeoutSec": 900,
+      "cacheHours": 168
+    },
+    "linux-arm64": {
+      "description": "a tiny Native AOT program publishes for linux-arm64 (Linux arm64)",
+      "listed": "(?m)^\\s*RID:\\s+(?!win|osx)\\S+-",
+      "unlisted": "another OS: Native AOT builds only for the OS it runs on",
+      "args": ["msbuild", "{def}/publish.proj", "-nologo", "-v:m", "-p:Rid=linux-arm64", "-p:Project={def}/probe/Probe.csproj", "-p:Artifacts={tmp}/aot-linux-arm64", "-p:Out={tmp}/aot-linux-arm64/out"],
+      "expect": "Probe -> .*aot-linux-arm64[\\\\/]out",
+      "timeoutSec": 900,
+      "cacheHours": 168
+    },
+    "osx-x64": {
+      "description": "a tiny Native AOT program publishes for osx-x64 (macOS x64)",
+      "listed": "(?m)^\\s*RID:\\s+osx-",
+      "unlisted": "another OS: Native AOT builds only for the OS it runs on",
+      "args": ["msbuild", "{def}/publish.proj", "-nologo", "-v:m", "-p:Rid=osx-x64", "-p:Project={def}/probe/Probe.csproj", "-p:Artifacts={tmp}/aot-osx-x64", "-p:Out={tmp}/aot-osx-x64/out"],
+      "expect": "Probe -> .*aot-osx-x64[\\\\/]out",
+      "timeoutSec": 900,
+      "cacheHours": 168
+    },
+    "osx-arm64": {
+      "description": "a tiny Native AOT program publishes for osx-arm64 (macOS arm64)",
+      "listed": "(?m)^\\s*RID:\\s+osx-",
+      "unlisted": "another OS: Native AOT builds only for the OS it runs on",
+      "args": ["msbuild", "{def}/publish.proj", "-nologo", "-v:m", "-p:Rid=osx-arm64", "-p:Project={def}/probe/Probe.csproj", "-p:Artifacts={tmp}/aot-osx-arm64", "-p:Out={tmp}/aot-osx-arm64/out"],
+      "expect": "Probe -> .*aot-osx-arm64[\\\\/]out",
+      "timeoutSec": 900,
+      "cacheHours": 168
+    }
+  }
+}

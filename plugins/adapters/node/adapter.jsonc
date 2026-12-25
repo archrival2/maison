@@ -1,0 +1,68 @@
+// Node.js. The "node" project helper picks the package manager: the nearest lockfile from the job's folder up to
+// the repository root, else a packageManager field, else npm in the job's folder. It adds pm, install (the install
+// command), installDir (where to run it), installKey (a hash of what the install depends on), installScripts (when the install is skipped), hasDeps, runScript
+// ("npm run" / "pnpm run" ...) and testScript ("npm test --" / "pnpm test" ...).
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "adapter",
+  "name": "node",
+  "description": "Node.js with npm, pnpm, yarn or bun",
+  // Hosts a sandboxed job may reach: the package registries.
+  "network": ["registry.npmjs.org", "registry.yarnpkg.com", "repo.yarnpkg.com", "registry.npmmirror.com", "nodejs.org"],
+  "detect": {
+    "versions": { "run": "node -v" },
+    "tools": {
+      "npm": { "run": "npm --version" },
+      "pnpm": { "run": "pnpm --version" },
+      "yarn": { "run": "yarn --version" },
+      "bun": { "run": "bun --version" }
+    }
+  },
+  "project": "node",
+  "infer": {
+    "priority": 20,
+    // A package.json without a test script: nothing obvious to run (not another language's project).
+    "markers": [{ "file": "^package\\.json$", "has": "scripts.test", "unclear": true }]
+  },
+  "prepare": [
+    {
+      "name": "install",
+      "run": ["{install}"],
+      "cwd": "{installDir}",
+      "if": "hasDeps",
+      // In a warm workspace node_modules survives: skip the install when nothing it depends on changed.
+      "skipWhenUnchanged": { "file": "{installDir}/node_modules/.maison-install", "value": "{installKey}", "why": "dependencies unchanged since the last install in this workspace" }
+    },
+    // What the install would have run of the project's own (postinstall ...): it can depend on any file.
+    { "name": "install-scripts", "run": ["{installScripts}"], "cwd": "{installDir}", "if": "installScripts" }
+  ],
+  "actions": {
+    "install": { "prepare": false, "steps": [{ "name": "install", "run": ["{install}"], "cwd": "{installDir}" }] },
+    "build": { "steps": [{ "name": "build", "run": ["{runScript} build"] }] },
+    "test": { "steps": [{ "name": "test", "path": ["{binDir}", "{installDir}/node_modules/.bin"], "run": [{ "if": "only", "then": ["{nodeTestRun} --test-reporter=spec --test-reporter-destination=stdout --test-reporter={adapterUrl}/times-reporter.mjs --test-reporter-destination=stdout {only}"], "else": ["{testScript}"] }] }] },
+    "lint": { "steps": [{ "name": "lint", "run": ["{runScript} lint"] }] }
+  },
+  "env": {
+    "npm_config_cache": "{cache}/npm",
+    "npm_config_store_dir": "{cache}/pnpm-store",
+    "npm_config_update_notifier": "false",
+    "npm_config_fund": "false",
+    "npm_config_audit": "false",
+    "YARN_CACHE_FOLDER": "{cache}/yarn",
+    "BUN_INSTALL_CACHE_DIR": "{cache}/bun"
+  },
+  "caches": ["npm", "pnpm-store", "yarn", "bun"],
+  // --shards N: a test script of node --test FILES is split by file (the files its globs match, each piece
+  // running node --test with its own files; both after the script's earlier && steps, with the project's own programs).
+  "shard": {
+    "unit": "file",
+    "list": {
+      "steps": [{ "name": "list", "if": "nodeTestFiles", "path": ["{binDir}", "{installDir}/node_modules/.bin"], "run": ["{nodeTestPrefix}node {adapterDir:q}/list-tests.mjs {nodeTestFiles}"] }],
+      "match": "^(?:maison-file (.+)|maison-lost .*)$"
+    },
+    "only": { "each": "{id:q}", "join": " " },
+    // Each file's time, from times-reporter.mjs beside this file.
+    "times": "^maison-time (?<unit>\\S+) (?<dur>\\d+ms)$"
+  }
+}

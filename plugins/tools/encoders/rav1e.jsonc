@@ -1,0 +1,49 @@
+// rav1e, the AV1 encoder: found on PATH and in the usual folders; see plugins/tools/encoders/README.md.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "rav1e",
+  "description": "rav1e, the AV1 encoder, run as a standalone program. Counts as an encoder only after a 1-second test encode passed.",
+  "find": {
+    "names": [
+      "rav1e"
+    ],
+    "windows": [
+      "%ProgramFiles%\\rav1e\\rav1e.exe",
+      "%SystemDrive%\\Users\\*\\scoop\\apps\\rav1e\\current\\rav1e.exe",
+      "%ProgramData%\\chocolatey\\bin\\rav1e.exe"
+    ],
+    "macos": [
+      "/opt/homebrew/bin/rav1e",
+      "/usr/local/bin/rav1e"
+    ],
+    "linux": [
+      "/usr/bin/rav1e",
+      "/usr/local/bin/rav1e"
+    ]
+  },
+  "version": {
+    "args": [
+      "--version"
+    ],
+    "timeoutSec": 30,
+    "match": "^rav1e (?<version>\\d+(?:\\.\\d+)*)"
+  },
+  "capabilities": {
+    "av1": {
+      "description": "encodes AV1: a 1-second test encode passed",
+      "args": [
+        "-y",
+        "-s",
+        "10",
+        "{def}/test-1s.y4m",
+        "-o",
+        "{tmp}/maison-probe-rav1e.ivf"
+      ],
+      "timeoutSec": 60,
+      "expect": "encoded 10 frames",
+      "explain": "(?i)((?:error|cannot|can't|unable|failed)[^\\n]*)"
+    }
+  }
+}

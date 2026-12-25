@@ -1,0 +1,14 @@
+{
+  "client": "openai-node",
+  "version": "7.76.0",
+  "method": "POST",
+  "path": "/v1/embeddings",
+  "body": {
+    "model": "nomic-embed-text",
+    "input": [
+      "one",
+      "two"
+    ],
+    "encoding_format": "base64"
+  }
+}

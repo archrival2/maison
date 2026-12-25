@@ -1,0 +1,32 @@
+// A split test suite with Gradle (maison run --shards). Without -Pmaison.classes it lists every compiled class that the
+// project's test tasks look at, and runs none. With it, a piece is the whole run without the other pieces' classes, so
+// the project's own filters, suites and frameworks work as ever, and nothing has to be known about what holds a test.
+// A name goes by its top-level class; a character that a command line could change is written as ~ and four digits.
+def mine = gradle.startParameter.projectProperties["maison.classes"]?.split("/") as Set
+def nameOf = { String file ->
+  file.replaceAll('\\.class$', "").replaceAll('(?<=[^/])\\$[^/]*$', "").replace("/", ".")
+    .replaceAll(/[^A-Za-z0-9_.]/) { it.toCharArray().collect { c -> String.format("~%04x", (int) c) }.join("") }
+}
+
+allprojects {
+  tasks.withType(Test).configureEach { t ->
+    if (mine) {
+      t.exclude { f -> !f.directory && f.name.endsWith(".class") && !mine.contains(nameOf(f.path)) }
+      // A module without any of the piece's classes has nothing to do, instead of failing.
+      t.filter.failOnNoMatchingTests = false
+      if (t.hasProperty("failOnNoDiscoveredTests")) t.failOnNoDiscoveredTests = false
+    } else {
+      // (Skipped, so Gradle keeps no result of it: the real tests come later in the same folder.)
+      t.onlyIf {
+        def names = new TreeSet()
+        t.candidateClassFiles.visit { f -> if (!f.directory && f.name.endsWith(".class")) names << nameOf(f.path) }
+        def by = t.testFramework.getClass().simpleName
+        if (by.startsWith("TestNG") && (t.options.suiteXmlFiles || t.options.suiteXmlBuilder)) System.out.println "maison-lost ${t.path} runs TestNG suites, whole in every piece"
+        // JUnit 5 without useJUnitPlatform(): the whole run finds no tests, and Gradle 9 fails it.
+        if (names && by.startsWith("JUnitTest") && t.classpath.any { it.name.startsWith("junit-jupiter") } && !t.classpath.any { it.name ==~ /junit(-dep)?(-4.*)?\.jar/ }) System.out.println "maison-lost ${t.path} has JUnit 5 but doesn't use it: useJUnitPlatform() is missing"
+        names.each { System.out.println("maison-class " + it) }
+        false
+      }
+    }
+  }
+}

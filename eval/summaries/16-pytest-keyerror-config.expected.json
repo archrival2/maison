@@ -1,0 +1,10 @@
+{
+  "failing": [
+    "tests/test_send.py::test_send_welcome",
+    "tests/test_send.py::test_send_reset",
+    "test_send_welcome",
+    "test_send_reset"
+  ],
+  "rootCause": "settings has no SMTP_FROM key in the test environment, so send.py raises KeyError.",
+  "keyLocation": "mailer/send.py:28"
+}

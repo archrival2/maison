@@ -1,0 +1,22 @@
+<!-- Maison.exe: what the Start menu's Maison and the installer's last page start. .NET Framework 4.7.2, which every
+     supported Windows has. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Maison</AssemblyName>
+    <RootNamespace>Maison</RootNamespace>
+    <AssemblyTitle>Maison</AssemblyTitle>
+    <Product>Maison</Product>
+    <ApplicationIcon>..\maison.ico</ApplicationIcon>
+    <ApplicationManifest>Maison.manifest</ApplicationManifest>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.Windows.Forms" />
+    <Compile Include="..\shared\Prereqs.cs" />
+  </ItemGroup>
+</Project>

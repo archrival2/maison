@@ -1,0 +1,49 @@
+// aomenc (libaom), the AV1 reference encoder: found on PATH and in the usual folders; see plugins/tools/encoders/README.md.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "aomenc",
+  "description": "aomenc (libaom), the AV1 reference encoder, run as a standalone program. Counts as an encoder only after a 1-second test encode passed.",
+  "find": {
+    "names": [
+      "aomenc"
+    ],
+    "windows": [
+      "%ProgramFiles%\\aomenc\\aomenc.exe",
+      "%SystemDrive%\\Users\\*\\scoop\\apps\\aomenc\\current\\aomenc.exe",
+      "%ProgramData%\\chocolatey\\bin\\aomenc.exe"
+    ],
+    "macos": [
+      "/opt/homebrew/bin/aomenc",
+      "/usr/local/bin/aomenc"
+    ],
+    "linux": [
+      "/usr/bin/aomenc",
+      "/usr/local/bin/aomenc"
+    ]
+  },
+  "version": {
+    "args": [
+      "--help"
+    ],
+    "timeoutSec": 30,
+    "match": "AV1 Encoder (?:v)?(?<version>\\d+(?:\\.\\d+)*)"
+  },
+  "capabilities": {
+    "av1": {
+      "description": "encodes AV1: a 1-second test encode passed",
+      "args": [
+        "--passes=1",
+        "--limit=10",
+        "--cpu-used=8",
+        "-o",
+        "{tmp}/maison-probe-aom.ivf",
+        "{def}/test-1s.y4m"
+      ],
+      "timeoutSec": 60,
+      "expect": "frame\\s+10/10",
+      "explain": "(?i)((?:error|cannot|can't|unable|failed)[^\\n]*)"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "about": "sysfs mem_info_vram_total and lspci names from sysfs-amdgpu-mem_info_vram_cat_rx7600-navi33-dgpu-plus-680m-igpu.txt; no vendor tool installed",
+  "v": 1,
+  "platform": "linux",
+  "ramMB": 32000,
+  "files": {
+    "/sys/class/drm/card1/device/vendor": "0x1002\n",
+    "/sys/class/drm/card1/device/device": "0x7480\n",
+    "/sys/class/drm/card1/device/class": "0x030000\n",
+    "/sys/class/drm/card1/device/uevent": "DRIVER=amdgpu",
+    "/sys/class/drm/card1/device/mem_info_vram_total": "8573157376\n",
+    "/sys/class/drm/card2/device/vendor": "0x1002\n",
+    "/sys/class/drm/card2/device/device": "0x1681\n",
+    "/sys/class/drm/card2/device/class": "0x030000\n",
+    "/sys/class/drm/card2/device/uevent": "DRIVER=amdgpu",
+    "/sys/class/drm/card2/device/mem_info_vram_total": "536870912\n",
+    "pci.ids": "1002  Advanced Micro Devices, Inc. [AMD/ATI]\n\t1681  Rembrandt [Radeon 680M]\n\t7480  Navi 33 [Radeon RX 7600/7600 XT/7600M XT/7600S/7700S / PRO W7600]"
+  },
+  "exists": [],
+  "cmds": {}
+}

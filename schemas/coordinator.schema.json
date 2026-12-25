@@ -1,0 +1,559 @@
+{
+  "title": "Maison coordinator.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "host": {
+      "description": "Address to listen on (default \"::\", every address, IPv4 and IPv6)",
+      "type": "string"
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "publicUrl": {
+      "description": "URL other machines use to reach this coordinator (default http://<hostname>.local:<port>)",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9+.-]*:\\/\\/"
+    },
+    "requireAuth": {
+      "description": "Require keys (default true for new installs; false: a trusted LAN)",
+      "type": "boolean"
+    },
+    "enrollmentToken": {
+      "description": "Token workers present to register (generated on first start)",
+      "type": "string"
+    },
+    "clientToken": {
+      "description": "Token the CLI and MCP clients present (generated on first start); works like an owner key until the switch-over to keys",
+      "type": "string"
+    },
+    "sessionHours": {
+      "description": "How long a browser stays signed in to the dashboard (default 720, 30 days)",
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 2160
+    },
+    "tls": {
+      "description": "HTTPS: \"auto\" (the coordinator's own name-constrained CA and certificate, in <data>/config/tls; the default for new installs), \"off\" (plain HTTP, a trusted LAN), or your own {cert, key} files",
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "auto",
+            "off"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cert": {
+              "type": "string",
+              "description": "PEM file: the certificate (and its chain)"
+            },
+            "key": {
+              "type": "string",
+              "description": "PEM file: its private key"
+            }
+          },
+          "required": [
+            "cert",
+            "key"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "graceUntil": {
+      "description": "Switch-over: until this time (ISO) plain HTTP and requests without keys are still accepted; set by maison coordinator switch-over",
+      "type": "string"
+    },
+    "legacyTokens": {
+      "description": "Accept enrollmentToken and clientToken (default true; switch-over finish sets false)",
+      "type": "boolean"
+    },
+    "plainHttp": {
+      "description": "With HTTPS on, still accept plain HTTP as well (set by switch-over abort; default false)",
+      "type": "boolean"
+    },
+    "defaultTimeoutSec": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "pinnedOfflineGraceSec": {
+      "description": "A job pinned to one worker fails when that worker has been offline this long",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "retentionDays": {
+      "description": "Jobs and their logs older than this are deleted",
+      "type": "number",
+      "minimum": 0
+    },
+    "mdns": {
+      "description": "Advertise the coordinator on the LAN (mDNS) so workers and CLIs find it",
+      "type": "boolean"
+    },
+    "maxBundleMB": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "artifactMaxMB": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "pluginOutputMaxMB": {
+      "description": "Most one plugin job (a render, an encode) may bring back; default 20480",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "artifactRetentionDays": {
+      "type": "number",
+      "minimum": 0
+    },
+    "artifactMinFreeMB": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "assetRetentionDays": {
+      "description": "Input files (plugins) unused this many days are deleted",
+      "type": "number",
+      "minimum": 0
+    },
+    "definitions": {
+      "description": "More folders of tool and plugin definitions, besides the built-in plugins/ and <data>/config/plugins",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "perfBaselines": {
+      "description": "Each worker's CLI timings that scripts/perf-cli.mjs compares with: the median ms of each command. perf-cli --baseline sets them",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "maxLength": 128
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "ms": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "additionalProperties": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "required": [
+          "at",
+          "ms"
+        ]
+      }
+    },
+    "approvedPlugins": {
+      "description": "Plugins that repositories bring with them (.maison/plugins) and the owner approved, by content hash",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The repository's name in Maison (as `maison run` and `maison push` name it)"
+          },
+          "plugin": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The plugin's name"
+          },
+          "hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The plugin folder's full SHA-256 content hash that was approved (from the refusal message); a changed plugin needs approving again"
+          }
+        },
+        "required": [
+          "repo",
+          "plugin",
+          "hash"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "disabledPlugins": {
+      "description": "Installed plugins turned off on this pool (by name)",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "profiles": {
+      "description": "What one client gets: from its key (keys create --profile), the address /mcp/p/<name> or /v1/p/<name>, or clientProfiles. Profiles only narrow what the key allows",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._-]{1,64}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "tools": {
+            "description": "MCP tools this client is offered (default: all its key allows)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "models": {
+            "description": "Models offered, by id or \"<owner>/<server>/<model>\", * for any part (default: all)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "needs": {
+            "description": "Requirements added to this client's jobs when it doesn't set them",
+            "type": "object",
+            "properties": {
+              "os": {
+                "type": "string",
+                "enum": [
+                  "linux",
+                  "macos",
+                  "windows"
+                ]
+              },
+              "labels": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "workerId": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "maxTimeoutSec": {
+            "description": "The longest timeout this client's jobs may ask for",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "sandbox": {
+            "description": "This client's jobs always run in the sandbox, whatever repository they come from",
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "clientProfiles": {
+      "description": "An MCP client's own name (clientInfo) to the profile it gets when neither its key nor its address picks one",
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "scheduling": {
+      "description": "Scheduled jobs: rules every schedule keeps",
+      "type": "object",
+      "properties": {
+        "quietHours": {
+          "description": "No scheduled run starts in this window, the coordinator's local time (\"08:00-18:00\"); runs due then wait until it ends",
+          "type": "string",
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d-([01]\\d|2[0-3]):[0-5]\\d$"
+        },
+        "digestAt": {
+          "description": "Log a digest of the last day's scheduled runs at this time each day (\"07:30\"); also GET /api/schedules/digest",
+          "type": "string",
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "sandbox": {
+      "description": "Job isolation: which jobs run sandboxed (macOS and Linux workers) and what network they get",
+      "type": "object",
+      "properties": {
+        "untrustedRepos": {
+          "description": "\"sandbox\": jobs from repositories not in trustedRepos run in the sandbox, which Windows machines lack; \"off\" (the default): only jobs that ask for it (--sandbox), agents, and clients whose profile says so",
+          "type": "string",
+          "enum": [
+            "sandbox",
+            "off"
+          ]
+        },
+        "trustedRepos": {
+          "description": "Repositories whose jobs run without the sandbox, like any program you start yourself: names as pushed, and * matches any part. Each is pinned to its first commit: \"name@<commit>\" names it; a plain name keeps the first one the coordinator checks",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "allowHosts": {
+          "description": "More hosts every sandboxed job may reach, besides its toolchain's package registries (e.g. a private registry)",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "agents": {
+      "description": "AI coding agents: loop protection, daily caps, default budgets",
+      "type": "object",
+      "properties": {
+        "maxDepth": {
+          "description": "How deep a chain of delegations may go (an agent delegating to an agent ...; default 3)",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20
+        },
+        "chainJobs": {
+          "description": "The most agent jobs one chain may start (default 20)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "daily": {
+          "description": "A daily cap per agent (\"claude\", \"codex\", \"copilot\", or \"*\" for each): runs started and minutes used since midnight (the coordinator's time)",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "runs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "minutes": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "budget": {
+          "description": "The budget of an agent task that names none (default: 30 turns, 20 minutes)",
+          "type": "object",
+          "properties": {
+            "turns": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "tokens": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "minutes": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "costUsd": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "credits": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "chainBudget": {
+          "description": "What one chain (a flow's steps, or delegations by delegated agents) may use in total; no new step starts past it (default: 120 minutes)",
+          "type": "object",
+          "properties": {
+            "tokens": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "minutes": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "costUsd": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "credits": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "prefer": {
+          "description": "Routing: which agents to pick first per mode when a task says \"auto\" (\"patch\", \"ask\", \"review\", or \"*\"), e.g. {\"review\": [\"claude\"]}",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "cost": {
+          "description": "Routing: each agent's relative cost per task (lower is picked first among equals; default 1 each)",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "allowedHosts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "allowedOrigins": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "gitRepos": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "aiSummaries": {
+      "type": "boolean"
+    },
+    "aiSummaryWorkers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "aiServerUrls": {
+      "description": "Ignored: requests reach a worker's model server through the worker's own connection",
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9+.-]*:\\/\\/"
+      }
+    },
+    "llmConcurrency": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "models": {
+      "description": "Local model servers: which are used, and servers registered by URL",
+      "type": "object",
+      "properties": {
+        "expose": {
+          "description": "Model servers Maison may use (summaries, /v1, ask_local_model): \"<worker or endpoint>/<server>[/<model>]\", * for any part, e.g. \"pc-2/llamacpp\" or \"*/ollama\". Found servers are listed but not used until exposed here. A worker's pinned model (llmModel) counts as exposed",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "allowLoading": {
+          "description": "Servers (same patterns) that may be asked for a listed model that isn't loaded: the server then loads it, which takes seconds to minutes and its GPU. Default: never",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "endpoints": {
+          "description": "OpenAI-compatible servers on machines without a Maison worker; the coordinator reaches them directly",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+                "description": "Its name in model lists and in expose patterns (<name>/<name>)"
+              },
+              "url": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9+.-]*:\\/\\/",
+                "description": "The OpenAI API root, e.g. http://nas.local:11434/v1"
+              },
+              "engine": {
+                "description": "An engine profile (ollama, lmstudio, ...); default generic",
+                "type": "string"
+              },
+              "model": {
+                "description": "The model to use, when the engine can't say which is loaded",
+                "type": "string"
+              },
+              "apiKey": {
+                "description": "Sent as Authorization: Bearer",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "url"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

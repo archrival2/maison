@@ -1,0 +1,12 @@
+{
+  "client": "openai-node",
+  "version": "7.76.0",
+  "method": "POST",
+  "path": "/v1/responses",
+  "body": {
+    "model": "qwen3:0.6b",
+    "instructions": "Be brief.",
+    "input": "Hello",
+    "store": true
+  }
+}

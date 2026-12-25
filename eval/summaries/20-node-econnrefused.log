@@ -1,0 +1,43 @@
+> orders-api@3.1.0 test
+> node --test test/
+
+▶ order store
+  ✔ adds item when empty (0.2000ms)
+  ✔ loads line when empty (1.0000ms)
+  ✔ validates header when empty (2.6000ms)
+  ✔ adds line when empty (0.2000ms)
+  ✔ loads item when empty (0.2000ms)
+  ✔ validates item when empty (1.8000ms)
+  ✖ saves an order and reads it back (3.1187ms)
+    Error: connect ECONNREFUSED 127.0.0.1:5432
+        at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+        at async Pool.connect (file:///work/orders-api/src/db.mjs:22:18)
+        at async TestContext.<anonymous> (file:///work/orders-api/test/store.test.mjs:16:5)
+
+  ✔ loads header when empty (2.6000ms)
+  ✔ adds header when empty (1.8000ms)
+  ✔ validates line when empty (1.8000ms)
+  ✔ adds item when null (2.6000ms)
+  ✔ removes item when empty (2.6000ms)
+  ✔ validates tag when empty (2.6000ms)
+  ✔ validates line when null (3.4000ms)
+  ✔ validates header when null (3.4000ms)
+  ✔ adds tag when empty (3.4000ms)
+✖ order store (72.5512ms)
+ℹ tests 16
+ℹ suites 1
+ℹ pass 15
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 408.1
+
+✖ failing tests:
+
+test at test/store.test.mjs:14:3
+✖ saves an order and reads it back (3.1187ms)
+  Error: connect ECONNREFUSED 127.0.0.1:5432
+      at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+      at async Pool.connect (file:///work/orders-api/src/db.mjs:22:18)
+

@@ -1,0 +1,55 @@
+// Apple apps: Maison's apple program (it ships with the worker) drives a Mac's Command Line Tools: swift,
+// codesign, lipo, hdiutil (no full Xcode needed). Each architecture counts once a tiny app was built for it, signed
+// ad-hoc and checked (and run, where it is the Mac's own); dmg once a disk image with it was mounted and checked;
+// developer-id while the login keychain has a Developer ID Application identity. See packages/worker/src/apple.ts and
+// docs/apple.md.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "apple",
+  "description": "macOS apps from Swift packages, built with the Command Line Tools, signed and put in a checked disk image.",
+  "find": { "maison": ["apple.js"] },
+  "version": { "args": ["--version"], "timeoutSec": 60, "match": "^maison-apple swift (?<version>\\d+\\.\\d+(?:\\.\\d+)?)", "fingerprint": [] },
+  "capabilities": {
+    "arm64": {
+      "description": "a tiny arm64 app built, signed ad-hoc and checked (and run on Apple silicon)",
+      "args": ["--self-test", "{tmp}/maison-apple-arm64", "arm64"],
+      "timeoutSec": 600,
+      "expect": "^apple ok: ",
+      "explain": "^maison-apple: (.+)$",
+      "cacheHours": 168
+    },
+    "x86_64": {
+      "description": "a tiny x86_64 app built, signed ad-hoc and checked (and run on an Intel Mac)",
+      "args": ["--self-test", "{tmp}/maison-apple-x86_64", "x86_64"],
+      "timeoutSec": 600,
+      "expect": "^apple ok: ",
+      "explain": "^maison-apple: (.+)$",
+      "cacheHours": 168
+    },
+    "universal": {
+      "description": "a tiny universal app (arm64 and x86_64 joined) built, signed ad-hoc and checked",
+      "args": ["--self-test", "{tmp}/maison-apple-universal", "universal"],
+      "timeoutSec": 900,
+      "expect": "^apple ok: ",
+      "explain": "^maison-apple: (.+)$",
+      "cacheHours": 168
+    },
+    "dmg": {
+      "description": "a disk image with a tiny app made, verified, mounted read-only and checked",
+      "args": ["--self-test", "{tmp}/maison-apple-dmg", "dmg"],
+      "timeoutSec": 600,
+      "expect": "^apple ok: ",
+      "explain": "^maison-apple: (.+)$",
+      "cacheHours": 168
+    },
+    "developer-id": {
+      "description": "the login keychain has a Developer ID Application identity to sign with",
+      "args": ["--self-test", "{tmp}/maison-apple-id", "developer-id"],
+      "timeoutSec": 60,
+      "expect": "^apple ok: ",
+      "explain": "^maison-apple: (.+)$"
+    }
+  }
+}

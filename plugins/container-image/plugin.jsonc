@@ -1,0 +1,57 @@
+// Multi-arch container images: `maison container-image PATH` builds the project's Containerfile (or Dockerfile) once per
+// architecture, each on a machine whose podman builds for it natively (the containers tool's arch-* probes; no machine
+// named, nothing emulated), and joins the images into one multi-arch image: an OCI image layout whose index names each
+// platform, with every image checked (its blobs match their digests, its config says the architecture asked for).
+{
+  "$schema": "../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "plugin",
+  "name": "container-image",
+  "description": "Build a container image for several architectures, each natively on a machine of that architecture, joined into one multi-arch image (an OCI image layout).",
+  "expose": {
+    "command": "container-image",
+    "summary": "Build a multi-arch container image across the pool, each architecture natively",
+    "description": "Build the project's Containerfile (or Dockerfile) for several architectures (amd64, arm64; default both) in one call, each on a machine whose podman builds for it natively, so nothing is emulated and RUN steps run at full speed. The images are joined into one multi-arch image in image/, an OCI image layout whose index names each platform; every image is checked (its blobs match their digests, its config names the architecture asked for). In image/, index.json names one multi-arch image by the tag (default latest): push it with skopeo copy --all oci:image:TAG docker://REGISTRY/NAME:TAG, or tar the folder and podman load it. An architecture no machine builds natively is refused up front, with why per machine.",
+    "out": "image"
+  },
+  "idempotent": true,
+  "tool": "containers",
+  "needs": ["containers:build"],
+  "params": {
+    "platforms": {
+      "type": "enum",
+      "list": true,
+      "values": ["amd64", "arm64"],
+      "default": "amd64,arm64",
+      "needs": { "amd64": "arch-amd64", "arm64": "arch-arm64" },
+      "description": "The architectures to build for (linux/ARCH), comma-separated"
+    },
+    "context": { "type": "string", "pattern": "^[\\w./-]+$", "default": ".", "description": "The build context, from the folder given (default: that folder)" },
+    "file": { "type": "string", "pattern": "^[\\w./-]+$", "description": "The Containerfile, from the context (default: Containerfile or Dockerfile there)" },
+    "tag": { "type": "string", "pattern": "^[\\w][\\w.-]{0,127}$", "description": "The tag the image is named by in the layout's index (e.g. 1.2.0)" }
+  },
+  "split": {
+    "by": ["list"],
+    "param": "platforms",
+    "unit": "architecture",
+    "units": "architectures",
+    "repo": true,
+    "perSlot": 1,
+    // Each architecture has its own podman; the images are joined by digest, so podman versions may differ.
+    "sameBuild": false
+  },
+  "command": ["build", "--platform", "{platforms}", "--context", "{context}", { "if": "file", "then": ["--file", "{file}"] }, "--out", "{out}"],
+  "outputs": { "globs": ["**"] },
+  "join": {
+    "tool": "containers",
+    "command": ["index", "--list", "{list}", "--out", "{out}", { "if": "tag", "then": ["--tag", "{tag}"] }],
+    "outputs": ["image/**"],
+    "note": "^MAISON_NOTE (?<note>.+)$",
+    "check": false
+  },
+  "remark": { "label": "image", "match": "^maison-oci: (?<state>built) (?<why>linux/.+)\\s*$" },
+  "failures": [
+    { "match": "maison-oci: (?<err>podman build failed.*)$", "kind": "input", "message": "{err}" }
+  ],
+  "timeoutSec": 7200
+}

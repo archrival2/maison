@@ -1,0 +1,29 @@
+> query-lang@0.3.1 test
+> jest
+
+PASS src/ast.test.ts
+FAIL src/tokenizer.test.ts
+  ● tokenizer › keeps quoted strings together
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 2
+
+      Array [
+    -   "\"new york\"",
+    +   "\"new",
+    +   "york\"",
+      ]
+
+      56 |   it('keeps quoted strings together', () => {
+      57 |     const tokens = tokenize('city:"new york"');
+    > 58 |     expect(tokens.slice(1)).toEqual(['"new york"']);
+         |                             ^
+
+      at Object.<anonymous> (src/tokenizer.test.ts:58:29)
+
+Test Suites: 1 failed, 1 passed, 2 total
+Tests:       1 failed, 37 passed, 38 total
+Snapshots:   0 total
+Time:        1.912 s

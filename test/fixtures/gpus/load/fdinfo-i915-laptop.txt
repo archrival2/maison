@@ -1,0 +1,15 @@
+drm-driver:	i915
+drm-client-id:	85
+drm-pdev:	0000:00:02.0
+drm-total-system0:	44324 KiB
+drm-shared-system0:	36 MiB
+drm-active-system0:	0
+drm-resident-system0:	44324 KiB
+drm-purgeable-system0:	88 KiB
+drm-total-stolen-system0:	0
+drm-shared-stolen-system0:	0
+drm-active-stolen-system0:	0
+drm-resident-stolen-system0:	0
+drm-purgeable-stolen-system0:	0
+drm-engine-render:	623164 ns
+drm-engine-copy:	0 ns

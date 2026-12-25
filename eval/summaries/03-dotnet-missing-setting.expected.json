@@ -1,0 +1,9 @@
+{
+  "failing": [
+    "Reports.Tests.ExportTests.Csv_WritesHeader",
+    "Reports.Tests.ExportTests.Csv_EscapesQuotes",
+    "Reports.Tests.ExportTests.Pdf_AddsPageNumbers"
+  ],
+  "rootCause": "The test configuration lacks Reports:OutputFolder, so ExportSettings.Load throws for every export test.",
+  "keyLocation": "src/Reports/ExportSettings.cs:18"
+}

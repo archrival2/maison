@@ -1,0 +1,37 @@
+// Container images: Maison's oci program (it ships with the worker) drives the machine's podman. It counts once a
+// tiny image built from scratch was saved and checked; each architecture counts where podman builds for it natively
+// (its host's), so every image of a multi-arch build is built on a machine of its own architecture, never emulated.
+// See packages/worker/src/oci.ts and docs/containers.md.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "containers",
+  "description": "Container images built with the machine's podman, natively for its own architecture, and joined into one multi-arch image.",
+  "find": { "maison": ["oci.js"] },
+  "version": { "args": ["--version"], "timeoutSec": 60, "match": "^maison-oci podman (?<version>\\d+\\.\\d+(?:\\.\\d+)?)", "fingerprint": [] },
+  "capabilities": {
+    "build": {
+      "description": "a tiny image built from scratch, saved as an OCI image layout and checked",
+      "args": ["--self-test", "{tmp}/maison-oci"],
+      "timeoutSec": 300,
+      "expect": "^oci ok: built and saved an image for linux/(?<arch>\\S+)",
+      "explain": "^maison-oci: (.+)",
+      "cacheHours": 24
+    },
+    "arch-amd64": {
+      "description": "podman builds for linux/amd64 natively (an x86-64 machine)",
+      "args": ["--arch"],
+      "timeoutSec": 60,
+      "expect": "^arch amd64 ",
+      "explain": "^(?:arch \\S+ \\(|maison-oci: )(.+?)\\)?$"
+    },
+    "arch-arm64": {
+      "description": "podman builds for linux/arm64 natively (an ARM64 machine)",
+      "args": ["--arch"],
+      "timeoutSec": 60,
+      "expect": "^arch arm64 ",
+      "explain": "^(?:arch \\S+ \\(|maison-oci: )(.+?)\\)?$"
+    }
+  }
+}

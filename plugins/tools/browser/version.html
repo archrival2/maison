@@ -1,0 +1,7 @@
+<!doctype html>
+<!-- The browser tool's version probe: a Chromium browser names its brand and full version here (its user agent says only 159.0.0.0, and on Windows its --version prints nothing). -->
+<html><head><meta charset="utf-8"><title>maison browser version</title></head><body><pre id="v"></pre><script>
+const say = (s) => (document.getElementById("v").textContent = "MAISON" + "_BROWSER " + s);
+say("unknown " + navigator.userAgent);
+navigator.userAgentData?.getHighEntropyValues(["fullVersionList"]).then((h) => say(h.fullVersionList.filter((b) => !/Not.?A.?Brand/i.test(b.brand)).map((b) => b.brand + "/" + b.version).join(" ")));
+</script></body></html>

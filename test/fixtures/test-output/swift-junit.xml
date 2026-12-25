@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="TestResults" errors="0" tests="2" failures="1" skipped="0" time="0.000253542">
+    <testcase classname="CalcTests" name="subtractsSeededFailure()" time="0.000170417" >
+      <failure message="Expectation failed: add(2, -1) == 3 (error)" />
+    </testcase>
+    <testcase classname="CalcTests" name="adds()" time="0.000101083" />
+  </testsuite>
+</testsuites>

@@ -1,0 +1,24 @@
+// Go: tests run with go test -json, which gives their failure locations.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "adapter",
+  "name": "go",
+  "description": "Go modules",
+  // Hosts a sandboxed job may reach: the package registries.
+  "network": ["proxy.golang.org", "sum.golang.org"],
+  "detect": { "versions": { "run": "go version" } },
+  "infer": { "priority": 40, "markers": [{ "file": "^go\\.mod$" }] },
+  "actions": {
+    "build": { "steps": [{ "name": "build", "run": ["go build ./..."] }] },
+    "test": { "steps": [{ "name": "test", "run": ["go test", { "if": "only", "then": ["{only}"], "else": ["./..."] }, "-v"] }] }
+  },
+  "env": { "GOMODCACHE": "{cache}/go/mod", "GOCACHE": "{cache}/go/build" },
+  "caches": ["go"],
+  // --shards N: split by package.
+  "shard": {
+    "unit": "package",
+    "list": { "steps": [{ "name": "list", "run": ["go list", "{tags}", "./..."] }], "match": "^(?:([\\w.~/+-]+)|\\S.*)$" },
+    "only": { "each": "{id}", "join": " " }
+  }
+}

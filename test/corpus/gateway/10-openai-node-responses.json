@@ -1,0 +1,11 @@
+{
+  "client": "openai-node",
+  "version": "7.76.0",
+  "method": "POST",
+  "path": "/v1/responses",
+  "body": {
+    "model": "qwen3:0.6b",
+    "input": "And again?",
+    "previous_response_id": "resp_1d8528c4c836277b5770b177"
+  }
+}

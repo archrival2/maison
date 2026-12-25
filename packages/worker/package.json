@@ -1,0 +1,22 @@
+{
+  "name": "@maison/worker",
+  "version": "0.3.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "maison-worker": "dist/index.js",
+    "maison-helper": "dist/helper/index.js"
+  },
+  "dependencies": {
+    "@maison/shared": "0.3.0",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2"
+  },
+  "engines": {
+    "node": ">=22.19 <23 || >=24.5"
+  }
+}

@@ -1,0 +1,34 @@
+// HandBrakeCLI, the video transcoder: found on PATH and in the usual folders; see plugins/tools/encoders/README.md.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "handbrake",
+  "description": "HandBrakeCLI, the video transcoder, run as a standalone program. Reported as a fact (its version).",
+  "find": {
+    "names": [
+      "HandBrakeCLI"
+    ],
+    "windows": [
+      "%ProgramFiles%\\HandBrake\\HandBrakeCLI.exe",
+      "%SystemDrive%\\Users\\*\\scoop\\apps\\handbrake\\current\\HandBrakeCLI.exe",
+      "%ProgramData%\\chocolatey\\bin\\HandBrakeCLI.exe"
+    ],
+    "macos": [
+      "/opt/homebrew/bin/HandBrakeCLI",
+      "/usr/local/bin/HandBrakeCLI"
+    ],
+    "linux": [
+      "/usr/bin/HandBrakeCLI",
+      "/usr/local/bin/HandBrakeCLI"
+    ]
+  },
+  "version": {
+    "args": [
+      "--version"
+    ],
+    "timeoutSec": 30,
+    "match": "HandBrake (?<version>\\d+(?:\\.\\d+)*)"
+  },
+  "capabilities": {}
+}

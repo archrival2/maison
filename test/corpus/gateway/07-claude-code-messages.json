@@ -1,0 +1,516 @@
+{
+  "client": "claude-code",
+  "version": "2.1.348 (Claude Code)",
+  "method": "POST",
+  "path": "/v1/messages",
+  "body": {
+    "model": "qwen3:0.6b",
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "[558 characters of the client's own text]"
+          },
+          {
+            "type": "text",
+            "text": "[577 characters of the client's own text]"
+          },
+          {
+            "type": "text",
+            "text": "Say hello."
+          }
+        ]
+      },
+      {
+        "role": "system",
+        "content": [
+          {
+            "type": "text",
+            "text": "[9179 characters of the client's own text]",
+            "cache_control": {
+              "type": "ephemeral"
+            }
+          }
+        ]
+      }
+    ],
+    "system": [
+      {
+        "type": "text",
+        "text": "x-anthropic-billing-header: cc_version=2.1.348.9b0; cc_entrypoint=sdk-cli;"
+      },
+      {
+        "type": "text",
+        "text": "You are a Claude agent, built on Anthropic's Claude Agent SDK.",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      },
+      {
+        "type": "text",
+        "text": "[6876 characters of the client's own text]",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "tools": [
+      {
+        "name": "Agent",
+        "description": "[3225 characters of the client's own text]",
+        "input_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "description": {
+              "description": "[42 characters of the client's own text]",
+              "type": "string"
+            },
+            "prompt": {
+              "description": "[33 characters of the client's own text]",
+              "type": "string"
+            },
+            "subagent_type": {
+              "description": "[50 characters of the client's own text]",
+              "type": "string"
+            },
+            "model": {
+              "description": "[480 characters of the client's own text]",
+              "type": "string",
+              "enum": [
+                "sonnet",
+                "opus",
+                "haiku",
+                "fable"
+              ]
+            },
+            "effort": {
+              "description": "[341 characters of the client's own text]",
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            },
+            "run_in_background": {
+              "description": "[286 characters of the client's own text]",
+              "type": "boolean"
+            },
+            "isolation": {
+              "description": "[221 characters of the client's own text]",
+              "type": "string",
+              "enum": [
+                "worktree",
+                "remote"
+              ]
+            }
+          },
+          "required": [
+            "description",
+            "prompt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "Bash",
+        "description": "[2433 characters of the client's own text]",
+        "input_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "command": {
+              "description": "[22 characters of the client's own text]",
+              "type": "string"
+            },
+            "timeout": {
+              "description": "[70 characters of the client's own text]",
+              "type": "number"
+            },
+            "description": {
+              "description": "[926 characters of the client's own text]",
+              "type": "string"
+            },
+            "run_in_background": {
+              "description": "[289 characters of the client's own text]",
+              "type": "boolean"
+            },
+            "dangerouslyDisableSandbox": {
+              "description": "[90 characters of the client's own text]",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "command"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "Edit",
+        "description": "[360 characters of the client's own text]",
+        "input_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "file_path": {
+              "description": "[39 characters of the client's own text]",
+              "type": "string"
+            },
+            "old_string": {
+              "description": "[19 characters of the client's own text]",
+              "type": "string"
+            },
+            "new_string": {
+              "description": "[63 characters of the client's own text]",
+              "type": "string"
+            },
+            "replace_all": {
+              "description": "[53 characters of the client's own text]",
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "file_path",
+            "old_string",
+            "new_string"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "ListAgents",
+        "description": "[1433 characters of the client's own text]",
+        "input_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "channel": {
+              "description": "[41 characters of the client's own text]",
+              "type": "string",
+              "maxLength": 256
+            },
+            "q": {
+              "description": "[41 characters of the client's own text]",
+              "type": "string",
+              "maxLength": 256
+            },
+            "cursor": {
+              "description": "[96 characters of the client's own text]",
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "Read",
+        "description": "[784 characters of the client's own text]",
+        "input_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "file_path": {
+              "description": "[37 characters of the client's own text]",
+              "type": "string"
+            },
+            "offset": {
+              "description": "[92 characters of the client's own text]",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "limit": {
+              "description": "[83 characters of the client's own text]",
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "pages": {
+              "description": "[113 characters of the client's own text]",
+              "type": "string"
+            },
+            "allow_large": {
+              "description": "[281 characters of the client's own text]",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "file_path"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "ReportFindings",
+        "description": "[574 characters of the client's own text]",
+        "input_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "level": {
+              "description": "[30 characters of the client's own text]",
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            },
+            "findings": {
+              "description": "[60 characters of the client's own text]",
+              "maxItems": 32,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "description": "[48 characters of the client's own text]",
+                    "type": "string"
+                  },
+                  "line": {
+                    "description": "[37 characters of the client's own text]",
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "summary": {
+                    "description": "[23 characters of the client's own text]",
+                    "type": "string"
+                  },
+                  "short_summary": {
+                    "description": "[96 characters of the client's own text]",
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "failure_scenario": {
+                    "description": "[42 characters of the client's own text]",
+                    "type": "string"
+                  },
+                  "category": {
+                    "description": "[110 characters of the client's own text]",
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "severity": {
+                    "description": "[166 characters of the client's own text]",
+                    "type": "string",
+                    "enum": [
+                      "important",
+                      "pre_existing",
+                      "nit"
+                    ]
+                  },
+                  "verdict": {
+                    "description": "[57 characters of the client's own text]",
+                    "type": "string",
+                    "enum": [
+                      "CONFIRMED",
+                      "PLAUSIBLE"
+                    ]
+                  },
+                  "outcome": {
+                    "description": "[78 characters of the client's own text]",
+                    "type": "string",
+                    "enum": [
+                      "fixed",
+                      "skipped",
+                      "no_change_needed"
+                    ]
+                  }
+                },
+                "required": [
+                  "file",
+                  "summary",
+                  "failure_scenario"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "findings"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "ScheduleWakeup",
+        "description": "[3396 characters of the client's own text]",
+        "input_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "delaySeconds": {
+              "description": "[98 characters of the client's own text]",
+              "type": "number"
+            },
+            "reason": {
+              "description": "[136 characters of the client's own text]",
+              "type": "string"
+            },
+            "prompt": {
+              "description": "[355 characters of the client's own text]",
+              "type": "string"
+            },
+            "stop": {
+              "description": "[154 characters of the client's own text]",
+              "type": "boolean"
+            },
+            "noop": {
+              "description": "[307 characters of the client's own text]",
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "Skill",
+        "description": "[1417 characters of the client's own text]",
+        "input_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "skill": {
+              "description": "[71 characters of the client's own text]",
+              "type": "string"
+            },
+            "args": {
+              "description": "[32 characters of the client's own text]",
+              "type": "string"
+            }
+          },
+          "required": [
+            "skill"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "ToolSearch",
+        "description": "[952 characters of the client's own text]",
+        "input_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "query": {
+              "description": "[99 characters of the client's own text]",
+              "type": "string"
+            },
+            "max_results": {
+              "description": "[48 characters of the client's own text]",
+              "default": 5,
+              "type": "number"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "Workflow",
+        "description": "[3554 characters of the client's own text]",
+        "input_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "script": {
+              "description": "[207 characters of the client's own text]",
+              "type": "string",
+              "maxLength": 524288
+            },
+            "name": {
+              "description": "[105 characters of the client's own text]",
+              "type": "string"
+            },
+            "description": {
+              "description": "[68 characters of the client's own text]",
+              "type": "string"
+            },
+            "title": {
+              "description": "[62 characters of the client's own text]",
+              "type": "string"
+            },
+            "args": {
+              "description": "[280 characters of the client's own text]"
+            },
+            "scriptPath": {
+              "description": "[329 characters of the client's own text]",
+              "type": "string"
+            },
+            "resumeFromRunId": {
+              "description": "[568 characters of the client's own text]",
+              "type": "string",
+              "pattern": "^wf_[a-z0-9-]{6,}$"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "DeferredToolPlaceholder",
+        "description": "[83 characters of the client's own text]",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        },
+        "defer_loading": true
+      },
+      {
+        "name": "Write",
+        "description": "[240 characters of the client's own text]",
+        "input_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "file_path": {
+              "description": "[71 characters of the client's own text]",
+              "type": "string"
+            },
+            "content": {
+              "description": "[32 characters of the client's own text]",
+              "type": "string"
+            }
+          },
+          "required": [
+            "file_path",
+            "content"
+          ],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "metadata": {
+      "user_id": "[an id]"
+    },
+    "max_tokens": 32000,
+    "thinking": {
+      "type": "adaptive",
+      "display": "omitted"
+    },
+    "context_management": {
+      "edits": [
+        {
+          "type": "clear_thinking_20251015",
+          "keep": "all"
+        }
+      ]
+    },
+    "output_config": {
+      "effort": "high"
+    },
+    "stream": true
+  }
+}

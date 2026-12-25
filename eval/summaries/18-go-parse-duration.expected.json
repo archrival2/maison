@@ -1,0 +1,8 @@
+{
+  "failing": [
+    "TestParseDuration",
+    "TestParseDuration/hours_and_minutes"
+  ],
+  "rootCause": "ParseDuration stops after the first unit, so the minutes in \"1h30m\" are dropped.",
+  "keyLocation": "duration_test.go:31"
+}

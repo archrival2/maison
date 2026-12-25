@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Maison's tray indicator for Windows. Built on the pool as a Maison job (build.ps1), never on a user's
+       machine; signing needs the owner's certificates. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>MaisonIndicator</AssemblyName>
+    <RootNamespace>Maison.Indicator</RootNamespace>
+    <Version>0.1.0</Version>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationIcon>..\..\packaging\windows\maison.ico</ApplicationIcon>
+    <Product>Maison</Product>
+    <AssemblyTitle>Maison</AssemblyTitle>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\packaging\windows\maison.ico" LogicalName="maison.ico" />
+  </ItemGroup>
+</Project>

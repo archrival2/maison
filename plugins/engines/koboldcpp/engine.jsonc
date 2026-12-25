@@ -1,0 +1,11 @@
+// KoboldCpp runs the one model it was started with, so whatever it lists is loaded.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "engine",
+  "name": "koboldcpp",
+  "description": "KoboldCpp (OpenAI-compatible at :5001/v1)",
+  "port": 5001,
+  "base": "/v1",
+  "loaded": { "how": "all" }
+}

@@ -1,0 +1,37 @@
+// ImageMagick, the worked example of docs/plugins.md: found on PATH or in its usual folders, its version read, and
+// two capabilities proven by small real runs.
+{
+  "$schema": "../../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "magick",
+  "description": "ImageMagick 7 (the magick command). Counts only after a test resize gave the expected size.",
+  "find": {
+    "names": ["magick"],
+    "windows": ["%ProgramFiles%\\ImageMagick-7*\\magick.exe"],
+    "macos": ["/opt/homebrew/bin/magick", "/usr/local/bin/magick"],
+    "linux": ["/usr/bin/magick", "/usr/local/bin/magick"]
+  },
+  "version": {
+    "args": ["-version"],
+    "timeoutSec": 30,
+    // "Version: ImageMagick 7.1.1-43 Q16-HDRI x64 ..."
+    "match": "Version: ImageMagick (?<version>\\d+\\.\\d+\\.\\d+)"
+  },
+  "capabilities": {
+    "resize": {
+      "description": "resizes images: a 64x48 gradient made and resized to 32x24",
+      "args": ["-size", "64x48", "gradient:", "-resize", "32x24", "-format", "%wx%h\\n", "info:"],
+      "timeoutSec": 30,
+      "expect": "^32x24$",
+      "explain": "(?i)(magick: [^\\n]*)"
+    },
+    "webp": {
+      "description": "writes WebP: a small image written as WebP and read back",
+      "args": ["-size", "8x8", "xc:red", "-write", "{tmp}/maison-probe.webp", "+delete", "{tmp}/maison-probe.webp", "-format", "%m %wx%h\\n", "info:"],
+      "timeoutSec": 30,
+      "expect": "^WEBP 8x8$",
+      "explain": "(?i)(no encode delegate[^\\n]*|magick: [^\\n]*)"
+    }
+  }
+}

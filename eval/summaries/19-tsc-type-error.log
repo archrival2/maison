@@ -1,0 +1,10 @@
+> dashboard@1.2.0 build
+> tsc -p tsconfig.json
+
+src/widgets/chart.ts(44,9): error TS2322: Type 'string' is not assignable to type 'number'.
+src/widgets/chart.ts(51,21): error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'.
+
+Found 2 errors in the same file, starting at: src/widgets/chart.ts:44
+
+npm error Lifecycle script `build` failed with error:
+npm error code 2

@@ -1,0 +1,37 @@
+// Swift packages with SwiftPM (Swift Testing and XCTest). The .build folder stays in the project, so a warm workspace
+// keeps it. The JUnit report names the failing tests; their locations come from the console.
+// (Xcode projects through xcodebuild need a full Xcode, which no worker has yet.)
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "adapter",
+  "name": "swift",
+  "description": "Swift packages (SwiftPM)",
+  // Hosts a sandboxed job may reach: the package registries.
+  "network": ["github.com", "codeload.github.com", "objects.githubusercontent.com"],
+  "detect": { "versions": { "run": "swift --version", "match": "Swift version (?<version>\\d+\\.\\d+(?:\\.\\d+)?)" } },
+  "project": "swift",
+  "infer": { "priority": 35, "markers": [{ "file": "^Package\\.swift$" }] },
+  "actions": {
+    // Swift 6.4's Command Line Tools lose the Swift Testing macro plugin on some builds ("plugin for module
+    // 'TestingMacros' not found", every other run in a warm folder); the "swift" helper finds the plugin next to the
+    // toolchain (testingPlugin) and it is loaded explicitly, which is harmless where the bug isn't.
+    "build": { "steps": [{ "name": "build", "run": ["swift build"] }] },
+    "test": {
+      "steps": [
+        { "name": "test", "run": ["swift test", { "if": "testingPlugin", "then": ["-Xswiftc -load-plugin-library -Xswiftc {testingPlugin:q}"] }, "--xunit-output {resultsDir:q}/swift.xml", { "if": "only", "then": ["--filter {only:q}"] }] }
+      ]
+    }
+  },
+  // --shards N: swift test list names Module.Class/test, or Module.test() for a Swift Testing function outside a type;
+  // split by class (such a function counts as one), filter by a regex of them. A Module.`raw name`() can't be filtered.
+  "shard": {
+    "unit": "class",
+    "list": {
+      "steps": [{ "name": "list", "run": ["swift test list", { "if": "testingPlugin", "then": ["-Xswiftc -load-plugin-library -Xswiftc {testingPlugin:q}"] }] }],
+      "match": "^(?:([A-Za-z_]\\w*\\.[A-Za-z_][\\w.]*)(?:/\\S.*|\\(\\S*\\))|[A-Za-z_]\\w*\\.`.*)$"
+    },
+    "only": { "each": "^{id}[/(]", "join": "|" }
+  },
+  "results": ["junit"]
+}

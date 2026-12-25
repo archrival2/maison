@@ -1,0 +1,96 @@
+Scope: 4 of 5 workspace projects
+a test$ jest
+b test$ jest
+c test$ node --test
+d test$ node --test
+c test: ✔ c1 (0.71663ms)
+c test: ✔ c2 (0.110908ms)
+d test: ✖ d1 (0.683721ms)
+d test: ✔ d2 (0.163139ms)
+c test: ℹ tests 2
+c test: ℹ suites 0
+c test: ℹ pass 2
+c test: ℹ fail 0
+c test: ℹ cancelled 0
+c test: ℹ skipped 0
+c test: ℹ todo 0
+c test: ℹ duration_ms 58.195733
+d test: ℹ tests 2
+d test: ℹ suites 0
+d test: ℹ pass 1
+d test: ℹ fail 1
+d test: ℹ cancelled 0
+d test: ℹ skipped 0
+d test: ℹ todo 0
+d test: ℹ duration_ms 62.880835
+d test: ✖ failing tests:
+d test: test at z.test.js:1:30
+d test: ✖ d1 (0.683721ms)
+d test:   Error: no
+d test:       at TestContext.<anonymous> (/w/jobs/j-ab12/src/d/z.test.js:1:48)
+d test:       at Test.runInAsyncScope (node:async_hooks:227:14)
+d test:       at Test.run (node:internal/test_runner/test:1382:25)
+d test:       at Test.start (node:internal/test_runner/test:1242:17)
+d test:       at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+c test: Done
+d test: Failed
+ WARN   Local package.json exists, but node_modules missing, did you mean to install?
+a test:   console.log
+a test:     hello
+a test:       at Object.log (x.test.js:1:31)
+a test:   console.warn
+a test:     careful
+a test:     > 1 | test("talks", () => { console.log("hello"); console.warn("careful"); });
+a test:         |                                                     ^
+a test:       2 | test("adds", () => { expect(1).toBe(1); });
+a test:       3 |
+a test:       at Object.warn (x.test.js:1:53)
+b test: FAIL ./y.test.js
+b test:   ✕ breaks one (2 ms)
+b test:   ✕ breaks two
+b test:   ● breaks one
+b test:     expect(received).toBe(expected) // Object.is equality
+b test:     Expected: 2
+b test:     Received: 1
+b test:     > 1 | test("breaks one", () => { expect(1).toBe(2); });
+b test:         |                                      ^
+b test:       2 | test("breaks two", () => { expect(1).toBe(3); });
+b test:       3 |
+b test:       at Object.toBe (y.test.js:1:38)
+b test:   ● breaks two
+b test:     expect(received).toBe(expected) // Object.is equality
+b test:     Expected: 3
+b test:     Received: 1
+b test:       1 | test("breaks one", () => { expect(1).toBe(2); });
+b test:     > 2 | test("breaks two", () => { expect(1).toBe(3); });
+b test:         |                                      ^
+b test:       3 |
+b test:       at Object.toBe (y.test.js:2:38)
+a test: PASS ./x.test.js
+a test:   ✓ talks (14 ms)
+a test:   ✓ adds (1 ms)
+b test: Test Suites: 1 failed, 1 total
+b test: Tests:       2 failed, 2 total
+b test: Snapshots:   0 total
+b test: Time:        0.252 s
+b test: Ran all test suites.
+a test: Test Suites: 1 passed, 1 total
+a test: Tests:       2 passed, 2 total
+a test: Snapshots:   0 total
+a test: Time:        0.248 s
+a test: Ran all test suites.
+b test: Failed
+ WARN   Local package.json exists, but node_modules missing, did you mean to install?
+a test: Done
+ ERR_PNPM_RECURSIVE_FAIL
+
+
+Summary: 2 fails, 2 passes
+
+/w/jobs/j-ab12/src/b:
+ ERROR  b@1.0.0 test: `jest`
+Exit status 1
+
+/w/jobs/j-ab12/src/d:
+ ERROR  d@1.0.0 test: `node --test`
+Exit status 1

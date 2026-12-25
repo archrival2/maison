@@ -1,0 +1,8 @@
+{
+  "failing": [
+    "tests/test_invoice.py::test_total_includes_vat",
+    "test_total_includes_vat"
+  ],
+  "rootCause": "Invoice.total applies VAT at 19% instead of the line's 21% (119.0 instead of 121.0).",
+  "keyLocation": "tests/test_invoice.py:47"
+}

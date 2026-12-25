@@ -1,0 +1,9 @@
+{
+  "failing": [
+    "src/money.test.ts > formatMoney > pads cents to two digits",
+    "pads cents to two digits",
+    "formatMoney"
+  ],
+  "rootCause": "formatMoney does not pad the cents to two digits ($3.5 instead of $3.50).",
+  "keyLocation": "src/money.test.ts:31"
+}

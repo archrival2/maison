@@ -1,0 +1,157 @@
+#!/bin/sh
+# Runs as root after the files are in. $3 is the volume Maison is installed on. What it prints goes to
+# /var/log/install.log.
+#  1. Checks every file against the release's manifest.
+#  2. Finds a Node that Maison runs on.
+#  3. Restarts each user's running Maison services, so an upgrade takes effect.
+#  4. With /Library/Maison/setup-answers.json, runs `maison setup --answers` as the user the file names. Without it,
+#     opens setup in the browser of the user at the screen; after an update it says what is new.
+set -eu
+T=${3:-/}
+T=${T%/}
+M="$T/Library/Maison"
+cd "$M"
+if ! shasum -a 256 -c --status sha256sums; then
+  echo "maison: the installed files don't match the release's manifest. Download the pkg again and reinstall." >&2
+  exit 1
+fi
+
+# An answers file can hold a join code: from here on only root can read it, whatever happens below. It's deleted
+# once setup has used it.
+A="$M/setup-answers.json"
+if [ -f "$A" ]; then
+  chmod 600 "$A"
+  chown root:wheel "$A" 2>/dev/null || true
+fi
+
+# Node, where the installer's check looked: Homebrew and nodejs.org, then the version managers of the user logged
+# in at the screen (nvm, fnm, Volta, asdf, mise). Each installed version is tried in turn.
+# macOS says who that is; the owner of /dev/console doesn't, because it is root while the screen is shared.
+# With no one at the screen (`sudo installer` over ssh), the user who ran sudo.
+console=$(echo "show State:/Users/ConsoleUser" | /usr/sbin/scutil 2>/dev/null | sed -n 's/^  Name : //p')
+case $console in "" | root | loginwindow) console=${SUDO_USER:-} ;; esac
+home=
+if [ -n "$console" ] && [ "$console" != root ]; then
+  home=$(dscl . -read "/Users/$console" NFSHomeDirectory 2>/dev/null | sed -n 's/^NFSHomeDirectory: //p')
+fi
+# Setup, for the person at the screen. `installer` on a command line sets COMMAND_LINE_INSTALL: no one may be looking.
+open_setup() {
+  if [ -n "$home" ] && [ -z "${COMMAND_LINE_INSTALL:-}" ] && [ ! -f "$A" ]; then
+    echo "maison: opening setup for $console"
+    [ -n "$T" ] || launchctl asuser "$(id -u "$console")" sudo -u "$console" open /Applications/Maison.app || true
+  else
+    echo "maison: to set up this Mac or see what is new, open Maison in Applications, or run: maison setup"
+  fi
+}
+# Root touches nothing in a user's own folders, nor runs a Node from there: a file there can be a link to anywhere,
+# and the program can be anything. That is done as the user ($1, as sudo names one). Not root: a test's stand-in volume.
+as() {
+  u=$1
+  shift
+  if [ "$(id -u)" = 0 ]; then sudo -H -u "$u" -- "$@"; else "$@"; fi
+}
+each() { for g in "$@"; do if [ -x "$g" ]; then printf '%s\n' "$g"; fi; done; }
+candidates() {
+  echo "$T/opt/homebrew/bin/node"
+  echo "$T/usr/local/bin/node"
+  [ -n "$home" ] || return 0
+  H="$T$home"
+  each "$H"/.nvm/versions/node/*/bin/node
+  echo "$H/.volta/bin/node"
+  each "$H"/.local/share/fnm/node-versions/*/installation/bin/node "$H"/Library/Application\ Support/fnm/node-versions/*/installation/bin/node
+  each "$H"/.asdf/installs/nodejs/*/bin/node
+  each "$H"/.local/share/mise/installs/node/*/bin/node
+}
+NODE= ANY_NODE=
+if [ -n "$home" ]; then node_user=$console; else node_user=nobody; fi
+tmpc=$(mktemp)
+candidates > "$tmpc"
+while IFS= read -r n; do
+  [ -x "$n" ] || continue
+  [ -n "$ANY_NODE" ] || ANY_NODE=$n
+  if as "$node_user" "$n" -e '@NODE_CHECK@' </dev/null 2>/dev/null; then NODE=$n; break; fi
+done < "$tmpc"
+rm -f "$tmpc"
+if [ -z "$NODE" ]; then
+  if [ -n "$ANY_NODE" ]; then
+    echo "maison: $ANY_NODE is Node $(as "$node_user" "$ANY_NODE" --version), and Maison needs @NODE_RULE@."
+    echo "maison: install a newer one before you set up this Mac."
+  else
+    echo "maison: Maison couldn't see your Node from the installer, so no service was restarted. If Maison ran on this Mac before, open Maison in Applications and choose Repair in Health."
+  fi
+  [ -f "$A" ] && echo "maison: $A wasn't used, and only root can read it. Reinstall once Node is installed, or delete it."
+  open_setup
+  exit 0
+fi
+
+# Agents of an older install are labelled com.maison.<role>, a domain Maison doesn't own. Each moves to
+# io.github.archrival2.maison.<role> with all its settings: the same plist with only the Label changed. launchctl is
+# called only for the real volume, never for a stand-in.
+for d in "$T"/Users/*/Library/LaunchAgents; do
+  [ -d "$d" ] || continue
+  user=$(basename "$(dirname "$(dirname "$d")")")
+  for r in coordinator worker helper; do
+    old="$d/@LEGACY_PREFIX@.$r.plist"
+    [ -f "$old" ] || continue
+    new="$d/@LAUNCHD_PREFIX@.$r.plist"
+    uid=$(id -u "$user" 2>/dev/null || true)
+    owner=$(stat -f %u "$d")
+    [ "$owner" != 0 ] || continue
+    [ -z "$T" ] && [ -n "$uid" ] && launchctl bootout "gui/$uid/@LEGACY_PREFIX@.$r" 2>/dev/null || true
+    as "#$owner" sh -c 'cp -p "$1" "$2" && plutil -replace Label -string "$3" "$2" && rm -f "$1"' sh "$old" "$new" "@LAUNCHD_PREFIX@.$r" || { echo "maison: couldn't move $old to $new" >&2; continue; }
+    if [ -z "$T" ] && [ -n "$uid" ]; then launchctl bootstrap "gui/$uid" "$new" 2>/dev/null || echo "maison: moved $r for $user to @LAUNCHD_PREFIX@.$r; it starts at their next sign-in" >&2; fi
+    echo "maison: moved the $r service of $user from @LEGACY_PREFIX@.$r to @LAUNCHD_PREFIX@.$r"
+  done
+done
+
+# Running services pick up the new files only when they restart.
+n=0
+for d in "$T"/Users/*/Library/LaunchAgents; do
+  [ -z "$T" ] && [ -d "$d" ] || continue
+  user=$(basename "$(dirname "$(dirname "$d")")")
+  uid=$(id -u "$user" 2>/dev/null) || continue
+  for r in coordinator worker helper; do
+    for unit in "@LAUNCHD_PREFIX@.$r" "@LEGACY_PREFIX@.$r"; do
+      [ -f "$d/$unit.plist" ] || continue
+      launchctl print "gui/$uid/$unit" 2>/dev/null | grep -Eq '[[:space:]]pid = [0-9]+' || continue
+      n=$((n + 1))
+      launchctl kickstart -k "gui/$uid/$unit" >/dev/null && echo "maison: restarted $unit for $user" || echo "maison: couldn't restart $unit for $user; as $user run: launchctl kickstart -k gui/\$(id -u)/$unit" >&2
+    done
+  done
+done
+[ "$n" -gt 0 ] || echo "maison: no Maison service is running, so none was restarted"
+
+# The menu-bar app of each user who turned it on and is signed in.
+for f in "$T"/Users/*/Library/LaunchAgents/@LAUNCHD_PREFIX@.indicator.plist; do
+  [ -f "$f" ] && [ -z "$T" ] || continue
+  uid=$(stat -f %u "$f")
+  launchctl kickstart -k "gui/$uid/@LAUNCHD_PREFIX@.indicator" >/dev/null 2>&1 && echo "maison: restarted the menu-bar app of $(id -un "$uid")" || true
+done
+
+if [ ! -f "$A" ]; then
+  # After an update too: its page says what is new.
+  if [ "$n" -gt 0 ]; then echo "maison: updated"; fi
+  open_setup
+  exit 0
+fi
+# launchd agents belong to a user, so setup runs as the user the file names ("current" or no user: the user
+# logged in at the screen).
+plutil -convert json -o /dev/null "$A" >/dev/null 2>&1 || { echo "maison: $A isn't valid JSON, so setup didn't run. Only root can read it; fix it and reinstall, or delete it." >&2; exit 0; }
+user=$(plutil -extract user raw -o - "$A" 2>/dev/null) || user=
+[ "$user" != current ] || user=
+[ -n "$user" ] || user=$console
+if [ -z "$user" ] || [ "$user" = root ] || ! uid=$(id -u "$user" 2>/dev/null); then
+  echo "maison: no user to run setup as (the answers file names none, and no one is logged in). $A is kept, readable only by root." >&2
+  exit 0
+fi
+# The file can hold a join code: the user gets a private copy, and both copies are deleted afterwards.
+copy=$(mktemp /tmp/maison-answers.XXXXXX)
+cp "$A" "$copy" && chown "$user" "$copy" # mktemp made it private
+rm -f "$A"
+if launchctl asuser "$uid" sudo -u "$user" -H "$NODE" "$M/lib/maison.mjs" setup --answers "$copy" --no-input; then
+  echo "maison: set up for $user from the answers file"
+else
+  echo "maison: setup from the answers file failed for $user (above). Fix it and run as $user: maison setup" >&2
+fi
+rm -f "$copy"
+exit 0

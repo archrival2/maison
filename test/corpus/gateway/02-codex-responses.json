@@ -1,0 +1,554 @@
+{
+  "client": "codex",
+  "version": "codex-cli 0.178.0",
+  "method": "POST",
+  "path": "/v1/responses",
+  "body": {
+    "model": "qwen3:0.6b",
+    "stream": true,
+    "input": [
+      {
+        "type": "message",
+        "id": "msg_8611e32d-05f7-5c0a-95d7-ea54db01da47",
+        "role": "developer",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "[16979 characters of the client's own text]"
+          }
+        ]
+      },
+      {
+        "type": "message",
+        "id": "msg_01a27fca-811c-7133-b37b-3ec34fff18d2",
+        "role": "developer",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "[648 characters of the client's own text]"
+          },
+          {
+            "type": "input_text",
+            "text": "[3882 characters of the client's own text]"
+          }
+        ]
+      },
+      {
+        "type": "message",
+        "id": "msg_01a27fca-811c-7133-b37b-3edc176fbee3",
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "[555 characters of the client's own text]"
+          }
+        ]
+      },
+      {
+        "type": "message",
+        "id": "msg_01a27fca-811d-7f72-aeff-bfa3ca087e1f",
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "List the files in this folder."
+          }
+        ]
+      },
+      {
+        "type": "function_call",
+        "status": "completed",
+        "id": "fc_3c286d59d7753632db323657",
+        "name": "exec_command",
+        "arguments": "{\"cmd\":\"ls\"}",
+        "call_id": "call_1"
+      },
+      {
+        "type": "function_call_output",
+        "id": "fco_01a27fca-8134-7880-95af-41d1e7e451e3",
+        "call_id": "call_1",
+        "output": "Chunk ID: 2e5ccb\nWall time: 0.0000 seconds\nProcess exited with code 0\nOriginal token count: 3\nOutput:\nREADME.md\n"
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "name": "exec_command",
+        "description": "[82 characters of the client's own text]",
+        "strict": false,
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "description": "[25 characters of the client's own text]"
+            },
+            "justification": {
+              "type": "string",
+              "description": "[70 characters of the client's own text]"
+            },
+            "login": {
+              "type": "boolean",
+              "description": "[45 characters of the client's own text]"
+            },
+            "max_output_tokens": {
+              "type": "number",
+              "description": "[87 characters of the client's own text]"
+            },
+            "prefix_rule": {
+              "type": "array",
+              "description": "[118 characters of the client's own text]",
+              "items": {
+                "type": "string"
+              }
+            },
+            "sandbox_permissions": {
+              "type": "string",
+              "description": "[107 characters of the client's own text]",
+              "enum": [
+                "use_default",
+                "require_escalated"
+              ]
+            },
+            "shell": {
+              "type": "string",
+              "description": "[61 characters of the client's own text]"
+            },
+            "tty": {
+              "type": "boolean",
+              "description": "[72 characters of the client's own text]"
+            },
+            "workdir": {
+              "type": "string",
+              "description": "[60 characters of the client's own text]"
+            },
+            "yield_time_ms": {
+              "type": "number",
+              "description": "[83 characters of the client's own text]"
+            }
+          },
+          "required": [
+            "cmd"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "type": "function",
+        "name": "write_stdin",
+        "description": "[80 characters of the client's own text]",
+        "strict": false,
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "chars": {
+              "type": "string",
+              "description": "[72 characters of the client's own text]"
+            },
+            "max_output_tokens": {
+              "type": "number",
+              "description": "[87 characters of the client's own text]"
+            },
+            "session_id": {
+              "type": "number",
+              "description": "[47 characters of the client's own text]"
+            },
+            "yield_time_ms": {
+              "type": "number",
+              "description": "[128 characters of the client's own text]"
+            }
+          },
+          "required": [
+            "session_id"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "type": "namespace",
+        "name": "message_user",
+        "description": "[23 characters of the client's own text]",
+        "tools": [
+          {
+            "type": "function",
+            "name": "request_user_input",
+            "description": "[120 characters of the client's own text]",
+            "strict": false,
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "questions": {
+                  "type": "array",
+                  "description": "[56 characters of the client's own text]",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "header": {
+                        "type": "string",
+                        "description": "[55 characters of the client's own text]"
+                      },
+                      "id": {
+                        "type": "string",
+                        "description": "[51 characters of the client's own text]"
+                      },
+                      "options": {
+                        "type": "array",
+                        "description": "[224 characters of the client's own text]",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "description": {
+                              "type": "string",
+                              "description": "[58 characters of the client's own text]"
+                            },
+                            "label": {
+                              "type": "string",
+                              "description": "[30 characters of the client's own text]"
+                            }
+                          },
+                          "required": [
+                            "label",
+                            "description"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "question": {
+                        "type": "string",
+                        "description": "[41 characters of the client's own text]"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "header",
+                      "question",
+                      "options"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "questions"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      {
+        "type": "function",
+        "name": "view_image",
+        "description": "[124 characters of the client's own text]",
+        "strict": false,
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "[39 characters of the client's own text]"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "type": "function",
+        "name": "list_agent_models",
+        "description": "[145 characters of the client's own text]",
+        "strict": false,
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "type": "namespace",
+        "name": "multi_agent_v1",
+        "description": "[43 characters of the client's own text]",
+        "tools": [
+          {
+            "type": "function",
+            "name": "close_agent",
+            "description": "[298 characters of the client's own text]",
+            "strict": false,
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "target": {
+                  "type": "string",
+                  "description": "[37 characters of the client's own text]"
+                }
+              },
+              "required": [
+                "target"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "type": "function",
+            "name": "resume_agent",
+            "description": "[89 characters of the client's own text]",
+            "strict": false,
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "[19 characters of the client's own text]"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "type": "function",
+            "name": "send_input",
+            "description": "[215 characters of the client's own text]",
+            "strict": false,
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "interrupt": {
+                  "type": "boolean",
+                  "description": "[98 characters of the client's own text]"
+                },
+                "items": {
+                  "type": "array",
+                  "description": "[96 characters of the client's own text]",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "audio_url": {
+                        "type": "string",
+                        "description": "[34 characters of the client's own text]"
+                      },
+                      "image_url": {
+                        "type": "string",
+                        "description": "[29 characters of the client's own text]"
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "[43 characters of the client's own text]"
+                      },
+                      "path": {
+                        "type": "string",
+                        "description": "[173 characters of the client's own text]"
+                      },
+                      "text": {
+                        "type": "string",
+                        "description": "[31 characters of the client's own text]"
+                      },
+                      "type": {
+                        "type": "string",
+                        "description": "[81 characters of the client's own text]"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "message": {
+                  "type": "string",
+                  "description": "[76 characters of the client's own text]"
+                },
+                "target": {
+                  "type": "string",
+                  "description": "[39 characters of the client's own text]"
+                }
+              },
+              "required": [
+                "target"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "type": "function",
+            "name": "spawn_agent",
+            "description": "[4056 characters of the client's own text]",
+            "strict": false,
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "fork_context": {
+                  "type": "boolean",
+                  "description": "[111 characters of the client's own text]"
+                },
+                "items": {
+                  "type": "array",
+                  "description": "[96 characters of the client's own text]",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "audio_url": {
+                        "type": "string",
+                        "description": "[34 characters of the client's own text]"
+                      },
+                      "image_url": {
+                        "type": "string",
+                        "description": "[29 characters of the client's own text]"
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "[43 characters of the client's own text]"
+                      },
+                      "path": {
+                        "type": "string",
+                        "description": "[173 characters of the client's own text]"
+                      },
+                      "text": {
+                        "type": "string",
+                        "description": "[31 characters of the client's own text]"
+                      },
+                      "type": {
+                        "type": "string",
+                        "description": "[81 characters of the client's own text]"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "message": {
+                  "type": "string",
+                  "description": "[71 characters of the client's own text]"
+                },
+                "model": {
+                  "type": "string",
+                  "description": "[77 characters of the client's own text]"
+                },
+                "reasoning_effort": {
+                  "type": "string",
+                  "description": "[79 characters of the client's own text]"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          {
+            "type": "function",
+            "name": "wait_agent",
+            "description": "[252 characters of the client's own text]",
+            "strict": false,
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "targets": {
+                  "type": "array",
+                  "description": "[77 characters of the client's own text]",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "timeout_ms": {
+                  "type": "number",
+                  "description": "[120 characters of the client's own text]"
+                }
+              },
+              "required": [
+                "targets"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      {
+        "type": "namespace",
+        "name": "goals",
+        "description": "[29 characters of the client's own text]",
+        "tools": [
+          {
+            "type": "function",
+            "name": "create_goal",
+            "description": "[265 characters of the client's own text]",
+            "strict": false,
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "objective": {
+                  "type": "string",
+                  "description": "[151 characters of the client's own text]"
+                },
+                "token_budget": {
+                  "type": "integer",
+                  "description": "[73 characters of the client's own text]"
+                }
+              },
+              "required": [
+                "objective"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "type": "function",
+            "name": "get_goal",
+            "description": "[122 characters of the client's own text]",
+            "strict": false,
+            "parameters": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          {
+            "type": "function",
+            "name": "update_goal",
+            "description": "[1541 characters of the client's own text]",
+            "strict": false,
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "description": "[370 characters of the client's own text]",
+                  "enum": [
+                    "complete",
+                    "blocked",
+                    "paused"
+                  ]
+                }
+              },
+              "required": [
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      {
+        "type": "web_search",
+        "external_web_access": false
+      }
+    ],
+    "tool_choice": "auto",
+    "parallel_tool_calls": true,
+    "reasoning": {
+      "summary": "auto"
+    },
+    "store": false,
+    "include": [
+      "reasoning.encrypted_content"
+    ],
+    "prompt_cache_key": "01a27fca-80f2-7fb1-a377-8bc4261c1a95",
+    "client_metadata": {
+      "turn_id": "01a27fca-8106-7ab0-b7ba-484fab92a05c",
+      "x-codex-turn-metadata": "[862 characters of the client's own text]",
+      "thread_id": "01a27fca-80f2-7fb1-a377-8bc4261c1a95",
+      "session_id": "01a27fca-80f2-7fb1-a377-8bc4261c1a95",
+      "root_turn_id": "01a27fca-8106-7ab0-b7ba-484fab92a05c",
+      "x-codex-installation-id": "[an id]",
+      "x-codex-window-id": "01a27fca-80f2-7fb1-a377-8bc4261c1a95:0"
+    }
+  }
+}

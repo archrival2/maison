@@ -1,0 +1,3 @@
+test/fixtures/all-os-sample/** -text
+# Definitions and their scripts keep LF everywhere (their content hash must match across machines).
+plugins/** text eol=lf

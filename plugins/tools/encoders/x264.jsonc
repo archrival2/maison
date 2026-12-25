@@ -1,0 +1,46 @@
+// x264, the H.264 encoder: found on PATH and in the usual folders; see plugins/tools/encoders/README.md.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "x264",
+  "description": "x264, the H.264 encoder, run as a standalone program. Counts as an encoder only after a 1-second test encode passed.",
+  "find": {
+    "names": [
+      "x264"
+    ],
+    "windows": [
+      "%ProgramFiles%\\x264\\x264.exe",
+      "%SystemDrive%\\Users\\*\\scoop\\apps\\x264\\current\\x264.exe",
+      "%ProgramData%\\chocolatey\\bin\\x264.exe"
+    ],
+    "macos": [
+      "/opt/homebrew/bin/x264",
+      "/usr/local/bin/x264"
+    ],
+    "linux": [
+      "/usr/bin/x264",
+      "/usr/local/bin/x264"
+    ]
+  },
+  "version": {
+    "args": [
+      "--version"
+    ],
+    "timeoutSec": 30,
+    "match": "^x264 (?<version>\\d+(?:\\.\\d+)*)"
+  },
+  "capabilities": {
+    "h264": {
+      "description": "encodes H.264: a 1-second test encode passed",
+      "args": [
+        "-o",
+        "{tmp}/maison-probe.264",
+        "{def}/test-1s.y4m"
+      ],
+      "timeoutSec": 60,
+      "expect": "encoded (?<frames>[1-9]\\d*) frames",
+      "explain": "(?i)((?:error|cannot|can't|unable|failed)[^\\n]*)"
+    }
+  }
+}

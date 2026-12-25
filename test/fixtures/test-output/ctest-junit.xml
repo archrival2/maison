@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="(empty)"
+	tests="2"
+	failures="1"
+	disabled="0"
+	skipped="0"
+	hostname=""
+	time="0"
+	timestamp="x"
+	>
+	<testcase name="adds" classname="adds" time="0.00109108" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="subtracts_seeded_failure" classname="subtracts_seeded_failure" time="0.00108696" status="fail">
+		<failure message="Failed"/>
+		<properties/>
+		<system-out>/data/maison/worker/ws/calc-cpp/0/tests/calc_tests.cpp:17: Failure
+Expected equality: 3 == add(2, -1) (3 vs 1)
+</system-out>
+	</testcase>
+</testsuite>

@@ -1,0 +1,81 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Permissions -> /work/src/Permissions/bin/Debug/net10.0/Permissions.dll
+  Permissions.Tests -> /work/tests/Permissions.Tests/bin/Debug/net10.0/Permissions.Tests.dll
+Test run for /work/tests/Permissions.Tests/bin/Debug/net10.0/Permissions.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.1 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+  Passed Permissions.Tests.LineTests.LoadsHeader_WhenEmpty [1 ms]
+  Passed Permissions.Tests.HeaderTests.AddsLine_WhenEmpty [33 ms]
+  Passed Permissions.Tests.ItemTests.ValidatesHeader_WhenEmpty [17 ms]
+  Passed Permissions.Tests.ItemTests.LoadsItem_WhenEmpty [25 ms]
+  Passed Permissions.Tests.LineTests.AddsHeader_WhenEmpty [33 ms]
+  Passed Permissions.Tests.LineTests.ValidatesLine_WhenEmpty [9 ms]
+  Passed Permissions.Tests.LineTests.ValidatesItem_WhenEmpty [25 ms]
+  Passed Permissions.Tests.ItemTests.AddsHeader_WhenEmpty [17 ms]
+  Passed Permissions.Tests.ItemTests.LoadsLine_WhenEmpty [1 ms]
+  Passed Permissions.Tests.ItemTests.ValidatesItem_WhenEmpty [25 ms]
+  Passed Permissions.Tests.ItemTests.ValidatesLine_WhenEmpty [17 ms]
+  Passed Permissions.Tests.HeaderTests.LoadsLine_WhenEmpty [33 ms]
+  Passed Permissions.Tests.ItemTests.AddsItem_WhenEmpty [17 ms]
+  Passed Permissions.Tests.LineTests.ValidatesHeader_WhenEmpty [9 ms]
+  Passed Permissions.Tests.HeaderTests.LoadsHeader_WhenEmpty [25 ms]
+  Passed Permissions.Tests.LineTests.LoadsItem_WhenEmpty [33 ms]
+  Passed Permissions.Tests.HeaderTests.ValidatesItem_WhenEmpty [1 ms]
+  Passed Permissions.Tests.ItemTests.AddsLine_WhenEmpty [25 ms]
+  Passed Permissions.Tests.HeaderTests.ValidatesHeader_WhenEmpty [17 ms]
+  Passed Permissions.Tests.LineTests.AddsLine_WhenEmpty [9 ms]
+  Passed Permissions.Tests.HeaderTests.AddsItem_WhenEmpty [25 ms]
+  Passed Permissions.Tests.HeaderTests.LoadsItem_WhenEmpty [33 ms]
+  Passed Permissions.Tests.ItemTests.LoadsHeader_WhenEmpty [33 ms]
+  Passed Permissions.Tests.HeaderTests.ValidatesLine_WhenEmpty [25 ms]
+  Passed Permissions.Tests.HeaderTests.AddsHeader_WhenNull [9 ms]
+  Passed Permissions.Tests.HeaderTests.AddsHeader_WhenEmpty [25 ms]
+  Passed Permissions.Tests.LineTests.LoadsLine_WhenEmpty [9 ms]
+  Passed Permissions.Tests.OrderTests.LoadsLine_WhenEmpty [25 ms]
+  Passed Permissions.Tests.EntryTests.LoadsLine_WhenEmpty [25 ms]
+  Passed Permissions.Tests.LineTests.AddsItem_WhenEmpty [1 ms]
+  Passed Permissions.Tests.ItemTests.AddsTag_WhenEmpty [9 ms]
+  Failed Permissions.Tests.RoleTests.Editor_InheritsViewerPermissions [9 ms]
+  Error Message:
+   Assert.Contains() Failure: Item not found in collection
+   Collection: ["articles.edit", "articles.publish"]
+   Not found:  "articles.read"
+  Stack Trace:
+     at Permissions.Tests.RoleTests.Editor_InheritsViewerPermissions() in /work/tests/Permissions.Tests/RoleTests.cs:line 33
+
+  Passed Permissions.Tests.HeaderTests.AddsItem_WhenNull [9 ms]
+  Passed Permissions.Tests.HeaderTests.ValidatesHeader_WhenNull [9 ms]
+  Passed Permissions.Tests.ItemTests.LoadsEntry_WhenEmpty [17 ms]
+  Passed Permissions.Tests.EntryTests.AddsLine_WhenEmpty [17 ms]
+  Passed Permissions.Tests.LineTests.LoadsOrder_WhenEmpty [17 ms]
+  Passed Permissions.Tests.EntryTests.AddsHeader_WhenEmpty [1 ms]
+  Passed Permissions.Tests.HeaderTests.SavesHeader_WhenEmpty [17 ms]
+  Passed Permissions.Tests.HeaderTests.RemovesItem_WhenEmpty [17 ms]
+  Passed Permissions.Tests.HeaderTests.ValidatesTag_WhenEmpty [25 ms]
+  Passed Permissions.Tests.HeaderTests.RejectsItem_WhenEmpty [9 ms]
+  Passed Permissions.Tests.HeaderTests.AddsOrder_WhenEmpty [25 ms]
+  Passed Permissions.Tests.ItemTests.AddsEntry_WhenEmpty [1 ms]
+  Passed Permissions.Tests.ItemTests.SavesHeader_WhenEmpty [9 ms]
+  Passed Permissions.Tests.HeaderTests.ValidatesLine_WhenNull [9 ms]
+  Passed Permissions.Tests.ItemTests.AddsHeader_WhenNull [9 ms]
+  Passed Permissions.Tests.ItemTests.SavesLine_WhenEmpty [25 ms]
+  Passed Permissions.Tests.ItemTests.ValidatesOrder_WhenEmpty [17 ms]
+  Passed Permissions.Tests.LineTests.AddsLine_WhenNull [25 ms]
+  Passed Permissions.Tests.EntryTests.ValidatesHeader_WhenEmpty [1 ms]
+  Passed Permissions.Tests.HeaderTests.AddsTag_WhenEmpty [33 ms]
+  Passed Permissions.Tests.TagTests.AddsLine_WhenEmpty [17 ms]
+  Passed Permissions.Tests.EntryTests.LoadsHeader_WhenEmpty [17 ms]
+  Passed Permissions.Tests.HeaderTests.SavesItem_WhenEmpty [17 ms]
+  Passed Permissions.Tests.ItemTests.RemovesLine_WhenEmpty [9 ms]
+  Passed Permissions.Tests.ItemTests.SavesItem_WhenEmpty [33 ms]
+  Passed Permissions.Tests.LineTests.RemovesLine_WhenEmpty [9 ms]
+  Passed Permissions.Tests.LineTests.ValidatesItem_WhenNull [33 ms]
+  Passed Permissions.Tests.HeaderTests.AddsEntry_WhenEmpty [25 ms]
+  Passed Permissions.Tests.LineTests.RejectsItem_WhenEmpty [1 ms]
+  Passed Permissions.Tests.EntryTests.AddsItem_WhenEmpty [33 ms]
+  Passed Permissions.Tests.OrderTests.LoadsHeader_WhenEmpty [25 ms]
+
+Failed!  - Failed:     1, Passed:    62, Skipped:     0, Total:    63, Duration: 480 ms - Permissions.Tests.dll (net10.0)

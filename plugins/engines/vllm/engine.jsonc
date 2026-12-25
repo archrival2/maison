@@ -1,0 +1,13 @@
+// vLLM serves the model it was started with. Port 8000 is common, so it is only probed when named.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "engine",
+  "name": "vllm",
+  "description": "vLLM (OpenAI-compatible at :8000/v1; probed only when named)",
+  "port": 8000,
+  "base": "/v1",
+  "probeByDefault": false,
+  "loaded": { "how": "all" },
+  "info": { "contextLength": ["max_model_len"] }
+}

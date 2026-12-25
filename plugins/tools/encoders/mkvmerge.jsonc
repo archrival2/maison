@@ -1,0 +1,34 @@
+// mkvmerge (MKVToolNix), the Matroska muxer: found on PATH and in the usual folders; see plugins/tools/encoders/README.md.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "mkvmerge",
+  "description": "mkvmerge (MKVToolNix), the Matroska muxer, run as a standalone program. Reported as a fact (its version).",
+  "find": {
+    "names": [
+      "mkvmerge"
+    ],
+    "windows": [
+      "%ProgramFiles%\\MKVToolNix\\mkvmerge.exe",
+      "%SystemDrive%\\Users\\*\\scoop\\apps\\mkvtoolnix\\current\\mkvmerge.exe",
+      "%ProgramData%\\chocolatey\\bin\\mkvmerge.exe"
+    ],
+    "macos": [
+      "/opt/homebrew/bin/mkvmerge",
+      "/usr/local/bin/mkvmerge"
+    ],
+    "linux": [
+      "/usr/bin/mkvmerge",
+      "/usr/local/bin/mkvmerge"
+    ]
+  },
+  "version": {
+    "args": [
+      "--version"
+    ],
+    "timeoutSec": 30,
+    "match": "mkvmerge v(?<version>\\d+(?:\\.\\d+)*)"
+  },
+  "capabilities": {}
+}

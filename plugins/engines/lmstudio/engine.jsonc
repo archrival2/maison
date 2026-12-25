@@ -1,0 +1,18 @@
+// LM Studio. Its own model list says, per model, whether it is loaded, its type and context length.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "engine",
+  "name": "lmstudio",
+  "description": "LM Studio (OpenAI-compatible at :1234/v1)",
+  "port": 1234,
+  "base": "/v1",
+  "loaded": { "how": "list", "path": "/api/v0/models", "items": "data", "id": "id", "when": { "field": "state", "equals": "loaded" } },
+  "info": {
+    "from": "loaded",
+    "contextLength": ["loaded_context_length", "max_context_length"],
+    "tools": [{ "field": "capabilities", "includes": "tool_use" }],
+    "vision": [{ "field": "type", "equals": "vlm" }],
+    "embeddings": [{ "field": "type", "equals": "embeddings" }]
+  }
+}

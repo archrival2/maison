@@ -1,0 +1,79 @@
+// Godot: how Maison finds the engine (a portable build named in worker.json "tools", or one on PATH or in the
+// usual folders), tells the standard build from the .NET one, and proves what it can do by running it headless. Each
+// export target counts only once a test export with this install's templates wrote a file that checks out (the
+// probe project in probe/, copied to a fresh folder per probe). See docs/godot.md.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "godot",
+  "description": "Godot Engine, run headless. The standard and .NET builds are told apart; each export target (Windows, Linux, macOS, Web) counts only after a test export with the install's own templates checks out.",
+  "find": {
+    "names": ["godot", "godot4", "godot-mono"],
+    // The console build first: its output reaches the worker on Windows.
+    "windows": ["%ProgramFiles%\\Godot*\\Godot*_console.exe", "%LOCALAPPDATA%\\Programs\\Godot*\\Godot*_console.exe", "%LOCALAPPDATA%\\Godot*\\Godot*_console.exe"],
+    "macos": ["/Applications/Godot*.app/Contents/MacOS/Godot", "~/Applications/Godot*.app/Contents/MacOS/Godot"],
+    "linux": ["/usr/local/bin/godot*", "/opt/godot*/Godot*.x86_64", "/opt/godot*/Godot*.arm64", "~/.local/bin/godot*"]
+  },
+  // 4.8.stable.official.6b1d9928d; the .NET build says 4.8.stable.mono.official.6b1d9928d.
+  "version": {
+    "args": ["--headless", "--version"],
+    "timeoutSec": 60,
+    "match": "^(?<version>\\d+\\.\\d+(?:\\.\\d+)?)\\.(?:stable|rc\\d*|beta\\d*|dev\\d*)",
+    "fingerprint": ["^\\d+\\.\\d+(?:\\.\\d+)?\\.(?<status>[a-z]+\\d*)(?:\\.(?<edition>mono))?\\.\\w+\\.(?<hash>[0-9a-f]{7,})"]
+  },
+  "capabilities": {
+    "headless": {
+      "description": "runs a project headless",
+      "copy": "probe",
+      "args": ["--headless", "--path", "{copy}", "--script", "res://maison_probe.gd", "--", "headless"],
+      "expect": "MAISON_GODOT_RAN (?<engine>.+)",
+      "explain": "(?:ERROR|maison-probe): (.+)",
+      "timeoutSec": 120
+    },
+    "dotnet": {
+      "description": "the .NET build: runs C# scripts",
+      "copy": "probe",
+      "args": ["--headless", "--path", "{copy}", "--script", "res://maison_probe.gd", "--", "dotnet"],
+      "expect": "MAISON_GODOT_DOTNET",
+      "explain": "maison-probe: (.+)",
+      "timeoutSec": 120
+    },
+    "export-windows": {
+      "description": "a test export for Windows (x86_64) writes a program that checks out",
+      "copy": "probe",
+      "args": ["--headless", "--path", "{copy}", "--script", "res://maison_probe.gd", "--", "export", "Windows Desktop", "{copy}/out/probe.exe"],
+      "expect": "MAISON_GODOT_EXPORTED Windows Desktop (?<bytes>\\d+) bytes",
+      "explain": "maison-probe: (.+)",
+      "timeoutSec": 600,
+      "cacheHours": 168
+    },
+    "export-linux": {
+      "description": "a test export for Linux (x86_64) writes a program that checks out",
+      "copy": "probe",
+      "args": ["--headless", "--path", "{copy}", "--script", "res://maison_probe.gd", "--", "export", "Linux", "{copy}/out/probe.x86_64"],
+      "expect": "MAISON_GODOT_EXPORTED Linux (?<bytes>\\d+) bytes",
+      "explain": "maison-probe: (.+)",
+      "timeoutSec": 600,
+      "cacheHours": 168
+    },
+    "export-macos": {
+      "description": "a test export for macOS (universal, ad-hoc signed) writes an app that checks out",
+      "copy": "probe",
+      "args": ["--headless", "--path", "{copy}", "--script", "res://maison_probe.gd", "--", "export", "macOS", "{copy}/out/probe.zip"],
+      "expect": "MAISON_GODOT_EXPORTED macOS (?<bytes>\\d+) bytes",
+      "explain": "maison-probe: (.+)",
+      "timeoutSec": 600,
+      "cacheHours": 168
+    },
+    "export-web": {
+      "description": "a test export for the Web writes a page and WebAssembly that check out",
+      "copy": "probe",
+      "args": ["--headless", "--path", "{copy}", "--script", "res://maison_probe.gd", "--", "export", "Web", "{copy}/out/probe.html"],
+      "expect": "MAISON_GODOT_EXPORTED Web (?<bytes>\\d+) bytes",
+      "explain": "maison-probe: (.+)",
+      "timeoutSec": 600,
+      "cacheHours": 168
+    }
+  }
+}

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sessions: Maison</title>
+<link rel="icon" href="/assets/icon-small.svg">
+<link rel="preload" href="/assets/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/tokens.css">
+<link rel="stylesheet" href="/assets/base.css">
+<link rel="stylesheet" href="/assets/settings.css">
+<link rel="stylesheet" href="/assets/sessions.css">
+<script type="module" src="/assets/sessions.js"></script>
+</head>
+<body class="sessions-page">
+<div class="wrap">
+  <header class="masthead">
+    <h1 class="wordmark"><a href="/"><img src="/assets/maison.svg" width="525" height="109" alt="Maison"></a></h1>
+    <nav class="pages" aria-label="Pages"><a href="/">Dashboard</a><a href="/jobs">Jobs</a><a href="/sessions" aria-current="page" id="sessions-link">Sessions</a><a href="/settings">Settings</a></nav>
+    <button id="theme" type="button">Dark</button>
+  </header>
+  <p class="ask-note" id="trouble" role="status" hidden></p>
+  <div id="asking" aria-live="polite"></div>
+  <main></main>
+</div>
+<div id="toast" role="status"></div>
+</body>
+</html>

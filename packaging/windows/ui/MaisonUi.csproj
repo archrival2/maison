@@ -1,0 +1,25 @@
+<!-- The installer's window (Wizard.cs, Window.cs), which Windows Installer loads from inside the MSI in place of its own
+     dialogs. WPF on .NET Framework 4.7.2, which every supported Windows has; nothing of it is installed. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- WiX v7's DTF package checks the EULA too: the owner's acceptance of 2026-12-19, as in maison.wixproj. -->
+    <AcceptEula>wix7</AcceptEula>
+    <TargetFramework>net472</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>MaisonUi</AssemblyName>
+    <RootNamespace>Maison.Setup</RootNamespace>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <EnableDefaultItems>false</EnableDefaultItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Dtf.CustomAction" Version="7.0.1" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.ServiceProcess" />
+    <Compile Include="*.cs;..\shared\Prereqs.cs;..\shared\Tasks.cs;..\shared\Changes.cs" />
+    <!-- Windows Installer finds these settings by this very name: without the file the window never opens. -->
+    <Content Include="EmbeddedUI.config" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

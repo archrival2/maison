@@ -1,0 +1,5 @@
+root@42fd09b541c1:/app# clinfo -l
+Platform #0: Intel(R) OpenCL
+ `-- Device #0: AMD Ryzen 7 5700X3D 8-Core Processor           
+Platform #1: Intel(R) OpenCL Graphics (discrete)
+ `-- Device #0: Intel(R) Arc(TM) B580 Graphics

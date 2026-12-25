@@ -1,0 +1,12 @@
+// text-generation-webui's API. Port 5000 is also macOS AirPlay's, so it is only probed when named.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "engine",
+  "name": "textgen-webui",
+  "description": "text-generation-webui (OpenAI-compatible at :5000/v1; probed only when named)",
+  "port": 5000,
+  "base": "/v1",
+  "probeByDefault": false,
+  "loaded": { "how": "gpu" }
+}

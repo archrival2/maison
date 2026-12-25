@@ -1,0 +1,47 @@
+// FLAC, the lossless audio encoder: found on PATH and in the usual folders; see plugins/tools/encoders/README.md.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "flac",
+  "description": "FLAC, the lossless audio encoder, run as a standalone program. Counts as an encoder only after a 1-second test encode passed.",
+  "find": {
+    "names": [
+      "flac"
+    ],
+    "windows": [
+      "%ProgramFiles%\\flac\\flac.exe",
+      "%SystemDrive%\\Users\\*\\scoop\\apps\\flac\\current\\flac.exe",
+      "%ProgramData%\\chocolatey\\bin\\flac.exe"
+    ],
+    "macos": [
+      "/opt/homebrew/bin/flac",
+      "/usr/local/bin/flac"
+    ],
+    "linux": [
+      "/usr/bin/flac",
+      "/usr/local/bin/flac"
+    ]
+  },
+  "version": {
+    "args": [
+      "--version"
+    ],
+    "timeoutSec": 30,
+    "match": "^flac (?<version>\\d+(?:\\.\\d+)*)"
+  },
+  "capabilities": {
+    "flac": {
+      "description": "encodes FLAC: a 1-second test encode passed",
+      "args": [
+        "-f",
+        "-o",
+        "{tmp}/maison-probe.flac",
+        "{def}/test-1s.wav"
+      ],
+      "timeoutSec": 60,
+      "expect": "wrote \\d+ bytes",
+      "explain": "(?i)((?:error|cannot|can't|unable|failed)[^\\n]*)"
+    }
+  }
+}

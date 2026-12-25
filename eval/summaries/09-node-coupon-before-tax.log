@@ -1,0 +1,45 @@
+> shop@1.4.0 test
+> node --test test/
+
+▶ cart
+  ✔ loads item when empty (2.6000ms)
+  ✔ adds header when empty (1.0000ms)
+  ✔ loads line when empty (1.0000ms)
+  ✔ adds line when empty (3.4000ms)
+  ✔ validates item when empty (1.8000ms)
+  ✔ loads header when empty (1.8000ms)
+  ✖ applies the coupon before tax (3.1187ms)
+    AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+    
+    89.1 !== 90
+    
+        at TestContext.<anonymous> (file:///work/shop/test/cart.test.mjs:41:12)
+        at async Test.run (node:internal/test_runner/test:1062:7)
+
+  ✔ adds item when empty (2.6000ms)
+  ✔ validates line when empty (1.0000ms)
+  ✔ validates header when empty (2.6000ms)
+  ✔ loads tag when empty (2.6000ms)
+  ✔ removes header when empty (1.8000ms)
+  ✔ saves header when empty (0.2000ms)
+  ✔ adds tag when empty (1.8000ms)
+  ✔ adds entry when empty (3.4000ms)
+  ✔ validates header when null (0.2000ms)
+✖ cart (104.5512ms)
+ℹ tests 16
+ℹ suites 1
+ℹ pass 15
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 600.1
+
+✖ failing tests:
+
+test at test/cart.test.mjs:38:3
+✖ applies the coupon before tax (3.1187ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  89.1 !== 90
+

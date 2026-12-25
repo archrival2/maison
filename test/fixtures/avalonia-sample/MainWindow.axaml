@@ -1,0 +1,19 @@
+<!-- No title bar (each OS draws its own) and no text (each OS has its own fonts): only what Avalonia draws itself. -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SampleApp.MainWindow"
+        Title="Maison sample"
+        Width="480" Height="320" CanResize="False"
+        WindowDecorations="None" WindowStartupLocation="CenterScreen"
+        Background="#F4F1EA">
+  <Grid RowDefinitions="80,*" ColumnDefinitions="*,*" Margin="24">
+    <Border Grid.ColumnSpan="2" Background="#2F5D8C" CornerRadius="10" />
+    <Ellipse Grid.Row="1" Width="140" Height="140" Fill="#E0A030" Stroke="#7A4E10" StrokeThickness="4" />
+    <StackPanel Grid.Row="1" Grid.Column="1" Spacing="12" VerticalAlignment="Center" Margin="16,0,0,0">
+      <ProgressBar Value="65" Height="10" />
+      <Slider Value="30" />
+      <CheckBox IsChecked="True" />
+      <Rectangle Height="28" Fill="#3C8D5A" RadiusX="6" RadiusY="6" />
+    </StackPanel>
+  </Grid>
+</Window>

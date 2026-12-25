@@ -1,0 +1,46 @@
+// oggenc (vorbis-tools), the Ogg Vorbis encoder: found on PATH and in the usual folders; see plugins/tools/encoders/README.md.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "oggenc",
+  "description": "oggenc (vorbis-tools), the Ogg Vorbis encoder, run as a standalone program. Counts as an encoder only after a 1-second test encode passed.",
+  "find": {
+    "names": [
+      "oggenc"
+    ],
+    "windows": [
+      "%ProgramFiles%\\oggenc\\oggenc.exe",
+      "%SystemDrive%\\Users\\*\\scoop\\apps\\oggenc\\current\\oggenc.exe",
+      "%ProgramData%\\chocolatey\\bin\\oggenc.exe"
+    ],
+    "macos": [
+      "/opt/homebrew/bin/oggenc",
+      "/usr/local/bin/oggenc"
+    ],
+    "linux": [
+      "/usr/bin/oggenc",
+      "/usr/local/bin/oggenc"
+    ]
+  },
+  "version": {
+    "args": [
+      "--version"
+    ],
+    "timeoutSec": 30,
+    "match": "vorbis-tools (?<version>\\d+(?:\\.\\d+)*)"
+  },
+  "capabilities": {
+    "vorbis": {
+      "description": "encodes Ogg Vorbis: a 1-second test encode passed",
+      "args": [
+        "-o",
+        "{tmp}/maison-probe.ogg",
+        "{def}/test-1s.wav"
+      ],
+      "timeoutSec": 60,
+      "expect": "Done encoding",
+      "explain": "(?i)((?:error|cannot|can't|unable|failed)[^\\n]*)"
+    }
+  }
+}

@@ -1,0 +1,287 @@
+{
+  "about": [
+    "Every earlier release and the schemas of the data it wrote, for the upgrade test (test/state/upgrade.test.mjs).",
+    "Add each release with node scripts/release/history.mjs add <tag>. Before 0.2.0 these are the pool builds where the database schema changed, and the last ones the pool ran. The first build, from before schema versions, is in test/state/db-migrations.test.mjs."
+  ],
+  "releases": [
+    {
+      "version": "0.1.0",
+      "tag": "step-1b",
+      "commit": "e8baf6361fc49fa6e616cab781024f76e7703624",
+      "database": 3,
+      "formats": {}
+    },
+    {
+      "version": "0.1.0",
+      "tag": "step-3a",
+      "commit": "f70f62aad4ca4f4b3d697f39c4d9ae43395bfaba",
+      "database": 4,
+      "formats": {}
+    },
+    {
+      "version": "0.1.0",
+      "tag": "step-3b",
+      "commit": "aca3aa6c3c8dd032b4d9583c73d83533c98c2085",
+      "database": 5,
+      "formats": {}
+    },
+    {
+      "version": "0.1.0",
+      "tag": "step-4a",
+      "commit": "4e59ef9288e9e902415ea5cf0b495c85f12ec7ac",
+      "database": 6,
+      "formats": {}
+    },
+    {
+      "version": "0.1.0",
+      "tag": "step-5a",
+      "commit": "856548617304e00fcabf2948db0a871d8c8bbf8f",
+      "database": 7,
+      "formats": {}
+    },
+    {
+      "version": "0.1.0",
+      "tag": "step-5b",
+      "commit": "ecbe2abdf7362b73a6bd1f267a4a4f83cfcb5762",
+      "database": 8,
+      "formats": {}
+    },
+    {
+      "version": "0.1.0",
+      "tag": "step-5c",
+      "commit": "3a2327d61fe8f4535e83fa94c2bac9d69dd15e2f",
+      "database": 11,
+      "formats": {
+        "tool": 1,
+        "recipe": 1,
+        "coordinator-config": 1,
+        "worker-config": 1
+      }
+    },
+    {
+      "version": "0.1.0",
+      "tag": "step-1e-1",
+      "commit": "80541ea938cc5c8ee032a066e39b4979ac8249c3",
+      "database": 12,
+      "formats": {
+        "tool": 1,
+        "recipe": 1,
+        "coordinator-config": 1,
+        "worker-config": 1
+      }
+    },
+    {
+      "version": "0.1.0",
+      "tag": "step-1e-2",
+      "commit": "7e7595609388a8120a2483756c25167f7a184b25",
+      "database": 13,
+      "formats": {
+        "tool": 1,
+        "recipe": 1,
+        "coordinator-config": 1,
+        "worker-config": 1
+      }
+    },
+    {
+      "version": "0.1.0",
+      "tag": "step-4c-1",
+      "commit": "db6be848bd6472f9092fc65c89e6b6908bca4f4d",
+      "database": 14,
+      "formats": {
+        "tool": 1,
+        "recipe": 1,
+        "engine": 1,
+        "coordinator-config": 1,
+        "worker-config": 1
+      }
+    },
+    {
+      "version": "0.1.0",
+      "tag": "step-1d",
+      "commit": "a98adece27f1b9e54d0c922e04af97ad6e6bb502",
+      "database": 15,
+      "formats": {
+        "tool": 1,
+        "recipe": 1,
+        "engine": 1,
+        "coordinator-config": 1,
+        "worker-config": 1,
+        "helper-config": 1
+      }
+    },
+    {
+      "version": "0.1.0",
+      "tag": "step-5g-1",
+      "commit": "7f5801abdd6ce222334c24980197429f42467ffd",
+      "database": 16,
+      "formats": {
+        "tool": 1,
+        "recipe": 1,
+        "engine": 1,
+        "adapter": 1,
+        "coordinator-config": 1,
+        "worker-config": 1,
+        "helper-config": 1
+      }
+    },
+    {
+      "version": "0.1.0",
+      "tag": "step-5g-2",
+      "commit": "a6e73d61e0c885e1f53ef57dde583b108436f7ad",
+      "database": 17,
+      "formats": {
+        "tool": 1,
+        "recipe": 1,
+        "engine": 1,
+        "adapter": 1,
+        "coordinator-config": 1,
+        "worker-config": 1,
+        "helper-config": 1
+      }
+    },
+    {
+      "version": "0.1.0",
+      "tag": "step-5g-2.2",
+      "commit": "61a268132f04a999ed4774c857c136efb80ecdd2",
+      "database": 18,
+      "formats": {
+        "tool": 1,
+        "recipe": 1,
+        "engine": 1,
+        "adapter": 1,
+        "coordinator-config": 1,
+        "worker-config": 1,
+        "helper-config": 1
+      }
+    },
+    {
+      "version": "0.1.0",
+      "tag": "step-5g-2.6",
+      "commit": "35c15cb22ca0858c57939546faa80524a2d49214",
+      "database": 19,
+      "formats": {
+        "tool": 1,
+        "recipe": 1,
+        "engine": 1,
+        "adapter": 1,
+        "coordinator-config": 1,
+        "worker-config": 1,
+        "helper-config": 1
+      }
+    },
+    {
+      "version": "0.1.0",
+      "tag": "step-5i",
+      "commit": "4a03e3fd53566c6b104e022ddaf911816e59a24c",
+      "database": 20,
+      "formats": {
+        "tool": 1,
+        "recipe": 1,
+        "engine": 1,
+        "adapter": 1,
+        "coordinator-config": 1,
+        "worker-config": 1,
+        "helper-config": 1
+      }
+    },
+    {
+      "version": "0.1.0",
+      "tag": "step-8-6c",
+      "commit": "59413210495d81edbafa7c5995ea128fe6fb562a",
+      "database": 21,
+      "formats": {
+        "tool": 1,
+        "recipe": 1,
+        "engine": 1,
+        "adapter": 1,
+        "coordinator-config": 1,
+        "worker-config": 1,
+        "helper-config": 1
+      }
+    },
+    {
+      "version": "0.1.0",
+      "tag": "step-8-6c.1",
+      "commit": "26b48447754dfbfc84e2ab2f6c349926666f8d3e",
+      "database": 22,
+      "formats": {
+        "tool": 1,
+        "recipe": 1,
+        "engine": 1,
+        "adapter": 1,
+        "coordinator-config": 1,
+        "worker-config": 1,
+        "helper-config": 1
+      }
+    },
+    {
+      "version": "0.2.0",
+      "tag": "step-8b-1d",
+      "commit": "235bd5081afef48b49763fddbf895c28825390a7",
+      "database": 22,
+      "formats": {
+        "tool": 1,
+        "recipe": 1,
+        "engine": 1,
+        "adapter": 1,
+        "coordinator-config": 1,
+        "worker-config": 1,
+        "helper-config": 1
+      }
+    },
+    {
+      "version": "0.2.0",
+      "tag": "step-8c-4",
+      "commit": "f3789eb2098cbb1e30cc7d48dd988c4548229b61",
+      "database": 22,
+      "formats": {
+        "tool": 1,
+        "recipe": 1,
+        "engine": 1,
+        "adapter": 1,
+        "coordinator-config": 1,
+        "worker-config": 1,
+        "helper-config": 1
+      }
+    },
+    {
+      "version": "0.2.0",
+      "tag": "step-8c-5.5",
+      "commit": "4810726f2141a8638bf0d4107b997d9a6bdf798c",
+      "database": 22,
+      "formats": {
+        "tool": 1,
+        "recipe": 1,
+        "engine": 1,
+        "adapter": 1,
+        "coordinator-config": 1,
+        "worker-config": 1,
+        "helper-config": 1
+      }
+    }
+  ],
+  "migrations": {
+    "1": "2cefdd7b4317e09d",
+    "2": "5a446dc4a0a473e2",
+    "3": "dc137e2ab3740f70",
+    "4": "748a8c8ee3074a84",
+    "5": "86f5415bc4b56365",
+    "6": "5872f35ce6e789b7",
+    "7": "7d93d92a34917db7",
+    "8": "2e628c40bac133ac",
+    "9": "a370ccfa7a5e2606",
+    "10": "a8032a82b6c3dcfe",
+    "11": "c2fd1919efc8e857",
+    "12": "31793e83db0c7b3a",
+    "13": "e152a8939eb6ab8f",
+    "14": "fc057c017775ec6a",
+    "15": "74cf333ffb676def",
+    "16": "601d639aabb89e0f",
+    "17": "186f6672a04a3334",
+    "18": "d57d8c3cd8c07849",
+    "19": "b9b629f241b7c944",
+    "20": "2677e6968fbfef00",
+    "21": "0a879b4097fea6a3",
+    "22": "2d319b165cff9644"
+  }
+}

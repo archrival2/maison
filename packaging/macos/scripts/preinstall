@@ -1,0 +1,24 @@
+#!/bin/sh
+# Runs as root before the files go in. $3 is the volume Maison is installed on.
+# Removes the previous version's program files, so files a newer version dropped don't stay behind. Nothing else
+# lives there: each user's settings and data are in their own home folder. An answers file waiting in
+# /Library/Maison stays for postinstall.
+set -eu
+T=${3:-/}
+T=${T%/}
+M="$T/Library/Maison"
+if [ -d "$M" ]; then
+  # Kept as previous.json: setup says with it which version was replaced, and what is new since.
+  was=$(mktemp)
+  [ -f "$M/manifest.json" ] && cp "$M/manifest.json" "$was"
+  for f in "$M"/* "$M"/.[!.]*; do
+    [ -e "$f" ] || continue
+    [ "$(basename "$f")" = setup-answers.json ] && continue
+    rm -rf "$f"
+  done
+  if [ -s "$was" ]; then cp "$was" "$M/previous.json" && chmod 644 "$M/previous.json"; fi
+  rm -f "$was"
+fi
+# A release removes the receipt of any test build, as a release MSI removes test MSIs.
+if [ "@CHANNEL@" = release ]; then pkgutil --volume "${T:-/}" --forget @TEST_ID@ >/dev/null 2>&1 || true; fi
+exit 0

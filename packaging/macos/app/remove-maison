@@ -1,0 +1,27 @@
+#!/bin/sh
+# Remove Maison, in Applications, Utilities. The user's services go first, as the user; then the program files, which
+# belong to the system, with the password that macOS asks for. The data folder stays.
+main() {
+  root=$(cd "$(dirname "$0")/../../../../.." && pwd)
+  root=${root%/}
+  res=$(cd "$(dirname "$0")/../Resources" && pwd)
+  case $(basename "${SHELL:-zsh}") in bash | zsh | fish) shell=$SHELL ;; *) shell=/bin/zsh ;; esac
+  say() { osascript -e 'on run argv' -e 'display alert (item 1 of argv) message (item 2 of argv)' -e 'end run' "$1" "$2" >/dev/null 2>&1; }
+
+  osascript -e 'display alert "Remove Maison from this Mac?" message "This stops Maison and deletes its program files. Settings, keys and jobs are kept." buttons {"Cancel", "Remove"} default button "Remove" cancel button "Cancel"' >/dev/null 2>&1 || exit 0
+  if ! out=$("$shell" -lic "exec '$root/usr/local/bin/maison' setup uninstall --role both --yes --json" </dev/null 2>/dev/null); then
+    say "Removal failed" "$(printf '%s' "$out" | sed -n 's/.*"error":"\(.*\)"}.*/\1/p')"
+    exit 1
+  fi
+  data=$(printf '%s' "$out" | sed -n 's/.*"data":"\([^"]*\)".*/\1/p')
+  if ! why=$(osascript -e 'on run argv' -e 'do shell script (quoted form of item 1 of argv) with prompt "Maison needs your password to delete its program files." with administrator privileges' -e 'end run' "$res/remove-files" 2>&1); then
+    case $why in
+      *-128*) say "Removal incomplete" "The services are removed. Deleting the program files requires your password. To finish, open Remove Maison again." ;;
+      *) say "Removal incomplete" "$(printf '%s' "$why" | sed 's/^.*execution error: //')" ;;
+    esac
+    exit 1
+  fi
+  say "Maison is removed" "Settings, keys and jobs are kept in ${data:-the data folder}. To delete them, move the folder to the Trash."
+  exit 0
+}
+main "$@"

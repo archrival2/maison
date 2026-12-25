@@ -1,0 +1,109 @@
+// How Maison finds Blender on a machine (every install), reads its version and build hash, and proves that it can
+// render on the GPU (a tiny Cycles render, as the account jobs run under). See docs/file-format.md.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "blender",
+  "description": "Blender, run headless (blender -b). Every install found is reported with its version and build hash; GPU rendering counts only after a tiny Cycles render on the GPU says it ran there.",
+  "find": {
+    "names": ["blender"],
+    "windows": ["%ProgramFiles%\\Blender Foundation\\Blender*\\blender.exe", "%LOCALAPPDATA%\\Programs\\Blender Foundation\\Blender*\\blender.exe"],
+    "macos": ["/Applications/Blender*.app/Contents/MacOS/Blender", "~/Applications/Blender*.app/Contents/MacOS/Blender"],
+    "linux": ["/usr/bin/blender", "/usr/local/bin/blender", "/snap/bin/blender", "/opt/blender*/blender", "~/blender*/blender"]
+  },
+  "version": {
+    "args": ["-b", "--factory-startup", "--version"],
+    "timeoutSec": 60,
+    "match": "^Blender (?<version>\\d+\\.\\d+(?:\\.\\d+)?)",
+    "fingerprint": ["build hash: (?<hash>[0-9a-f]+)"]
+  },
+  "capabilities": {
+    "optix": {
+      "description": "Cycles renders on an NVIDIA GPU with OptiX",
+      "args": ["-b", "--factory-startup", "--log-level", "2", "--log", "cycles.*", "--python", "{def}/probe.py", "--", "OPTIX", "{tmp}"],
+      "timeoutSec": 180,
+      "expect": "Path tracing on:\\s*(?<gpu>.+?) \\(OptiX\\) \\[[^\\]]*_OptiX\\][\\s\\S]*MAISON_RENDERED",
+      "explain": "Path tracing on:\\s*(.+)",
+      "gpu": true,
+      // A fixed scene rendered after a warm-up, timed (about 4 s on any GPU).
+      "bench": {
+        "kind": "render",
+        "args": ["-b", "--factory-startup", "--python", "{def}/bench.py", "--", "OPTIX"],
+        "timeoutSec": 600,
+        "score": "^MAISON_BENCH (?<score>[\\d.]+)",
+        "unit": "Mpx samples/s"
+      }
+    },
+    "cuda": {
+      "description": "Cycles renders on an NVIDIA GPU with CUDA",
+      "args": ["-b", "--factory-startup", "--log-level", "2", "--log", "cycles.*", "--python", "{def}/probe.py", "--", "CUDA", "{tmp}"],
+      "timeoutSec": 180,
+      "expect": "Path tracing on:\\s*(?<gpu>.+?) \\(CUDA\\) \\[CUDA_[^\\]]*?(?<!_OptiX)\\][\\s\\S]*MAISON_RENDERED",
+      "explain": "Path tracing on:\\s*(.+)",
+      "gpu": true,
+      // A fixed scene rendered after a warm-up, timed (about 4 s on any GPU).
+      "bench": {
+        "kind": "render",
+        "args": ["-b", "--factory-startup", "--python", "{def}/bench.py", "--", "CUDA"],
+        "timeoutSec": 600,
+        "score": "^MAISON_BENCH (?<score>[\\d.]+)",
+        "unit": "Mpx samples/s"
+      }
+    },
+    "hip": {
+      "description": "Cycles renders on an AMD GPU with HIP",
+      "args": ["-b", "--factory-startup", "--log-level", "2", "--log", "cycles.*", "--python", "{def}/probe.py", "--", "HIP", "{tmp}"],
+      "timeoutSec": 300,
+      // A first render on a new backend can build its kernels for minutes (oneAPI on an Intel iGPU: 4.5 min): kept.
+      "cacheHours": 720,
+      // Cycles names the device it rendered on with its id in brackets ([HIP_...]); a CPU fallback says [CPU].
+      "expect": "Path tracing on:\\s*(?<gpu>[^\\[\\n]+?)\\s*(?:\\([^)\\n]*\\)\\s*)?\\[HIP_[^\\]]*\\][\\s\\S]*MAISON_RENDERED",
+      "explain": "Path tracing on:\\s*(.+)",
+      "gpu": true,
+      "bench": {
+        "kind": "render",
+        "args": ["-b", "--factory-startup", "--python", "{def}/bench.py", "--", "HIP"],
+        "timeoutSec": 600,
+        "score": "^MAISON_BENCH (?<score>[\\d.]+)",
+        "unit": "Mpx samples/s"
+      }
+    },
+    "oneapi": {
+      "description": "Cycles renders on an Intel GPU with oneAPI",
+      "args": ["-b", "--factory-startup", "--log-level", "2", "--log", "cycles.*", "--python", "{def}/probe.py", "--", "ONEAPI", "{tmp}"],
+      "timeoutSec": 900,
+      // A first render on a new backend can build its kernels for minutes (oneAPI on an Intel iGPU: 4.5 min): kept.
+      "cacheHours": 720,
+      // Cycles names the device it rendered on with its id in brackets ([ONEAPI_...]); a CPU fallback says [CPU].
+      "expect": "Path tracing on:\\s*(?<gpu>[^\\[\\n]+?)\\s*(?:\\([^)\\n]*\\)\\s*)?\\[ONEAPI_[^\\]]*\\][\\s\\S]*MAISON_RENDERED",
+      "explain": "Path tracing on:\\s*(.+)",
+      "gpu": true,
+      "bench": {
+        "kind": "render",
+        "args": ["-b", "--factory-startup", "--python", "{def}/bench.py", "--", "ONEAPI"],
+        "timeoutSec": 600,
+        "score": "^MAISON_BENCH (?<score>[\\d.]+)",
+        "unit": "Mpx samples/s"
+      }
+    },
+    "metal": {
+      "description": "Cycles renders on an Apple GPU with Metal",
+      "args": ["-b", "--factory-startup", "--log-level", "2", "--log", "cycles.*", "--python", "{def}/probe.py", "--", "METAL", "{tmp}"],
+      "timeoutSec": 300,
+      // A first render on a new backend can build its kernels for minutes (oneAPI on an Intel iGPU: 4.5 min): kept.
+      "cacheHours": 720,
+      // Cycles names the device it rendered on with its id in brackets ([METAL_...]); a CPU fallback says [CPU].
+      "expect": "Path tracing on:\\s*(?<gpu>[^\\[\\n]+?)\\s*(?:\\([^)\\n]*\\)\\s*)?\\[METAL_[^\\]]*\\][\\s\\S]*MAISON_RENDERED",
+      "explain": "Path tracing on:\\s*(.+)",
+      "gpu": true,
+      "bench": {
+        "kind": "render",
+        "args": ["-b", "--factory-startup", "--python", "{def}/bench.py", "--", "METAL"],
+        "timeoutSec": 600,
+        "score": "^MAISON_BENCH (?<score>[\\d.]+)",
+        "unit": "Mpx samples/s"
+      }
+    }
+  }
+}

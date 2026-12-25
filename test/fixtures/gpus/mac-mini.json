@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "platform": "darwin",
+  "ramMB": 16384,
+  "cmds": {
+    "system_profiler": {
+      "code": 0,
+      "out": "{\"SPDisplaysDataType\":[{\"_name\":\"Apple M6\",\"spdisplays_mtlgpufamilysupport\":\"spdisplays_metal4\",\"spdisplays_vendor\":\"sppci_vendor_Apple\",\"sppci_bus\":\"spdisplays_builtin\",\"sppci_cores\":\"12\",\"sppci_device_type\":\"spdisplays_gpu\",\"sppci_model\":\"Apple M6\"}]}"
+    }
+  },
+  "exists": [
+    "/System/Library/Frameworks/OpenCL.framework",
+    "/System/Library/Frameworks/VideoToolbox.framework"
+  ]
+}

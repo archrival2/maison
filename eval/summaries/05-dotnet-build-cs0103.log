@@ -1,0 +1,11 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+/work/src/Ledger/Account.cs(42,17): error CS0103: The name 'balanse' does not exist in the current context [/work/src/Ledger/Ledger.csproj]
+
+Build FAILED.
+
+/work/src/Ledger/Account.cs(42,17): error CS0103: The name 'balanse' does not exist in the current context [/work/src/Ledger/Ledger.csproj]
+    0 Warning(s)
+    1 Error(s)
+
+Time Elapsed 00:00:02.41

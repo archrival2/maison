@@ -1,0 +1,53 @@
+// A batch of audio files transcoded across the pool, one file at a time per run: `maison transcode-audio --files
+// album/ --formats flac,mp3,opus` (and the MCP tool "transcode-audio"). Each machine gets only its own files; each
+// file is decoded once and written in every format asked for, where FFmpeg passed a test encode with those encoders.
+{
+  "$schema": "../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "plugin",
+  "name": "audio-transcode",
+  "description": "Transcode many audio files (an album, a folder) into one or more formats at once, the files spread across the pool.",
+  "expose": {
+    "command": "transcode-audio",
+    "summary": "Transcode audio files across the pool",
+    "description": "Transcode a list of audio files (or a folder) into FLAC, MP3 (LAME), Opus, Vorbis, AAC or ALAC, several formats in one go (formats: \"flac,mp3,opus\"). The files are spread across the pool; each output keeps the input's name with the format's extension. When it has passed, call fetch_artifacts with the id to bring all outputs into one folder.",
+    "out": "transcoded"
+  },
+  "idempotent": true,
+  "tool": "ffmpeg",
+  "params": {
+    "formats": {
+      "type": "enum",
+      "list": true,
+      "values": ["flac", "mp3", "opus", "vorbis", "aac", "alac"],
+      "default": "flac",
+      "needs": { "flac": "flac", "mp3": "libmp3lame", "opus": "libopus", "vorbis": "libvorbis", "aac": "aac", "alac": "alac" },
+      "description": "Formats to write, e.g. flac,mp3,opus"
+    },
+    "mp3_quality": { "type": "int", "min": 0, "max": 9, "default": 2, "description": "LAME VBR quality (0 best, 9 smallest)" },
+    "opus_bitrate": { "type": "string", "pattern": "^\\d{1,3}k$", "default": "128k", "description": "Opus bitrate, e.g. 128k" },
+    "vorbis_quality": { "type": "int", "min": -1, "max": 10, "default": 5, "description": "Vorbis quality (-1 to 10)" },
+    "aac_bitrate": { "type": "string", "pattern": "^\\d{1,3}k$", "default": "192k", "description": "AAC bitrate, e.g. 192k" }
+  },
+  // A file per run; each machine fetches only its own files.
+  // Each file stands alone, so any FFmpeg whose test encodes passed for the formats may take some (sameBuild false).
+  "split": { "by": ["files"], "unit": "file", "units": "files", "each": true, "sameBuild": false, "inputs": "piece", "pieceSec": 20, "perSlot": 4 },
+  "command": [
+    "-hide_banner", "-nostdin", "-y", "-nostats", "-i", "{input}",
+    { "if": "formats", "is": "flac", "then": ["-map", "0:a:0", "-c:a", "flac", "{out}/{stem}.flac"] },
+    { "if": "formats", "is": "mp3", "then": ["-map", "0:a:0", "-c:a", "libmp3lame", "-q:a", "{mp3_quality}", "{out}/{stem}.mp3"] },
+    { "if": "formats", "is": "opus", "then": ["-map", "0:a:0", "-c:a", "libopus", "-b:a", "{opus_bitrate}", "{out}/{stem}.opus"] },
+    { "if": "formats", "is": "vorbis", "then": ["-map", "0:a:0", "-c:a", "libvorbis", "-q:a", "{vorbis_quality}", "{out}/{stem}.ogg"] },
+    { "if": "formats", "is": "aac", "then": ["-map", "0:a:0", "-c:a", "aac", "-b:a", "{aac_bitrate}", "{out}/{stem}.m4a"] },
+    { "if": "formats", "is": "alac", "then": ["-map", "0:a:0", "-c:a", "alac", "{out}/{stem}.alac.m4a"] }
+  ],
+  "outputs": { "globs": ["**"] },
+  "failures": [
+    // A damaged packet is left out, and the rest is right. Any other "Invalid data" isn't: with a part of a list that
+    // can't be read, FFmpeg stops there. It ends with 0 all the same, also for half a download ("partial file").
+    { "match": "(?:packet to decoder|while decoding|Decoding error).*Invalid data found when processing input|File ended prematurely", "kind": "note", "message": "the input is damaged or cut short, and FFmpeg left out what it couldn't read" },
+    { "match": "^(?!.*(?:packet to decoder|while decoding|Decoding error)).*Invalid data found when processing input", "kind": "input", "message": "not audio FFmpeg can read: {0}" },
+    { "match": ": partial file", "kind": "input", "message": "the input is cut short (half a download?): {0}" }
+  ],
+  "timeoutSec": 3600
+}

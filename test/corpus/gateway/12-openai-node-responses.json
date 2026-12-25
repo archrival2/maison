@@ -1,0 +1,47 @@
+{
+  "client": "openai-node",
+  "version": "7.76.0",
+  "method": "POST",
+  "path": "/v1/responses",
+  "body": {
+    "model": "qwen3:0.6b",
+    "input": [
+      {
+        "role": "user",
+        "content": "Weather in Oslo?"
+      },
+      {
+        "id": "fc_9b3da748dcf421314dd2d134",
+        "type": "function_call",
+        "status": "completed",
+        "call_id": "call_1",
+        "name": "get_weather",
+        "arguments": "{\"city\":\"ls\"}"
+      },
+      {
+        "type": "function_call_output",
+        "call_id": "call_1",
+        "output": "rain, 9 C"
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "name": "get_weather",
+        "description": "[18 characters of the client's own text]",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "city": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "city"
+          ]
+        }
+      }
+    ],
+    "stream": true
+  }
+}

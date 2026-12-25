@@ -1,0 +1,21 @@
+ RUN  v3.2.4 /work/billing
+
+ ✓ src/tax.test.ts (8 tests) 6ms
+ ❯ src/money.test.ts (12 tests | 1 failed) 9ms
+   × formatMoney > pads cents to two digits 3ms
+     → expected '$3.5' to be '$3.50' // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/money.test.ts > formatMoney > pads cents to two digits
+AssertionError: expected '$3.5' to be '$3.50' // Object.is equality
+
+ ❯ src/money.test.ts:31:34
+     29|   it('pads cents to two digits', () => {
+     30|     const s = formatMoney(350, 'USD');
+     31|     expect(s).toBe('$3.50');
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 19 passed (20)
+   Start at  10:12:44
+   Duration  412ms

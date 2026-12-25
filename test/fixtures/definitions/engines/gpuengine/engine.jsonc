@@ -1,0 +1,19 @@
+// A stand-in for the tests: an engine that, like some local inference servers, lists every model it has with good
+// metadata but not which one is loaded (its processes holding GPU memory say one is), and whose reasoning models
+// should be told not to think for a summary.
+{
+  "$schema": "../../../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "engine",
+  "name": "gpuengine",
+  "description": "Test stand-in (OpenAI-compatible at :18100/inference/v1, loaded model known from GPU use)",
+  "port": 18100,
+  "base": "/inference/v1",
+  "loaded": { "how": "gpu" },
+  "info": {
+    "contextLength": ["context_length", "top_provider.context_length"],
+    "tools": [{ "field": "supported_parameters", "includes": "tools" }],
+    "vision": [{ "field": "architecture.input_modalities", "includes": "image" }]
+  },
+  "summaryParams": { "reasoning_effort": "none" }
+}

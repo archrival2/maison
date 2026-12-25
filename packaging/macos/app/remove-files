@@ -1,0 +1,22 @@
+#!/bin/sh
+# The part of Remove Maison that runs as root: refuses while another user of this Mac still has Maison's services, else
+# deletes the program files and the package's receipts. It runs no Node: that program can be a user's own.
+main() {
+  others=$(for f in /Users/*/Library/LaunchAgents/@LAUNCHD_PREFIX@.*.plist /Users/*/Library/LaunchAgents/@LEGACY_PREFIX@.*.plist; do
+    case $f in *.coordinator.plist | *.worker.plist | *.helper.plist) [ -f "$f" ] && echo "$f" | cut -d/ -f3 ;; esac
+  done | sort -u | paste -sd, - | sed 's/,/, /g')
+  if [ -n "$others" ]; then
+    echo "Maison is also set up for another user of this Mac: $others. That user must first run: maison setup uninstall --role both" >&2
+    exit 1
+  fi
+  # Another user's menu-bar app: its program is about to go.
+  for f in /Users/*/Library/LaunchAgents/@LAUNCHD_PREFIX@.indicator.plist; do
+    [ -f "$f" ] || continue
+    launchctl bootout "gui/$(stat -f %u "$f")/@LAUNCHD_PREFIX@.indicator" 2>/dev/null
+    rm -f "$f"
+  done
+  rm -rf /Library/Maison /usr/local/bin/maison /Applications/Maison.app "/Applications/Utilities/Remove Maison.app"
+  for id in @ID@ @TEST_ID@; do pkgutil --forget "$id" >/dev/null 2>&1; done
+  exit 0
+}
+main "$@"

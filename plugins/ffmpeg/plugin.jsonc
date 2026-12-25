@@ -1,0 +1,45 @@
+// One FFmpeg command run on the pool: `maison ffmpeg -i in.mov -c:v libx265 -crf 24 out.mp4` (and the MCP tool
+// "ffmpeg"). The input is sent once by content hash; the command runs on the best machine whose FFmpeg passed a test
+// encode with every encoder the arguments name (-c:v, -c:a, -codec, -vcodec, -acodec); the output comes back as an
+// artifact. Transcodes, compression, proxies, thumbnails, audio extraction. See docs/file-format.md.
+{
+  "$schema": "../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "plugin",
+  "name": "ffmpeg",
+  "description": "Run one FFmpeg command on the machine in the pool best suited to the encoders it names, with its input files sent by content hash and its output brought back.",
+  "expose": {
+    "command": "ffmpeg",
+    "summary": "Run an FFmpeg command on the pool",
+    "description": "Run one FFmpeg command (a transcode, compression, proxies, thumbnails, audio extraction) on the pool: give the arguments as you would after ffmpeg, e.g. [\"-i\", \"in.mov\", \"-c:v\", \"libx265\", \"-crf\", \"24\", \"out.mp4\"]. Input files are paths relative to the workspace root and are sent once by content hash; the last argument names the output. It runs where every encoder named (-c:v, -c:a) passed a test encode; one no machine has is refused, naming it. For a long video, encode (split across machines) is faster. When it has passed, call fetch_artifacts with the id.",
+    "passthrough": "args",
+    "out": "."
+  },
+  "tool": "ffmpeg",
+  "params": {
+    "args": {
+      "type": "args",
+      "required": true,
+      // A big input file is read where it is, as FFmpeg asks for it, not copied first.
+      "stream": true,
+      "description": "FFmpeg's arguments, as typed after ffmpeg",
+      // The encoders the arguments ask for: each must have passed its test encode on the machine (copy is no encoder).
+      "caps": "(?:^|\\s)-(?:c|codec|vcodec|acodec)(?::[avs](?::\\d+)?)?\\s+(?!copy(?:\\s|$))(?<cap>[\\w-]+)"
+    }
+  },
+  "command": ["-hide_banner", "-nostdin", "-y", "-nostats", "-progress", "pipe:1", "-stats_period", "2", "{args}"],
+  "outputs": { "globs": ["**"] },
+  // Seconds of output written so far.
+  "progress": { "time": "^out_time_us=(?<us>\\d+)" },
+  "failures": [
+    { "match": "(?i)No NVENC capable devices|OpenEncodeSessionEx failed|NVENC.*(?:out of memory|incompatible client key)|Cannot load nvcuda|CUDA_ERROR", "kind": "machine", "message": "the GPU encoder failed: {0}" },
+    // A damaged packet is left out, and the rest is right. Any other "Invalid data" isn't: with a part of a list that
+    // can't be read, FFmpeg stops there. It ends with 0 all the same, also for half a download ("partial file").
+    { "match": "(?:packet to decoder|while decoding|Decoding error).*Invalid data found when processing input|File ended prematurely", "kind": "note", "message": "the input is damaged or cut short, and FFmpeg left out what it couldn't read" },
+    { "match": "^(?!.*(?:packet to decoder|while decoding|Decoding error)).*Invalid data found when processing input", "kind": "input", "message": "not a file FFmpeg can read: {0}" },
+    { "match": ": partial file", "kind": "input", "message": "the input is cut short (half a download?): {0}" }
+  ],
+  "timeoutSec": 21600,
+  // A hardware encoder (NVENC, VideoToolbox) opens one encoder session and needs a little GPU memory.
+  "resources": { "gpuMemMB": 256, "encoderSessions": 1 }
+}

@@ -1,0 +1,16 @@
+// Node.js, for plugins that run a script of their own ("tool": "node-script", "command": ["{def}/run.mjs", ...]).
+// Not called "node": jobs name that in their needs for Node projects.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "node-script",
+  "description": "Node.js, for plugins that run a JavaScript file.",
+  "find": {
+    "names": ["node"],
+    "windows": ["%ProgramFiles%\\nodejs\\node.exe"],
+    "macos": ["/opt/homebrew/bin/node", "/usr/local/bin/node"],
+    "linux": ["/usr/local/bin/node", "/usr/bin/node"]
+  },
+  "version": { "args": ["--version"], "timeoutSec": 30, "match": "^v(?<version>\\d+\\.\\d+\\.\\d+)" }
+}

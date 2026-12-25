@@ -1,0 +1,842 @@
+// How Maison finds FFmpeg on a machine (every install; on Windows by full path, since a service doesn't see a
+// per-user PATH), reads its version and build, and proves each encoder with a 1-second test encode. Encoders it
+// doesn't list (ffmpeg -encoders) are reported as "not built in" without running anything. See docs/file-format.md.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "ffmpeg",
+  "description": "FFmpeg. Every install found is reported with its version and a fingerprint of its build (version and configuration); each encoder it was built with counts only after a 1-second test encode with it passed, as the account jobs run under.",
+  "find": {
+    "names": [
+      "ffmpeg"
+    ],
+    "windows": [
+      "%ProgramFiles%\\ffmpeg\\bin\\ffmpeg.exe",
+      "%SystemDrive%\\ffmpeg\\bin\\ffmpeg.exe",
+      "%ProgramData%\\chocolatey\\bin\\ffmpeg.exe",
+      "%ProgramFiles%\\WinGet\\Packages\\Gyan.FFmpeg*\\ffmpeg-*\\bin\\ffmpeg.exe",
+      "%LOCALAPPDATA%\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg*\\ffmpeg-*\\bin\\ffmpeg.exe",
+      "%SystemDrive%\\Users\\*\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg*\\ffmpeg-*\\bin\\ffmpeg.exe",
+      "%SystemDrive%\\Users\\*\\scoop\\apps\\ffmpeg\\current\\bin\\ffmpeg.exe"
+    ],
+    "macos": [
+      "/opt/homebrew/bin/ffmpeg",
+      "/usr/local/bin/ffmpeg",
+      "/opt/local/bin/ffmpeg"
+    ],
+    "linux": [
+      "/usr/bin/ffmpeg",
+      "/usr/local/bin/ffmpeg",
+      "/snap/bin/ffmpeg",
+      "~/bin/ffmpeg",
+      "/opt/ffmpeg*/bin/ffmpeg"
+    ]
+  },
+  "version": {
+    "args": [
+      "-hide_banner",
+      "-version"
+    ],
+    "timeoutSec": 30,
+    // A release ("7.1", or the tag "n7.1"), or a nightly snapshot kept as "N-130073": a snapshot is not release
+    // 130073, so version comparisons (ffmpeg>=7) leave it out.
+    "match": "^ffmpeg version n?(?<version>(?:N-)?\\d+(?:\\.\\d+)*)",
+    "fingerprint": [
+      "^ffmpeg version (?<build>\\S+)",
+      "^configuration: (?<config>.*)$"
+    ]
+  },
+  "inventory": {
+    "args": [
+      "-hide_banner",
+      "-encoders"
+    ],
+    "timeoutSec": 30
+  },
+  "capabilities": {
+    // x264 names its core only in the stream it writes ("x264 - core 165 r3222 ...", some builds without the
+    // revision), so the test encode goes to stdout and the progress to stderr. Builds with one core make pictures of
+    // the same quality (not the same bits: CPUs and revisions differ), so a split compares the core, not the whole
+    // FFmpeg build; the seam check scores the joins.
+    "libx264": {
+      "description": "encodes video with libx264: a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-stats_period",
+        "60",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=d=1:s=320x240:r=25",
+        "-c:v",
+        "libx264",
+        "-f",
+        "h264",
+        "-",
+        "-progress",
+        "pipe:2"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*V[.A-Z]{5}\\s+libx264\\s",
+      "expect": "(?:264 - core (?<version>\\d+)[\\s\\S]*?)?frame=(?<frames>[1-9]\\d*)[\\s\\S]*progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)",
+      "provides": "x264"
+    },
+    // x265 prints its version at info level only (FFmpeg 9 hides it at "error").
+    "libx265": {
+      "description": "encodes video with libx265: a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "info",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=d=1:s=320x240:r=25",
+        "-c:v",
+        "libx265",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*V[.A-Z]{5}\\s+libx265\\s",
+      "expect": "(?:HEVC encoder version (?<version>\\d+(?:\\.\\d+)*)[\\s\\S]*)?^frame=(?<frames>[1-9]\\d*)[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)",
+      "provides": "x265"
+    },
+    "libsvtav1": {
+      "description": "encodes video with libsvtav1: a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=d=1:s=320x240:r=25",
+        "-c:v",
+        "libsvtav1",
+        "-preset",
+        "12",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*V[.A-Z]{5}\\s+libsvtav1\\s",
+      "expect": "^frame=(?<frames>[1-9]\\d*)[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)",
+      "provides": "svt-av1"
+    },
+    "librav1e": {
+      "description": "encodes video with librav1e: a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=d=1:s=320x240:r=25",
+        "-c:v",
+        "librav1e",
+        "-speed",
+        "10",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*V[.A-Z]{5}\\s+librav1e\\s",
+      "expect": "^frame=(?<frames>[1-9]\\d*)[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)",
+      "provides": "rav1e"
+    },
+    "libaom-av1": {
+      "description": "encodes video with libaom-av1: a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=d=1:s=320x240:r=25",
+        "-c:v",
+        "libaom-av1",
+        "-cpu-used",
+        "8",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*V[.A-Z]{5}\\s+libaom-av1\\s",
+      "expect": "^frame=(?<frames>[1-9]\\d*)[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)",
+      "provides": "aomenc"
+    },
+    "libvpx-vp9": {
+      "description": "encodes video with libvpx-vp9: a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=d=1:s=320x240:r=25",
+        "-c:v",
+        "libvpx-vp9",
+        "-deadline",
+        "realtime",
+        "-cpu-used",
+        "8",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*V[.A-Z]{5}\\s+libvpx-vp9\\s",
+      "expect": "^frame=(?<frames>[1-9]\\d*)[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)"
+    },
+    "prores_ks": {
+      "description": "encodes video with prores_ks: a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=d=1:s=320x240:r=25",
+        "-c:v",
+        "prores_ks",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*V[.A-Z]{5}\\s+prores_ks\\s",
+      "expect": "^frame=(?<frames>[1-9]\\d*)[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)"
+    },
+    "h264_nvenc": {
+      "description": "encodes video with h264_nvenc (NVIDIA NVENC): a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=d=1:s=320x240:r=25",
+        "-c:v",
+        "h264_nvenc",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*V[.A-Z]{5}\\s+h264_nvenc\\s",
+      "expect": "^frame=(?<frames>[1-9]\\d*)[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)",
+      "gpu": true,
+      // 20 s of 1080p60 test pattern (60 frames made once, looped in memory) at 8 Mbit/s; speed in × real time.
+      "bench": {
+        "kind": "encode",
+        "args": ["-hide_banner", "-nostdin", "-nostats", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=60:d=1,loop=loop=19:size=60", "-c:v", "h264_nvenc", "-b:v", "8M", "-f", "null", "-", "-progress", "pipe:1"],
+        "timeoutSec": 180,
+        "score": "^speed=\\s*(?<score>[\\d.]+)x",
+        "unit": "x real time (1080p60)"
+      }
+    },
+    "hevc_nvenc": {
+      "description": "encodes video with hevc_nvenc (NVIDIA NVENC): a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=d=1:s=320x240:r=25",
+        "-c:v",
+        "hevc_nvenc",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*V[.A-Z]{5}\\s+hevc_nvenc\\s",
+      "expect": "^frame=(?<frames>[1-9]\\d*)[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)",
+      "gpu": true,
+      // 20 s of 1080p60 test pattern (60 frames made once, looped in memory) at 8 Mbit/s; speed in × real time.
+      "bench": {
+        "kind": "encode",
+        "args": ["-hide_banner", "-nostdin", "-nostats", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=60:d=1,loop=loop=19:size=60", "-c:v", "hevc_nvenc", "-b:v", "8M", "-f", "null", "-", "-progress", "pipe:1"],
+        "timeoutSec": 180,
+        "score": "^speed=\\s*(?<score>[\\d.]+)x",
+        "unit": "x real time (1080p60)"
+      }
+    },
+    "av1_nvenc": {
+      "description": "encodes video with av1_nvenc (NVIDIA NVENC): a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=d=1:s=320x240:r=25",
+        "-c:v",
+        "av1_nvenc",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*V[.A-Z]{5}\\s+av1_nvenc\\s",
+      "expect": "^frame=(?<frames>[1-9]\\d*)[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)",
+      "gpu": true,
+      // 20 s of 1080p60 test pattern (60 frames made once, looped in memory) at 8 Mbit/s; speed in × real time.
+      "bench": {
+        "kind": "encode",
+        "args": ["-hide_banner", "-nostdin", "-nostats", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=60:d=1,loop=loop=19:size=60", "-c:v", "av1_nvenc", "-b:v", "8M", "-f", "null", "-", "-progress", "pipe:1"],
+        "timeoutSec": 180,
+        "score": "^speed=\\s*(?<score>[\\d.]+)x",
+        "unit": "x real time (1080p60)"
+      }
+    },
+    "h264_videotoolbox": {
+      "description": "encodes video with h264_videotoolbox (Apple VideoToolbox): a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=d=1:s=320x240:r=25",
+        "-c:v",
+        "h264_videotoolbox",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*V[.A-Z]{5}\\s+h264_videotoolbox\\s",
+      "expect": "^frame=(?<frames>[1-9]\\d*)[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)",
+      "gpu": true,
+      // 20 s of 1080p60 test pattern (60 frames made once, looped in memory) at 8 Mbit/s; speed in × real time.
+      "bench": {
+        "kind": "encode",
+        "args": ["-hide_banner", "-nostdin", "-nostats", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=60:d=1,loop=loop=19:size=60", "-c:v", "h264_videotoolbox", "-b:v", "8M", "-f", "null", "-", "-progress", "pipe:1"],
+        "timeoutSec": 180,
+        "score": "^speed=\\s*(?<score>[\\d.]+)x",
+        "unit": "x real time (1080p60)"
+      }
+    },
+    "hevc_videotoolbox": {
+      "description": "encodes video with hevc_videotoolbox (Apple VideoToolbox): a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=d=1:s=320x240:r=25",
+        "-c:v",
+        "hevc_videotoolbox",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*V[.A-Z]{5}\\s+hevc_videotoolbox\\s",
+      "expect": "^frame=(?<frames>[1-9]\\d*)[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)",
+      "gpu": true,
+      // 20 s of 1080p60 test pattern (60 frames made once, looped in memory) at 8 Mbit/s; speed in × real time.
+      "bench": {
+        "kind": "encode",
+        "args": ["-hide_banner", "-nostdin", "-nostats", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=60:d=1,loop=loop=19:size=60", "-c:v", "hevc_videotoolbox", "-b:v", "8M", "-f", "null", "-", "-progress", "pipe:1"],
+        "timeoutSec": 180,
+        "score": "^speed=\\s*(?<score>[\\d.]+)x",
+        "unit": "x real time (1080p60)"
+      }
+    },
+    "prores_videotoolbox": {
+      "description": "encodes video with prores_videotoolbox (Apple VideoToolbox): a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=d=1:s=320x240:r=25",
+        "-c:v",
+        "prores_videotoolbox",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*V[.A-Z]{5}\\s+prores_videotoolbox\\s",
+      "expect": "^frame=(?<frames>[1-9]\\d*)[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)",
+      "gpu": true,
+      // 20 s of 1080p60 test pattern (60 frames made once, looped in memory) at 8 Mbit/s; speed in × real time.
+      "bench": {
+        "kind": "encode",
+        "args": ["-hide_banner", "-nostdin", "-nostats", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=60:d=1,loop=loop=19:size=60", "-c:v", "prores_videotoolbox", "-b:v", "8M", "-f", "null", "-", "-progress", "pipe:1"],
+        "timeoutSec": 180,
+        "score": "^speed=\\s*(?<score>[\\d.]+)x",
+        "unit": "x real time (1080p60)"
+      }
+    },
+    "h264_qsv": {
+      "description": "encodes video with h264_qsv (Intel Quick Sync): a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=d=1:s=320x240:r=25",
+        "-c:v",
+        "h264_qsv",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*V[.A-Z]{5}\\s+h264_qsv\\s",
+      "expect": "^frame=(?<frames>[1-9]\\d*)[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)",
+      "gpu": true,
+      // 20 s of 1080p60 test pattern (60 frames made once, looped in memory) at 8 Mbit/s; speed in × real time.
+      "bench": {
+        "kind": "encode",
+        "args": ["-hide_banner", "-nostdin", "-nostats", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=60:d=1,loop=loop=19:size=60", "-c:v", "h264_qsv", "-b:v", "8M", "-f", "null", "-", "-progress", "pipe:1"],
+        "timeoutSec": 180,
+        "score": "^speed=\\s*(?<score>[\\d.]+)x",
+        "unit": "x real time (1080p60)"
+      }
+    },
+    "hevc_qsv": {
+      "description": "encodes video with hevc_qsv (Intel Quick Sync): a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=d=1:s=320x240:r=25",
+        "-c:v",
+        "hevc_qsv",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*V[.A-Z]{5}\\s+hevc_qsv\\s",
+      "expect": "^frame=(?<frames>[1-9]\\d*)[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)",
+      "gpu": true,
+      // 20 s of 1080p60 test pattern (60 frames made once, looped in memory) at 8 Mbit/s; speed in × real time.
+      "bench": {
+        "kind": "encode",
+        "args": ["-hide_banner", "-nostdin", "-nostats", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=60:d=1,loop=loop=19:size=60", "-c:v", "hevc_qsv", "-b:v", "8M", "-f", "null", "-", "-progress", "pipe:1"],
+        "timeoutSec": 180,
+        "score": "^speed=\\s*(?<score>[\\d.]+)x",
+        "unit": "x real time (1080p60)"
+      }
+    },
+    "av1_qsv": {
+      "description": "encodes video with av1_qsv (Intel Quick Sync): a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=d=1:s=320x240:r=25",
+        "-c:v",
+        "av1_qsv",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*V[.A-Z]{5}\\s+av1_qsv\\s",
+      "expect": "^frame=(?<frames>[1-9]\\d*)[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)",
+      "gpu": true,
+      // 20 s of 1080p60 test pattern (60 frames made once, looped in memory) at 8 Mbit/s; speed in × real time.
+      "bench": {
+        "kind": "encode",
+        "args": ["-hide_banner", "-nostdin", "-nostats", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=60:d=1,loop=loop=19:size=60", "-c:v", "av1_qsv", "-b:v", "8M", "-f", "null", "-", "-progress", "pipe:1"],
+        "timeoutSec": 180,
+        "score": "^speed=\\s*(?<score>[\\d.]+)x",
+        "unit": "x real time (1080p60)"
+      }
+    },
+    "h264_amf": {
+      "description": "encodes video with h264_amf (AMD AMF): a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=d=1:s=320x240:r=25",
+        "-c:v",
+        "h264_amf",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*V[.A-Z]{5}\\s+h264_amf\\s",
+      "expect": "^frame=(?<frames>[1-9]\\d*)[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)",
+      "gpu": true,
+      // 20 s of 1080p60 test pattern (60 frames made once, looped in memory) at 8 Mbit/s; speed in × real time.
+      "bench": {
+        "kind": "encode",
+        "args": ["-hide_banner", "-nostdin", "-nostats", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=60:d=1,loop=loop=19:size=60", "-c:v", "h264_amf", "-b:v", "8M", "-f", "null", "-", "-progress", "pipe:1"],
+        "timeoutSec": 180,
+        "score": "^speed=\\s*(?<score>[\\d.]+)x",
+        "unit": "x real time (1080p60)"
+      }
+    },
+    "hevc_amf": {
+      "description": "encodes video with hevc_amf (AMD AMF): a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=d=1:s=320x240:r=25",
+        "-c:v",
+        "hevc_amf",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*V[.A-Z]{5}\\s+hevc_amf\\s",
+      "expect": "^frame=(?<frames>[1-9]\\d*)[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)",
+      "gpu": true,
+      // 20 s of 1080p60 test pattern (60 frames made once, looped in memory) at 8 Mbit/s; speed in × real time.
+      "bench": {
+        "kind": "encode",
+        "args": ["-hide_banner", "-nostdin", "-nostats", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=60:d=1,loop=loop=19:size=60", "-c:v", "hevc_amf", "-b:v", "8M", "-f", "null", "-", "-progress", "pipe:1"],
+        "timeoutSec": 180,
+        "score": "^speed=\\s*(?<score>[\\d.]+)x",
+        "unit": "x real time (1080p60)"
+      }
+    },
+    "av1_amf": {
+      "description": "encodes video with av1_amf (AMD AMF): a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=d=1:s=320x240:r=25",
+        "-c:v",
+        "av1_amf",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*V[.A-Z]{5}\\s+av1_amf\\s",
+      "expect": "^frame=(?<frames>[1-9]\\d*)[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)",
+      "gpu": true,
+      // 20 s of 1080p60 test pattern (60 frames made once, looped in memory) at 8 Mbit/s; speed in × real time.
+      "bench": {
+        "kind": "encode",
+        "args": ["-hide_banner", "-nostdin", "-nostats", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=60:d=1,loop=loop=19:size=60", "-c:v", "av1_amf", "-b:v", "8M", "-f", "null", "-", "-progress", "pipe:1"],
+        "timeoutSec": 180,
+        "score": "^speed=\\s*(?<score>[\\d.]+)x",
+        "unit": "x real time (1080p60)"
+      }
+    },
+    "aac": {
+      "description": "encodes audio with aac: a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=f=440:d=1:sample_rate=48000",
+        "-c:a",
+        "aac",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*A[.A-Z]{5}\\s+aac\\s",
+      "expect": "^out_time_us=[1-9]\\d*[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)"
+    },
+    "libfdk_aac": {
+      "description": "encodes audio with libfdk_aac: a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=f=440:d=1:sample_rate=48000",
+        "-c:a",
+        "libfdk_aac",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*A[.A-Z]{5}\\s+libfdk_aac\\s",
+      "expect": "^out_time_us=[1-9]\\d*[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)",
+      "provides": "fdk-aac"
+    },
+    "libmp3lame": {
+      "description": "encodes audio with libmp3lame: a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=f=440:d=1:sample_rate=48000",
+        "-c:a",
+        "libmp3lame",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*A[.A-Z]{5}\\s+libmp3lame\\s",
+      "expect": "^out_time_us=[1-9]\\d*[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)",
+      "provides": "lame"
+    },
+    "flac": {
+      "provides": "flac",
+      "description": "encodes audio with flac: a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=f=440:d=1:sample_rate=48000",
+        "-c:a",
+        "flac",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*A[.A-Z]{5}\\s+flac\\s",
+      "expect": "^out_time_us=[1-9]\\d*[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)"
+    },
+    "alac": {
+      "description": "encodes audio with alac: a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=f=440:d=1:sample_rate=48000",
+        "-c:a",
+        "alac",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*A[.A-Z]{5}\\s+alac\\s",
+      "expect": "^out_time_us=[1-9]\\d*[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)"
+    },
+    "libopus": {
+      "description": "encodes audio with libopus: a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=f=440:d=1:sample_rate=48000",
+        "-c:a",
+        "libopus",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*A[.A-Z]{5}\\s+libopus\\s",
+      "expect": "^out_time_us=[1-9]\\d*[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)",
+      "provides": "opusenc"
+    },
+    "libvorbis": {
+      "description": "encodes audio with libvorbis: a 1-second test encode passed",
+      "args": [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=f=440:d=1:sample_rate=48000",
+        "-c:a",
+        "libvorbis",
+        "-f",
+        "null",
+        "-",
+        "-progress",
+        "pipe:1"
+      ],
+      "timeoutSec": 60,
+      "listed": "^\\s*A[.A-Z]{5}\\s+libvorbis\\s",
+      "expect": "^out_time_us=[1-9]\\d*[\\s\\S]*^progress=end",
+      "explain": "(?:^|\\n)((?:\\[[^\\]]*\\] )?(?:Error|Cannot|No |Could not|Failed|Unknown encoder)[^\\n]*)",
+      "provides": "oggenc"
+    }
+  }
+}

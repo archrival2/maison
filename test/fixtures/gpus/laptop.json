@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "platform": "linux",
+  "ramMB": 31419,
+  "wsl": false,
+  "files": {
+    "/sys/class/drm/card0/device/vendor": "0x10de\n",
+    "/sys/class/drm/card0/device/device": "0x1d34\n",
+    "/sys/class/drm/card0/device/class": "0x030200\n",
+    "/sys/class/drm/card0/device/uevent": "DRIVER=nvidia",
+    "/sys/class/drm/card1/device/vendor": "0x8086\n",
+    "/sys/class/drm/card1/device/device": "0x9bca\n",
+    "/sys/class/drm/card1/device/class": "0x030000\n",
+    "/sys/class/drm/card1/device/boot_vga": "1\n",
+    "/sys/class/drm/card1/device/uevent": "DRIVER=i915",
+    "/usr/share/vulkan/icd.d/asahi_icd.json": "{\n    \"ICD\": {\n        \"api_version\": \"1.4.354\",\n        \"library_path\": \"libvulkan_asahi.so\"\n    },\n    \"file_format_version\": \"1.0.1\"\n}",
+    "/usr/share/vulkan/icd.d/freedreno_icd.json": "{\n    \"ICD\": {\n        \"api_version\": \"1.4.354\",\n        \"library_path\": \"libvulkan_freedreno.so\"\n    },\n    \"file_format_version\": \"1.0.1\"\n}",
+    "/usr/share/vulkan/icd.d/gfxstream_vk_icd.json": "{\n    \"ICD\": {\n        \"api_version\": \"1.1.354\",\n        \"library_path\": \"libvulkan_gfxstream.so\"\n    },\n    \"file_format_version\": \"1.0.1\"\n}",
+    "/usr/share/vulkan/icd.d/intel_hasvk_icd.json": "{\n    \"ICD\": {\n        \"api_version\": \"1.3.354\",\n        \"library_path\": \"libvulkan_intel_hasvk.so\"\n    },\n    \"file_format_version\": \"1.0.1\"\n}",
+    "/usr/share/vulkan/icd.d/intel_icd.json": "{\n    \"ICD\": {\n        \"api_version\": \"1.4.354\",\n        \"library_path\": \"libvulkan_intel.so\"\n    },\n    \"file_format_version\": \"1.0.1\"\n}",
+    "/usr/share/vulkan/icd.d/lvp_icd.json": "{\n    \"ICD\": {\n        \"api_version\": \"1.4.354\",\n        \"library_path\": \"libvulkan_lvp.so\"\n    },\n    \"file_format_version\": \"1.0.1\"\n}",
+    "/usr/share/vulkan/icd.d/nouveau_icd.json": "{\n    \"ICD\": {\n        \"api_version\": \"1.4.354\",\n        \"library_path\": \"libvulkan_nouveau.so\"\n    },\n    \"file_format_version\": \"1.0.1\"\n}",
+    "/usr/share/vulkan/icd.d/nvidia_icd.json": "{\n    \"file_format_version\" : \"1.0.1\",\n    \"ICD\": {\n        \"library_path\": \"libGLX_nvidia.so.0\",\n        \"api_version\" : \"1.4.312\"\n    }\n}\n",
+    "/usr/share/vulkan/icd.d/radeon_icd.json": "{\n    \"ICD\": {\n        \"api_version\": \"1.4.354\",\n        \"library_path\": \"libvulkan_radeon.so\"\n    },\n    \"file_format_version\": \"1.0.1\"\n}",
+    "/usr/share/vulkan/icd.d/virtio_icd.json": "{\n    \"ICD\": {\n        \"api_version\": \"1.4.354\",\n        \"library_path\": \"libvulkan_virtio.so\"\n    },\n    \"file_format_version\": \"1.0.1\"\n}",
+    "/etc/OpenCL/vendors/nvidia.icd": "libnvidia-opencl.so.1\n",
+    "pci.ids": "10de  NVIDIA Corporation\n\t1d34  GP108GLM [Quadro P520]\n8086  Intel Corporation\n\t9bca  Comet Lake UHD Graphics"
+  },
+  "exists": [
+    "/usr/lib/x86_64-linux-gnu/libcuda.so.1",
+    "/usr/lib/x86_64-linux-gnu/libnvidia-encode.so.1",
+    "/usr/lib/x86_64-linux-gnu/libnvcuvid.so.1",
+    "/usr/lib/x86_64-linux-gnu/libvpl.so.2",
+    "/usr/lib/x86_64-linux-gnu/libva.so.2",
+    "/usr/lib/x86_64-linux-gnu/dri/radeonsi_drv_video.so"
+  ],
+  "cmds": {
+    "nvidia-smi": {
+      "code": 0,
+      "out": "0, Quadro P520, 4096, 580.196.07, 0x1D3410DE, 6.1\n"
+    },
+    "nvidia-smi-header": {
+      "code": 0,
+      "out": "Thu Dec 17 13:34:55 2026       \n+-----------------------------------------------------------------------------------------+\n| NVIDIA-SMI 580.196.07             Driver Version: 580.196.07     CUDA Version: 13.0     |\n+-----------------------------------------+------------------------+----------------------+"
+    }
+  }
+}

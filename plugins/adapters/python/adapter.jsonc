@@ -1,0 +1,67 @@
+// Python with pytest. The "python" project helper picks the environment: uv with uv.lock, poetry with poetry.lock,
+// else a virtual environment in the project (.venv, kept warm) with its requirements files or pyproject installed,
+// else the machine's own Python. It adds projectDir, envKey, python and pytest (the commands) and one of uv / poetry / venv /
+// plain. Reports are JUnit XML, which pytest writes itself.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "adapter",
+  "name": "python",
+  "description": "Python (tests with pytest; uv, poetry or a virtual environment)",
+  // Hosts a sandboxed job may reach: the package registries.
+  "network": ["pypi.org", "files.pythonhosted.org"],
+  "detect": {
+    "versions": { "run": "python3 --version", "windows": "python --version" },
+    "tools": {
+      "pytest": { "run": "python3 -m pytest --version", "windows": "python -m pytest --version" },
+      "uv": { "run": "uv --version" },
+      "poetry": { "run": "poetry --version" },
+      // Virtual environments work (Debian and Ubuntu leave ensurepip out unless python3-venv is installed).
+      "ensurepip": { "run": "python3 -c \"import ensurepip, venv; print(ensurepip.version())\"", "windows": "python -c \"import ensurepip, venv; print(ensurepip.version())\"" }
+    }
+  },
+  "project": "python",
+  "infer": {
+    "priority": 45,
+    "markers": [{ "file": "^(pyproject\\.toml|setup\\.py|setup\\.cfg|pytest\\.ini|tox\\.ini|uv\\.lock|poetry\\.lock|requirements(-dev|-test)?\\.txt)$" }]
+  },
+  "prepare": [
+    {
+      "name": "environment", "if": "uv", "cwd": "{projectDir}", "run": ["uv sync --frozen"] // (takes no time when nothing changed)
+    },
+    {
+      "name": "environment", "if": "poetry", "cwd": "{projectDir}", "run": ["{poetrySync} --no-interaction"],
+      "skipWhenUnchanged": { "file": "{projectDir}/.venv/.maison-env", "value": "{envKey}", "why": "environment unchanged since the last run in this workspace" }
+    },
+    {
+      "name": "environment", "if": "venv", "cwd": "{projectDir}", "run": ["{venvCreate} && {venvInstall}"],
+      "skipWhenUnchanged": { "file": "{projectDir}/.venv/.maison-env", "value": "{envKey}", "why": "environment unchanged since the last run in this workspace" }
+    },
+    // What couldn't be installed an hour ago or longer, once more.
+    { "name": "environment-again", "if": "venvAgain", "cwd": "{projectDir}", "run": ["{venvAgain}"] }
+  ],
+  "actions": {
+    "test": {
+      "needs": ["pytest", "uv", "poetry", "ensurepip"],
+      "steps": [{ "name": "test", "cwd": "{projectDir}", "run": ["{pytest} -rf --junitxml={resultsDir:q}/pytest.xml -o junit_family=xunit1", { "if": "only", "then": ["{only}"] }] }]
+    }
+  },
+  "env": {
+    "PIP_CACHE_DIR": "{cache}/pip",
+    "UV_CACHE_DIR": "{cache}/uv",
+    "POETRY_CACHE_DIR": "{cache}/poetry",
+    "POETRY_VIRTUALENVS_IN_PROJECT": "true",
+    "PYTHONDONTWRITEBYTECODE": "1"
+  },
+  // --shards N: pytest collects the tests; split by file.
+  "shard": {
+    "unit": "file",
+    "list": {
+      "steps": [{ "name": "list", "cwd": "{projectDir}", "run": ["{python} {adapterDir:q}/list-tests.py", "{args}"] }],
+      "match": "^(?:maison-file (.+)|maison-lost .*)$"
+    },
+    "only": { "each": "{id:q}", "join": " " }
+  },
+  "results": ["junit"],
+  "caches": ["pip", "uv", "poetry"]
+}

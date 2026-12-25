@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The plain dialogs, for a PC where the installer's own window (ui/) can't start. They are WiX's standard welcome,
+     ready, progress and finish dialogs, plus two of Maison's own. The prerequisites dialog appears when Node or git is
+     missing; it offers winget and waits. The remove dialog has the box that deletes the data too. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Fragment>
+    <UI Id="MaisonUI">
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+      <Property Id="WixUI_Mode" Value="Minimal" />
+      <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Set up Maison in your browser" />
+      <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+      <DialogRef Id="WelcomeDlg" />
+      <DialogRef Id="VerifyReadyDlg" />
+      <DialogRef Id="MaintenanceWelcomeDlg" />
+      <DialogRef Id="MaintenanceTypeDlg" />
+
+      <Dialog Id="PrereqDlg" Width="370" Height="270" Title="[ProductName] Setup">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.InstallDirDlgBannerBitmap)" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="200" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Required programs" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="Install these programs to continue." />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Missing" Type="Text" X="20" Y="52" Width="330" Height="104" NoPrefix="yes" Text="[MAISON_MISSING]" />
+        <Control Id="Agreements" Type="Text" X="20" Y="160" Width="330" Height="26" NoPrefix="yes" Text="Install with winget accepts the packages' agreements and the winget source's agreements for you. To read them first, run the commands above in a terminal, then choose Check again." />
+        <Control Id="Install" Type="PushButton" X="20" Y="210" Width="120" Height="17" Text="Install with winget" />
+        <Control Id="Recheck" Type="PushButton" X="146" Y="210" Width="80" Height="17" Text="Check again" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)" DisableCondition="NOT MAISON_PREREQS_OK" EnableCondition="MAISON_PREREQS_OK" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="RemoveDataDlg" Width="370" Height="270" Title="[ProductName] Setup">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.InstallDirDlgBannerBitmap)" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="200" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Remove Maison" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="This stops Maison and deletes its program files." />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Text" Type="Text" X="20" Y="60" Width="330" Height="40" NoPrefix="yes" Text="Settings, keys, jobs and logs are kept unless you select this option. Deleting them can't be undone." />
+        <Control Id="RemoveData" Type="CheckBox" X="20" Y="110" Width="330" Height="18" Property="MAISON_REMOVE_DATA" CheckBoxValue="1" Text="Also delete the data folder" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- Installing: welcome, then the prerequisites when something is missing, then ready. -->
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="PrereqDlg" Condition="NOT Installed AND NOT MAISON_PREREQS_OK" />
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Condition="Installed OR MAISON_PREREQS_OK" />
+      <Publish Dialog="PrereqDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" />
+      <Publish Dialog="PrereqDlg" Control="Install" Event="DoAction" Value="InstallPrereqs" Order="1" />
+      <Publish Dialog="PrereqDlg" Control="Install" Event="NewDialog" Value="PrereqDlg" Order="2" />
+      <Publish Dialog="PrereqDlg" Control="Recheck" Event="DoAction" Value="FindPrereqs" Order="1" />
+      <Publish Dialog="PrereqDlg" Control="Recheck" Event="NewDialog" Value="PrereqDlg" Order="2" />
+      <Publish Dialog="PrereqDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Condition="MAISON_PREREQS_OK" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="PrereqDlg" Condition="NOT Installed AND NOT MAISON_PREREQS_OK" Order="1" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Condition="NOT Installed AND MAISON_PREREQS_OK" Order="2" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="RemoveDataDlg" Condition="Installed AND WixUI_InstallMode = &quot;Remove&quot;" Order="3" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Condition="Installed AND NOT WixUI_InstallMode = &quot;Remove&quot;" Order="4" />
+
+      <!-- Changing what's installed: repair, or remove with the data box. -->
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="RemoveDataDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+      <Publish Dialog="RemoveDataDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="RemoveDataDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" />
+
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="RunSetup" Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+    </UI>
+    <UIRef Id="WixUI_Common" />
+  </Fragment>
+</Wix>

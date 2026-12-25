@@ -1,0 +1,21 @@
+// Maison's own image comparison: imgdiff ships with the worker and runs with its runtime, so every machine has
+// it; it counts only after a self-test (two images drawn, written, read back and compared). See
+// packages/worker/src/imgdiff.ts.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "images",
+  "description": "Maison's image comparison: screenshots from several machines compared pixel by pixel within tolerances, with a picture of each difference.",
+  "find": { "maison": ["imgdiff.js"] },
+  "version": { "args": ["--version"], "timeoutSec": 30, "match": "^maison-imgdiff (?<version>\\d+(?:\\.\\d+)*)", "fingerprint": [] },
+  "capabilities": {
+    "compare": {
+      "description": "Two test images compared, their difference found where it was drawn",
+      "args": ["--self-test", "{tmp}/maison-imgdiff"],
+      "timeoutSec": 60,
+      "expect": "^imgdiff ok: (?<pixels>\\d+) of",
+      "explain": "the image comparison's self-test failed"
+    }
+  }
+}

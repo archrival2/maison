@@ -1,0 +1,10 @@
+--- FAIL: TestUpper (0.00s)
+    --- FAIL: TestUpper/b (0.00s)
+        rev_test.go:9: Upper("b") = "b", want "B"
+--- FAIL: TestNested (0.00s)
+    --- FAIL: TestNested/outer (0.00s)
+        --- FAIL: TestNested/outer/inner (0.00s)
+            rev_test.go:18: deep failure 7
+FAIL
+FAIL	example.com/gostr	0.002s
+FAIL

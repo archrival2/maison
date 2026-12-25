@@ -1,0 +1,19 @@
+{
+  "name": "@maison/cli",
+  "version": "0.3.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "maison": "dist/index.js"
+  },
+  "dependencies": {
+    "@maison/shared": "0.3.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  },
+  "engines": {
+    "node": ">=22.19 <23 || >=24.5"
+  }
+}

@@ -1,0 +1,20 @@
+// Magnitude's local inference server. It lists every model it has, with good metadata, but not which one is
+// loaded: its processes holding GPU memory says one is, and only the pinned model (llmModel) or the only listed
+// one is then used.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "engine",
+  "name": "magnitude",
+  "description": "Magnitude (local inference, OpenAI-compatible at :10100/inference/v1)",
+  "port": 10100,
+  "base": "/inference/v1",
+  "loaded": { "how": "gpu" },
+  "info": {
+    "contextLength": ["context_length", "top_provider.context_length"],
+    "tools": [{ "field": "supported_parameters", "includes": "tools" }],
+    "vision": [{ "field": "architecture.input_modalities", "includes": "image" }]
+  },
+  // Its reasoning models think at length by default; a summary needs none of that.
+  "summaryParams": { "reasoning_effort": "none" }
+}

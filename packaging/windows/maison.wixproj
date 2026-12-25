@@ -1,0 +1,23 @@
+<!-- The Maison MSI. Built by packaging/windows/build-msi.mjs, which passes the release tree and the version:
+       dotnet build maison.wixproj -c Release -p:Tree=<release folder> -p:Indicator=<the tray app> -p:MsiVersion=0.2.8438 -p:Channel=test
+     WiX v7 needs its EULA accepted before it builds. The owner accepted the WiX v7 EULA (OSMF EULA, id wix7) for this
+     project on 2026-12-19; AcceptEula records that, so a build in a service account needs no acceptance of its
+     own. Anyone else who builds the MSI accepts it for themselves: see packaging/README.md. -->
+<Project Sdk="WixToolset.Sdk/7.0.1">
+  <PropertyGroup>
+    <AcceptEula>wix7</AcceptEula>
+    <OutputName>maison</OutputName>
+    <OutputType>Package</OutputType>
+    <Platform>x64</Platform>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <SuppressValidation>false</SuppressValidation>
+    <DefineConstants>MsiVersion=$(MsiVersion);Channel=$(Channel);Actions=$(MSBuildThisFileDirectory)actions\bin\x64\Release\net472\MaisonActions.CA.dll;Window=$(MSBuildThisFileDirectory)ui\bin\x64\Release\net472\MaisonUi.CA.dll;Launcher=$(MSBuildThisFileDirectory)launcher\bin\Release\net472\Maison.exe</DefineConstants>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="7.0.1" />
+    <BindPath Include="$(Tree)" BindName="tree" />
+    <BindPath Include="$(Indicator)" BindName="indicator" />
+    <Compile Include="Package.wxs;Ui.wxs;$(Generated)" />
+  </ItemGroup>
+</Project>

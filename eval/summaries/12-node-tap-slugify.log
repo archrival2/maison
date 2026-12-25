@@ -1,0 +1,34 @@
+TAP version 13
+ok 1 - adds line when empty
+ok 2 - validates item when empty
+ok 3 - loads line when empty
+ok 4 - validates line when empty
+ok 5 - adds item when empty
+ok 6 - validates header when empty
+ok 7 - loads header when empty
+not ok 8 - slugify keeps digits
+  ---
+  duration_ms: 0.84
+  location: '/work/blog/test/slug.test.js:19:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    'post-' !== 'post-2027'
+  code: 'ERR_ASSERTION'
+  stack: |-
+    TestContext.<anonymous> (/work/blog/test/slug.test.js:21:10)
+  ...
+ok 9 - adds header when empty
+ok 10 - loads item when empty
+ok 11 - loads order when empty
+ok 12 - adds line when null
+ok 13 - adds header when null
+1..13
+# tests 13
+# suites 0
+# pass 12
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0

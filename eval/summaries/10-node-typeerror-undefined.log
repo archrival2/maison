@@ -1,0 +1,56 @@
+> notes@0.9.2 test
+> node --test
+
+▶ search
+  ✔ validates header when empty (2.6000ms)
+  ✔ adds line when empty (3.4000ms)
+  ✔ adds header when empty (1.0000ms)
+  ✔ validates line when empty (1.8000ms)
+  ✔ adds item when empty (3.4000ms)
+  ✔ loads item when empty (0.2000ms)
+  ✖ finds notes by tag (3.1187ms)
+    TypeError [ERR_TEST_FAILURE]: Cannot read properties of undefined (reading 'toLowerCase')
+        at normalizeTag (file:///work/notes/src/tags.mjs:9:14)
+        at Array.map (<anonymous>)
+        at search (file:///work/notes/src/search.mjs:31:27)
+        at TestContext.<anonymous> (file:///work/notes/test/search.test.mjs:25:5)
+
+  ✔ loads line when empty (2.6000ms)
+  ✔ loads entry when empty (1.8000ms)
+  ✔ loads header when empty (0.2000ms)
+  ✔ validates item when empty (1.0000ms)
+  ✔ validates entry when empty (3.4000ms)
+  ✔ removes item when empty (1.0000ms)
+  ✔ removes header when empty (0.2000ms)
+  ✔ validates header when null (3.4000ms)
+  ✔ rejects line when empty (1.8000ms)
+  ✔ rejects item when empty (2.6000ms)
+  ✔ adds item when null (2.6000ms)
+  ✔ loads item when null (1.0000ms)
+  ✔ saves item when empty (0.2000ms)
+  ✔ loads order when empty (2.6000ms)
+  ✔ saves line when empty (3.4000ms)
+  ✔ validates order when empty (0.2000ms)
+  ✔ adds line when null (2.6000ms)
+  ✔ validates item when null (1.8000ms)
+  ✔ adds entry when empty (0.2000ms)
+  ✔ removes line when empty (2.6000ms)
+  ✔ adds header when null (2.6000ms)
+✖ search (88.5512ms)
+ℹ tests 28
+ℹ suites 1
+ℹ pass 27
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 768.1
+
+✖ failing tests:
+
+test at test/search.test.mjs:22:3
+✖ finds notes by tag (3.1187ms)
+  TypeError [ERR_TEST_FAILURE]: Cannot read properties of undefined (reading 'toLowerCase')
+      at normalizeTag (file:///work/notes/src/tags.mjs:9:14)
+      at Array.map (<anonymous>)
+

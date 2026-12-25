@@ -1,0 +1,65 @@
+> calendar@2.0.0 test
+> node --test test/
+
+▶ recurrence
+  ✔ validates item when empty (2.6000ms)
+  ✔ loads line when empty (0.2000ms)
+  ✔ adds line when empty (0.2000ms)
+  ✔ validates line when empty (1.0000ms)
+  ✔ loads item when empty (1.0000ms)
+  ✔ validates header when empty (1.0000ms)
+  ✖ monthly event on the 31st falls back to the last day (3.1187ms)
+    AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+    
+    '2027-03-03' !== '2027-02-28'
+    
+        at TestContext.<anonymous> (file:///work/calendar/test/recurrence.test.mjs:55:12)
+
+  ✖ yearly event on 29 February skips non-leap years (3.1187ms)
+    AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+    
+    '2027-03-01' !== '2028-02-29'
+    
+        at TestContext.<anonymous> (file:///work/calendar/test/recurrence.test.mjs:67:12)
+
+  ✔ adds header when empty (2.6000ms)
+  ✔ loads header when empty (3.4000ms)
+  ✔ removes item when empty (1.0000ms)
+  ✔ adds item when empty (1.8000ms)
+  ✔ loads item when null (1.0000ms)
+  ✔ rejects item when empty (3.4000ms)
+  ✔ adds line when null (1.8000ms)
+  ✔ removes header when empty (0.2000ms)
+  ✔ validates tag when empty (2.6000ms)
+  ✔ loads order when empty (1.8000ms)
+  ✔ adds entry when empty (2.6000ms)
+  ✔ loads line when null (2.6000ms)
+  ✔ rejects header when empty (1.0000ms)
+  ✔ saves item when empty (3.4000ms)
+  ✔ loads entry when empty (0.2000ms)
+  ✔ saves header when empty (0.2000ms)
+  ✔ validates header when null (1.0000ms)
+✖ recurrence (72.5512ms)
+ℹ tests 25
+ℹ suites 1
+ℹ pass 23
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 308.1
+
+✖ failing tests:
+
+test at test/recurrence.test.mjs:51:3
+✖ monthly event on the 31st falls back to the last day (3.1187ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  '2027-03-03' !== '2027-02-28'
+
+test at test/recurrence.test.mjs:63:3
+✖ yearly event on 29 February skips non-leap years (3.1187ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  '2027-03-01' !== '2028-02-29'
+

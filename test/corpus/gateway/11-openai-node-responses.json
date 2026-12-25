@@ -1,0 +1,34 @@
+{
+  "client": "openai-node",
+  "version": "7.76.0",
+  "method": "POST",
+  "path": "/v1/responses",
+  "body": {
+    "model": "qwen3:0.6b",
+    "input": [
+      {
+        "role": "user",
+        "content": "Weather in Oslo?"
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "name": "get_weather",
+        "description": "[18 characters of the client's own text]",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "city": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "city"
+          ]
+        }
+      }
+    ],
+    "stream": true
+  }
+}

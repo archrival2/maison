@@ -1,0 +1,44 @@
+// Screenshots of a desktop program on several machines, compared: each machine's per-user helper starts the
+// program as the user signed in there, takes a picture of its first window and stops it; then every machine's picture
+// is compared with one machine's, as for screenshot-web. Everything specific to it is in this folder,
+// plugins/tools/desktop and plugins/tools/images. The format is described in docs/file-format.md.
+{
+  "$schema": "../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "plugin",
+  "name": "screenshot-app",
+  "description": "Start a desktop program on several machines (through each one's per-user helper, as the signed-in user), take a picture of its window, and compare the pictures with one machine's, pixel by pixel within tolerances.",
+  "expose": {
+    "command": "screenshot-app",
+    "summary": "Screenshots of a desktop program on several machines, compared",
+    "description": "Start a desktop program on several machines and take a picture of its first window: by default every online machine whose per-user helper takes screenshots (maison-helper, features.screenshots in its helper.json); name machines to choose. Send the program's folder (--inputs); it may hold one build per platform in folders named like .NET's runtime ids (win-x64, osx-arm64, linux-x64), and each machine starts its own. Or give a full path on the machines (inside the helper's folders). Every picture is compared with the baseline machine's as for screenshot: the job fails when more than max_diff percent of a picture's pixels differ by more than the tolerance, or its size does.",
+    "positional": "program",
+    "out": "screenshots"
+  },
+  "idempotent": true,
+  "tool": "desktop",
+  "needs": ["images:compare"],
+  "params": {
+    "program": { "type": "string", "required": true, "pattern": "^[^\\0\"]{1,300}$", "description": "The program: a path inside the files sent (in its platform's folder, or not; .exe added on Windows), or a full path on the machines" },
+    "args": { "type": "string", "pattern": "^[^\\0\"]{0,500}$", "description": "One argument for the program (e.g. a file to open)" },
+    "machines": { "type": "string", "pattern": "^[A-Za-z0-9._-]+(,[A-Za-z0-9._-]+)*$", "description": "The machines to start it on, comma-separated (default: every online machine whose helper takes screenshots)" },
+    "settle": { "type": "int", "min": 0, "max": 120000, "default": 1500, "description": "Milliseconds after its window shows before the picture (drawing, loading)" },
+    "name": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$", "default": "app", "description": "The picture's name (its file is <name>.png)" },
+    "baseline": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$", "description": "The machine the others are compared with (default: the first by name)" },
+    "tolerance": { "type": "int", "min": 0, "max": 255, "default": 16, "description": "How much a colour may differ (0-255) before the pixel counts as different" },
+    "max_diff": { "type": "number", "min": 0, "max": 100, "default": 0.5, "description": "The most pixels of a picture that may differ, in percent" }
+  },
+  "split": { "by": ["list"], "param": "machines", "machines": true, "unit": "machine", "units": "machines", "perSlot": 1, "sameBuild": false },
+  // What the helper is asked for: read by the worker, not run (a helper tool runs no program of the worker's).
+  "command": ["--out", "{out}/{name}@{machines}.png", "--program", "{program}", "--settle", "{settle}", { "if": "args", "then": ["--", "{args}"] }],
+  "outputs": { "globs": ["*.png"] },
+  "join": {
+    "tool": "images",
+    "command": ["--list", "{list}", "--out", "{out}", "--tolerance", "{tolerance}", "--max-diff", "{max_diff}", { "if": "baseline", "then": ["--baseline", "{baseline}"] }],
+    "outputs": ["**"],
+    "note": "^MAISON_NOTE (?<note>.+)$",
+    "keepFailed": true,
+    "check": false
+  },
+  "timeoutSec": 600
+}

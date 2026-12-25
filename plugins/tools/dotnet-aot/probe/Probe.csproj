@@ -1,0 +1,12 @@
+<!-- The dotnet-aot probe: the smallest Native AOT program, published for one target to prove this machine can. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- The newest .NET this SDK has, so the probe needs no other SDK or targeting pack. -->
+    <TargetFramework>net$(NETCoreAppMaximumVersion)</TargetFramework>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+</Project>

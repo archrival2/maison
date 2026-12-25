@@ -1,0 +1,8 @@
+{
+  "failing": [
+    "tokenizer › keeps quoted strings together",
+    "keeps quoted strings together"
+  ],
+  "rootCause": "The tokenizer splits on spaces inside quotes, so \"new york\" becomes two tokens.",
+  "keyLocation": "src/tokenizer.test.ts:58"
+}

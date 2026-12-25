@@ -1,0 +1,31 @@
+# A Maison worker in a container: its own worker, with its own facts, e.g. an arm64 Linux worker on an
+# Apple-silicon Mac (Podman, Docker or OrbStack). The image holds the toolchains; Maison itself comes from a
+# checkout mounted from the host (MAISON_CHECKOUT), so updating it needs no new image. See docs/containers.md.
+#
+#   podman build -t maison-worker -f deploy/container/Containerfile deploy/container
+#
+# The .NET SDK image is multi-arch: built on an arm64 machine it is arm64 Linux.
+ARG DOTNET_SDK=11.0
+FROM mcr.microsoft.com/dotnet/sdk:${DOTNET_SDK}
+ARG NODE_VERSION=24.24.0
+# clang, zlib and objcopy: what .NET Native AOT links with on Linux; make, g++ and python3 for native npm modules.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends clang zlib1g-dev binutils llvm make g++ python3 xz-utils ca-certificates git tini \
+ && rm -rf /var/lib/apt/lists/*
+RUN arch="$(dpkg --print-architecture)"; case "$arch" in amd64) n=x64;; arm64) n=arm64;; *) echo "no Node build for $arch" >&2; exit 1;; esac; \
+    curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${n}.tar.xz" -o /tmp/node.tar.xz \
+ && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 \
+ && rm /tmp/node.tar.xz && node --version
+# Jobs run as an ordinary user, never root: uid 1000 named maison (the base image's own uid-1000 user, renamed).
+# Podman maps the host user who owns the mounted folder onto it with --userns=keep-id:uid=1000,gid=1000.
+RUN if u="$(getent passwd 1000 | cut -d: -f1)" && [ -n "$u" ]; then \
+      g="$(getent group 1000 | cut -d: -f1)"; usermod -l maison -d /home/maison -m "$u"; [ -n "$g" ] && groupmod -n maison "$g"; \
+    else useradd -m -u 1000 -s /bin/bash maison; fi; \
+    mkdir -p /work && chown 1000:1000 /work
+COPY container-worker.sh /usr/local/bin/maison-container-worker
+RUN chmod 755 /usr/local/bin/maison-container-worker
+USER maison
+ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 MAISON_WORK=/work
+# tini is process 1 and reaps orphaned processes. Node as process 1 doesn't: every git or build process a job left
+# behind stayed a zombie until, after a day of test suites, no process could start (spawn EAGAIN).
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/maison-container-worker"]

@@ -1,0 +1,32 @@
+{
+  "name": "maison",
+  "private": true,
+  "version": "0.3.0",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "packages/shared",
+    "packages/coordinator",
+    "packages/worker",
+    "packages/cli"
+  ],
+  "scripts": {
+    "build": "tsc -b packages/shared packages/coordinator packages/worker packages/cli && node scripts/build-info.mjs && node scripts/bundle-cli.mjs",
+    "clean": "rm -rf packages/*/dist packages/*/tsconfig.tsbuildinfo",
+    "test": "npm run build && node scripts/run-tests.mjs --test-timeout=300000 test/state/*.test.mjs test/bundles/*.test.mjs",
+    "test:slow": "npm run build && MAISON_TEST_PUSHES=600 node --test --test-concurrency=1 test/bundles/bundles.test.mjs",
+    "acceptance": "node acceptance/run.mjs",
+    "release": "node scripts/release/build.mjs"
+  },
+  "engines": {
+    "node": ">=22.19 <23 || >=24.5"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  },
+  "maison": {
+    "nodeTestWrapper": "scripts/run-tests.mjs"
+  }
+}

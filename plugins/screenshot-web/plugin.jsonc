@@ -1,0 +1,60 @@
+// Screenshots of a web page on several machines, compared: the same page drawn by each machine's own browser
+// (another OS, other fonts, another browser version), then every machine's screenshot compared with one machine's,
+// pixel by pixel within tolerances. Everything specific to it is in this folder, plugins/tools/browser and
+// plugins/tools/images. The format is described in docs/file-format.md.
+{
+  "$schema": "../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "plugin",
+  "name": "screenshot-web",
+  "description": "Take a screenshot of a web page (a file sent, or an address) with a headless browser on several machines, and compare them with one machine's, pixel by pixel within tolerances.",
+  // `maison screenshot page.html` and the MCP tool "screenshot".
+  "expose": {
+    "command": "screenshot",
+    "summary": "Screenshots of a web page on several machines, compared",
+    "description": "Draw a web page with a headless browser (Chrome, Chromium or Edge) on several machines: by default every online machine that has one; name machines to choose (on-request ones only when named). Give an .html file (its folder is sent too, for its styles and pictures) or an address (url). Every machine's screenshot is compared with the baseline machine's (the one named, else the first by name): a pixel differs when a colour differs by more than the tolerance (0-255); the job fails when more than max_diff percent of a screenshot's pixels differ, or its size does. The result has every machine's screenshot, a picture of each difference (the differing pixels red) and compare.json.",
+    "positional": "page",
+    "out": "screenshots"
+  },
+  "idempotent": true,
+  "tool": "browser",
+  "needs": ["browser:screenshot", "images:compare"],
+  "params": {
+    "page": { "type": "file", "ext": [".html", ".htm", ".svg"], "description": "The page, as a path inside the files sent (the other files of its folder go too)" },
+    "url": { "type": "string", "pattern": "^https?://[^\\s\"]+$", "description": "A web page's address (http or https), instead of a page sent" },
+    "machines": { "type": "string", "pattern": "^[A-Za-z0-9._-]+(,[A-Za-z0-9._-]+)*$", "description": "The machines to draw it on, comma-separated (default: every online machine that can)" },
+    "width": { "type": "int", "min": 16, "max": 7680, "default": 1280, "description": "The window's width in pixels" },
+    "height": { "type": "int", "min": 16, "max": 7680, "default": 800, "description": "The window's height in pixels" },
+    "settle": { "type": "int", "min": 0, "max": 120000, "default": 1000, "description": "Milliseconds the page gets to settle (scripts, timers, loading) before the screenshot" },
+    "name": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$", "default": "page", "description": "The screenshot's name (its file is <name>.png)" },
+    "baseline": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$", "description": "The machine the others are compared with (default: the first by name)" },
+    "tolerance": { "type": "int", "min": 0, "max": 255, "default": 16, "description": "How much a colour may differ (0-255) before the pixel counts as different" },
+    "max_diff": { "type": "number", "min": 0, "max": 100, "default": 0.5, "description": "The most pixels of a screenshot that may differ, in percent" }
+  },
+  "oneOf": [["page", "url"]],
+  // One piece per machine, each pinned there; each machine's own browser, whatever its version.
+  "split": { "by": ["list"], "param": "machines", "machines": true, "unit": "machine", "units": "machines", "perSlot": 1, "sameBuild": false },
+  "command": [
+    "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--password-store=basic",
+    "--hide-scrollbars", "--force-device-scale-factor=1", "--user-data-dir={tmp}/profile",
+    "--virtual-time-budget={settle}", "--window-size={width},{height}",
+    "--screenshot={out}/{name}@{machines}.png",
+    { "if": "url", "then": ["{url}"], "else": ["{page}"] }
+  ],
+  "outputs": { "globs": ["*.png"] },
+  // The comparison: Maison's own imgdiff, on any machine.
+  "join": {
+    "tool": "images",
+    "command": ["--list", "{list}", "--out", "{out}", "--tolerance", "{tolerance}", "--max-diff", "{max_diff}", { "if": "baseline", "then": ["--baseline", "{baseline}"] }],
+    "outputs": ["**"],
+    "note": "^MAISON_NOTE (?<note>.+)$",
+    // The pictures of the differences matter most when the comparison fails.
+    "keepFailed": true,
+    "check": false
+  },
+  "failures": [
+    // Chrome still saves a screenshot (of its error page) and exits 0.
+    { "match": "Page load failed: (?<err>net::ERR_\\w+)", "kind": "input", "message": "the page did not load ({err})" }
+  ],
+  "timeoutSec": 600
+}

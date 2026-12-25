@@ -1,0 +1,21 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.0, pytest-9.0.1, pluggy-1.6.0
+rootdir: /work/invoicing
+collected 34 items
+
+tests/test_invoice.py ......F..........                                  [ 50%]
+tests/test_lines.py .................                                    [100%]
+
+=================================== FAILURES ===================================
+__________________________ test_total_includes_vat ___________________________
+
+    def test_total_includes_vat():
+        inv = Invoice(lines=[Line(100, vat=0.21)])
+>       assert inv.total() == 121.0
+E       assert 119.0 == 121.0
+E        +  where 119.0 = total()
+
+tests/test_invoice.py:47: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_invoice.py::test_total_includes_vat - assert 119.0 == 121.0
+========================= 1 failed, 33 passed in 0.84s ==========================

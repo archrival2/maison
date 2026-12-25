@@ -1,0 +1,8 @@
+{
+  "failing": [
+    "money::tests::rounds_half_to_even",
+    "rounds_half_to_even"
+  ],
+  "rootCause": "Money rounding rounds half away from zero (2.5 -> 3) instead of half to even (2).",
+  "keyLocation": "src/money.rs:88"
+}

@@ -1,0 +1,15 @@
+{
+  "uuid": "maison-indicator@maison",
+  "name": "Maison",
+  "description": "The Maison build pool at a glance: workers, running and recent jobs, notifications for jobs submitted from this machine, cancel, and this machine's worker on request or paused. To turn it on, run `maison indicator on`.",
+  "shell-version": [
+    "45",
+    "46",
+    "47",
+    "48",
+    "49",
+    "50",
+    "51"
+  ],
+  "version-name": "0.1.0"
+}

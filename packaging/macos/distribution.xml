@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>@TITLE@</title>
+  <options customize="never" require-scripts="false" hostArchitectures="x86_64,arm64"/>
+  <domains enable_localSystem="true" enable_anywhere="false" enable_currentUserHome="false"/>
+  <volume-check><allowed-os-versions><os-version min="12.0"/></allowed-os-versions></volume-check>
+  <installation-check script="maisonCheck()"/>
+  <script><![CDATA[
+// Node and git are prerequisites: the install stops, with the commands to get them, when either is missing.
+// Installer's JavaScript can only look for files, so this finds them where Homebrew, nodejs.org, the version
+// managers and Apple's command line tools put them. postinstall checks Node's version.
+function maisonFound(paths) {
+  for (var i = 0; i < paths.length; i++) if (system.files.fileExistsAtPath(paths[i])) return true;
+  return false;
+}
+function maisonCheck() {
+  var home = system.env.HOME || "";
+  var nodes = ["/opt/homebrew/bin/node", "/usr/local/bin/node"];
+  if (home && home !== "/var/root") nodes.push(home + "/.nvm/versions/node", home + "/.volta/bin/node", home + "/.local/share/fnm", home + "/.asdf/shims/node", home + "/.local/share/mise/shims/node");
+  var gits = ["/Library/Developer/CommandLineTools/usr/bin/git", "/Applications/Xcode.app/Contents/Developer/usr/bin/git", "/opt/homebrew/bin/git", "/usr/local/bin/git"];
+  var missing = [];
+  if (!maisonFound(nodes)) missing.push("@NODE_RULE@: brew install node, or the installer from nodejs.org");
+  if (!maisonFound(gits)) missing.push("git: xcode-select --install, or brew install git");
+  if (!missing.length) return true;
+  my.result.type = "Fatal";
+  my.result.title = "Maison needs " + (missing.length > 1 ? "Node and git" : missing[0].split(" ")[0].replace(":", ""));
+  my.result.message = "Install the following, then open this installer again:\n\n" + missing.join("\n");
+  return false;
+}
+]]></script>
+  <background file="background.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
+  <background-darkAqua file="background-dark.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
+  <welcome file="welcome.html" mime-type="text/html"/>
+  <conclusion file="conclusion.html" mime-type="text/html"/>
+  <choices-outline><line choice="maison"/></choices-outline>
+  <choice id="maison" visible="false" title="Maison"><pkg-ref id="@ID@"/></choice>
+  <pkg-ref id="@ID@" version="@VERSION@" onConclusion="none">maison-component.pkg</pkg-ref>
+</installer-gui-script>

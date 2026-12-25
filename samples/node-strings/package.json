@@ -1,0 +1,10 @@
+{
+  "name": "node-strings",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node --check src/strings.js && echo build ok",
+    "test": "node --test test/*.test.js"
+  }
+}

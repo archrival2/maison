@@ -1,0 +1,37 @@
+{
+  "v": 1,
+  "platform": "linux",
+  "ramMB": 32048,
+  "wsl": true,
+  "files": {
+    "/sys/class/drm/card0/device/uevent": "DRIVER=faux_driver",
+    "/usr/share/vulkan/icd.d/asahi_icd.json": "{\n    \"ICD\": {\n        \"api_version\": \"1.4.354\",\n        \"library_path\": \"libvulkan_asahi.so\"\n    },\n    \"file_format_version\": \"1.0.1\"\n}",
+    "/usr/share/vulkan/icd.d/freedreno_icd.json": "{\n    \"ICD\": {\n        \"api_version\": \"1.4.354\",\n        \"library_path\": \"libvulkan_freedreno.so\"\n    },\n    \"file_format_version\": \"1.0.1\"\n}",
+    "/usr/share/vulkan/icd.d/gfxstream_vk_icd.json": "{\n    \"ICD\": {\n        \"api_version\": \"1.1.354\",\n        \"library_path\": \"libvulkan_gfxstream.so\"\n    },\n    \"file_format_version\": \"1.0.1\"\n}",
+    "/usr/share/vulkan/icd.d/intel_hasvk_icd.json": "{\n    \"ICD\": {\n        \"api_version\": \"1.3.354\",\n        \"library_path\": \"libvulkan_intel_hasvk.so\"\n    },\n    \"file_format_version\": \"1.0.1\"\n}",
+    "/usr/share/vulkan/icd.d/intel_icd.json": "{\n    \"ICD\": {\n        \"api_version\": \"1.4.354\",\n        \"library_path\": \"libvulkan_intel.so\"\n    },\n    \"file_format_version\": \"1.0.1\"\n}",
+    "/usr/share/vulkan/icd.d/lvp_icd.json": "{\n    \"ICD\": {\n        \"api_version\": \"1.4.354\",\n        \"library_path\": \"libvulkan_lvp.so\"\n    },\n    \"file_format_version\": \"1.0.1\"\n}",
+    "/usr/share/vulkan/icd.d/nouveau_icd.json": "{\n    \"ICD\": {\n        \"api_version\": \"1.4.354\",\n        \"library_path\": \"libvulkan_nouveau.so\"\n    },\n    \"file_format_version\": \"1.0.1\"\n}",
+    "/usr/share/vulkan/icd.d/radeon_icd.json": "{\n    \"ICD\": {\n        \"api_version\": \"1.4.354\",\n        \"library_path\": \"libvulkan_radeon.so\"\n    },\n    \"file_format_version\": \"1.0.1\"\n}",
+    "/usr/share/vulkan/icd.d/virtio_icd.json": "{\n    \"ICD\": {\n        \"api_version\": \"1.4.354\",\n        \"library_path\": \"libvulkan_virtio.so\"\n    },\n    \"file_format_version\": \"1.0.1\"\n}"
+  },
+  "exists": [
+    "/usr/lib/x86_64-linux-gnu/dri/radeonsi_drv_video.so",
+    "/usr/lib/wsl/lib/libcuda.so.1",
+    "/usr/lib/wsl/lib/libnvidia-encode.so.1",
+    "/usr/lib/wsl/lib/libnvcuvid.so.1",
+    "/usr/lib/wsl/lib/libd3d12.so",
+    "/usr/lib/wsl/lib/libdxcore.so",
+    "/dev/dxg"
+  ],
+  "cmds": {
+    "nvidia-smi": {
+      "code": 0,
+      "out": "0, NVIDIA GeForce RTX 3090, 24576, 621.24, 0x220410DE, 8.6\n"
+    },
+    "nvidia-smi-header": {
+      "code": 0,
+      "out": "Thu Dec 17 13:35:05 2026       \n+-----------------------------------------------------------------------------------------+\n| NVIDIA-SMI 620.73.02              KMD Version: 621.24        CUDA UMD Version: 13.5     |\n+-----------------------------------------+------------------------+----------------------+"
+    }
+  }
+}

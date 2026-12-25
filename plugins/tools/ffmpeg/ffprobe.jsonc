@@ -1,0 +1,47 @@
+// FFprobe, found like FFmpeg (it sits beside it). Plugins use it to measure an input before splitting it by time.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "ffprobe",
+  "description": "FFprobe, FFmpeg's reader: measures inputs (length, frames, keyframes) for plugins that split by time.",
+  "find": {
+    "names": [
+      "ffprobe"
+    ],
+    "windows": [
+      "%ProgramFiles%\\ffmpeg\\bin\\ffprobe.exe",
+      "%SystemDrive%\\ffmpeg\\bin\\ffprobe.exe",
+      "%ProgramData%\\chocolatey\\bin\\ffprobe.exe",
+      "%ProgramFiles%\\WinGet\\Packages\\Gyan.FFmpeg*\\ffmpeg-*\\bin\\ffprobe.exe",
+      "%LOCALAPPDATA%\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg*\\ffmpeg-*\\bin\\ffprobe.exe",
+      "%SystemDrive%\\Users\\*\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg*\\ffmpeg-*\\bin\\ffprobe.exe",
+      "%SystemDrive%\\Users\\*\\scoop\\apps\\ffmpeg\\current\\bin\\ffprobe.exe"
+    ],
+    "macos": [
+      "/opt/homebrew/bin/ffprobe",
+      "/usr/local/bin/ffprobe",
+      "/opt/local/bin/ffprobe"
+    ],
+    "linux": [
+      "/usr/bin/ffprobe",
+      "/usr/local/bin/ffprobe",
+      "/snap/bin/ffprobe",
+      "~/bin/ffprobe",
+      "/opt/ffmpeg*/bin/ffprobe"
+    ]
+  },
+  "version": {
+    "args": [
+      "-hide_banner",
+      "-version"
+    ],
+    "timeoutSec": 30,
+    // As FFmpeg: a nightly snapshot kept as "N-130073", not a release number.
+    "match": "^ffprobe version n?(?<version>(?:N-)?\\d+(?:\\.\\d+)*)",
+    "fingerprint": [
+      "^ffprobe version (?<build>\\S+)",
+      "^configuration: (?<config>.*)$"
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+// Python 3, for plugins that run a script of their own ("tool": "python-script", "command": ["{def}/run.py", ...]).
+// Not called "python": jobs name that in their needs for Python projects. Python 2 doesn't match, and neither does
+// Windows' placeholder that only opens the Store.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "python-script",
+  "description": "Python 3, for plugins that run a Python script.",
+  "find": {
+    "names": ["python3", "python"],
+    "windows": [
+      "%ProgramFiles%\\Python3*\\python.exe",
+      "%SystemDrive%\\Python3*\\python.exe",
+      "%LOCALAPPDATA%\\Programs\\Python\\Python3*\\python.exe",
+      "%LOCALAPPDATA%\\Python\\bin\\python.exe",
+      "%SystemDrive%\\Users\\*\\AppData\\Local\\Programs\\Python\\Python3*\\python.exe",
+      "%SystemDrive%\\Users\\*\\AppData\\Local\\Python\\bin\\python.exe"
+    ],
+    "macos": ["/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3"],
+    "linux": ["/usr/local/bin/python3", "/usr/bin/python3"]
+  },
+  // UTF-8 on Windows too, and each line as it is printed.
+  "env": { "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1" },
+  "version": { "args": ["--version"], "timeoutSec": 30, "match": "^Python (?<version>3\\.\\d+\\.\\d+)" }
+}

@@ -1,0 +1,28 @@
+// Stryker.NET (dotnet-stryker), the .NET mutation tester, installed as a global dotnet tool
+// (dotnet tool install -g dotnet-stryker). It runs as `dotnet stryker`, so the install is the dotnet program and
+// the tool's folder goes first on PATH; DOTNET_ROOT is the folder dotnet really lives in (Stryker's own launcher
+// needs it where .NET is not in the standard place), and DOTNET_ROLL_FORWARD lets it run on a newer .NET than the one it was built for.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "stryker-net",
+  "description": "Stryker.NET mutation testing for .NET (dotnet stryker): changes the code in small ways and checks that the tests notice.",
+  "find": { "names": ["dotnet"] },
+  "env": { "DOTNET_ROOT": "{dir}", "DOTNET_ROLL_FORWARD": "Major", "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1" },
+  "paths": ["~/.dotnet/tools", "%USERPROFILE%\\.dotnet\\tools"],
+  "version": {
+    "args": ["tool", "list", "-g"],
+    "timeoutSec": 60,
+    "match": "(?im)^dotnet-stryker\\s+(?<version>\\d+\\.\\d+\\.\\d+)"
+  },
+  "capabilities": {
+    "runs": {
+      "description": "dotnet stryker starts (the tool is on PATH and its .NET runtime resolves)",
+      "args": ["stryker", "--help"],
+      "timeoutSec": 120,
+      "expect": "Stryker mutator for \\.Net",
+      "explain": "(?m)^(.*(?:not found|You must install|No executable|Could not execute).*)$"
+    }
+  }
+}

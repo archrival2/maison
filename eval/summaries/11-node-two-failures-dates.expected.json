@@ -1,0 +1,8 @@
+{
+  "failing": [
+    "monthly event on the 31st falls back to the last day",
+    "yearly event on 29 February skips non-leap years"
+  ],
+  "rootCause": "nextOccurrence lets the date overflow into the next month instead of clamping to the month's last day.",
+  "keyLocation": "test/recurrence.test.mjs:55"
+}

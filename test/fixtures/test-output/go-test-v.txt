@@ -1,0 +1,8 @@
+=== RUN   TestAdds
+--- PASS: TestAdds (0.00s)
+=== RUN   TestSubtractsSeededFailure
+    calc_test.go:13: Add(2, -1) = 1, want 3
+--- FAIL: TestSubtractsSeededFailure (0.00s)
+FAIL
+FAIL	example.com/calc	0.002s
+FAIL

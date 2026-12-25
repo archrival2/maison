@@ -1,0 +1,57 @@
+// Mutation testing of a .NET project across the pool: `maison mutate tests/MyApp.Tests` (and the MCP tool
+// "mutate"). The repository is pushed; the coordinator picks its C# source files, and each piece runs Stryker.NET on
+// a few of them (dotnet stryker -m **/FILE ...). Every piece's JSON report is counted and the counts are summed
+// into one mutation score, as one Stryker run over the whole project would give.
+{
+  "$schema": "../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "plugin",
+  "name": "mutate-dotnet",
+  "description": "Mutation testing of a .NET project with Stryker.NET, its source files spread across the pool; one merged mutation score.",
+  "network": ["api.nuget.org", "*.nuget.org"],
+  "expose": {
+    "command": "mutate",
+    "summary": "Mutation-test a .NET project across the pool (Stryker.NET)",
+    "description": "Run Stryker.NET mutation testing on a .NET test project, split by source file across the pool, and return one merged mutation score (killed and timed-out mutants of all counted) with the counts by status. path is the test project's folder (where dotnet stryker would run). Each piece's Stryker report is kept: fetch_artifacts with the id brings them into one folder.",
+    "out": "mutation"
+  },
+  "idempotent": true,
+  "tool": "stryker-net",
+  "needs": ["stryker-net:runs"],
+  "params": {
+    "source": { "type": "string", "default": "**", "pattern": "^[^\\s;|&<>`$]+$", "description": "Folder (or glob) of the source files to mutate, from the repository top, e.g. src/MyApp" },
+    "project": { "type": "string", "pattern": "^[\\w.-]+\\.(cs|fs|vb)proj$", "description": "The project under test, when the test project references several (e.g. MyApp.csproj)" },
+    "concurrency": { "type": "int", "min": 1, "max": 64, "description": "Test runners Stryker uses on each machine (default: its own choice)" }
+  },
+  "split": {
+    "by": ["list"],
+    "unit": "file",
+    "units": "files",
+    // A piece builds the project and runs its tests once before mutating: a few files a piece, not one.
+    "pieceSec": 300,
+    "perSlot": 1,
+    "repoFiles": {
+      "include": ["{source}/**/*.cs"],
+      "exclude": ["**/obj/**", "**/bin/**", "**/*Test*/**", "**/*.Tests/**", "**/*Tests.cs", "**/*.g.cs", "**/*.Designer.cs", "**/AssemblyInfo.cs", "**/GlobalUsings.cs"]
+    }
+  },
+  "command": [
+    "stryker",
+    { "each": "items", "then": ["-m", "**/{item}"] },
+    { "if": "project", "then": ["-p", "{project}"] },
+    { "if": "concurrency", "then": ["-c", "{concurrency}"] },
+    "-r", "json", "-r", "progress",
+    "-O", "{out}"
+  ],
+  "outputs": { "globs": ["reports/**"] },
+  "tally": {
+    "json": "{out}/reports/mutation-report.json",
+    "values": "files.*.mutants.*.status",
+    "score": { "label": "mutation score", "detected": ["Killed", "Timeout"], "total": ["Killed", "Timeout", "Survived", "NoCoverage"] }
+  },
+  "failures": [
+    { "match": "No test projects? (?:found|could be found)", "kind": "input", "message": "no test project here: run it in the test project's folder ({0})" },
+    { "match": "Project reference issue|Test project contains more than one project reference", "kind": "input", "message": "the test project references several projects: give project ({0})" }
+  ],
+  "timeoutSec": 7200
+}

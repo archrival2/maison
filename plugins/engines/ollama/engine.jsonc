@@ -1,0 +1,17 @@
+// Ollama. /api/ps lists the models loaded now (asking for another one would load it).
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "engine",
+  "name": "ollama",
+  "description": "Ollama (OpenAI-compatible at :11434/v1)",
+  "port": 11434,
+  "base": "/v1",
+  "loaded": { "how": "list", "path": "/api/ps", "items": "models", "id": "name" },
+  // Embedding models are BERT-family models in Ollama's list.
+  "info": {
+    "from": "loaded",
+    "contextLength": ["context_length"],
+    "embeddings": [{ "field": "details.families", "includes": "bert" }, { "field": "details.families", "includes": "nomic-bert" }]
+  }
+}

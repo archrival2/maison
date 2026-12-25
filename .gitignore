@@ -1,0 +1,18 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+samples/**/bin/
+samples/**/obj/
+samples/**/TestResults/
+/.test-*
+indicators/macos/.build/
+indicators/macos/dist/
+indicators/windows/bin/
+indicators/windows/obj/
+indicators/windows/dist/
+packaging/windows/**/bin/
+packaging/windows/**/obj/
+
+# Release builds (scripts/release/build.mjs)
+/release/

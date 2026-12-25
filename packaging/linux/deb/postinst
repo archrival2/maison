@@ -1,0 +1,55 @@
+#!/bin/sh
+# maison postinst: check the files against the release's manifest, say what's missing (Node, git), and on an upgrade
+# restart the services that are running. It asks nothing and sets nothing up: `maison setup`, run by the user, does.
+set -e
+ROOT="${DPKG_ROOT:-}"
+OPT="$ROOT/opt/maison"
+[ "$1" = configure ] || exit 0
+
+if ! (cd "$OPT" && sha256sum -c --quiet --strict "$ROOT/usr/share/maison/sha256sums"); then
+  echo "maison: the installed files don't match the release's manifest; reinstall the package" >&2
+  exit 1
+fi
+
+# Node: on PATH, else where Node's own tarball and the distributions put it (a maintainer script's PATH isn't the
+# user's). NODE is the first supported one; ANY_NODE the first found at all.
+NODE= ANY_NODE=
+for n in "$(command -v node 2>/dev/null || true)" /usr/local/bin/node /usr/bin/node /usr/bin/nodejs; do
+  [ -n "$n" ] && [ -x "$n" ] || continue
+  [ -n "$ANY_NODE" ] || ANY_NODE=$n
+  if "$n" -e '@NODE_CHECK@' 2>/dev/null; then NODE=$n; break; fi
+done
+if [ -z "$ANY_NODE" ]; then
+  echo "Maison is installed, and it needs Node to run. No Node was found on this computer."
+  echo "Install @NODE_RULE@,"
+  echo "for example from https://github.com/nodesource/distributions. Then run: maison setup"
+  exit 0
+fi
+if [ -z "$NODE" ]; then
+  echo "Maison is installed, and it needs a newer Node. This computer has $("$ANY_NODE" --version) ($ANY_NODE)."
+  echo "Install @NODE_RULE@,"
+  echo "for example from https://github.com/nodesource/distributions. Then run: maison setup"
+  exit 0
+fi
+
+# An upgrade ($2 is the version before): restart each user's running Maison units on the new files.
+if [ -n "$2" ] && [ -z "$ROOT" ]; then
+  if units=$("$NODE" "$OPT/lib/maison.mjs" setup status --all-users --json 2>/dev/null); then
+    printf '%s' "$units" | "$NODE" -e 'let d = ""; process.stdin.on("data", (c) => (d += c)).on("end", () => {
+      let l = []; try { l = JSON.parse(d); } catch {} if (!Array.isArray(l)) l = l.services ?? [];
+      for (const u of l) if (u.active && /^[a-z_][a-z0-9_.-]*$/i.test(u.user) && /^maison-[a-z-]+(\.service)?$/.test(u.unit)) console.log(u.user, u.unit);
+    })' | {
+      n=0
+      while read -r user unit; do
+        n=$((n + 1))
+        systemctl --machine="$user@" --user restart "$unit" && echo "maison: restarted $unit for $user" || echo "maison: couldn't restart $unit for $user; run: systemctl --user restart $unit" >&2
+      done
+      [ "$n" -gt 0 ] || echo "maison: upgraded; no Maison service is running, so none was restarted"
+    }
+  else
+    echo "maison: upgraded; restart running services with: systemctl --user restart maison-worker (or maison-coordinator)"
+  fi
+  "$NODE" "$OPT/lib/maison.mjs" version --changes 2>/dev/null || true
+  exit 0
+fi
+echo "Maison is installed. To set it up, run this as yourself, without sudo: maison setup"

@@ -1,0 +1,50 @@
+// Godot export fan-out: `maison godot-export PATH` exports one Godot project for Windows, Linux, macOS and the
+// Web at once, each target on a machine whose templates for it passed a test export (the godot tool's export-*
+// probes; no machine named), and gathers one folder per target. export.gd does a target: it imports the project,
+// exports with the project's own preset for the target (a default one when there is none) and checks the result.
+{
+  "$schema": "../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "plugin",
+  "name": "godot-export",
+  "description": "Export a Godot project for Windows, Linux, macOS and the Web, each target on a machine whose templates for it passed a test export; one folder per target, each export checked.",
+  // Exports need nothing from the network (templates are the machine's own).
+  "network": [],
+  "expose": {
+    "command": "godot-export",
+    "summary": "Export a Godot project for several platforms across the pool",
+    "description": "Export a Godot project (the folder with project.godot, or the repository with project) for several targets (windows, linux, macos, web; default all) in one call, each on a machine whose Godot templates passed a test export for that target, and gather one folder per target. The project's own export preset for each platform is used (a default one when it has none). Every target is exported with one Godot version: the newest every target's machine has, or godot to pin it. Each output is checked (a Windows or Linux program with its pack, a macOS app in a zip, a web page with its WebAssembly). A C# project needs edition dotnet. A target no machine can export is refused up front, with why per machine.",
+    "out": "godot-export"
+  },
+  "idempotent": true,
+  "tool": "godot",
+  "params": {
+    "targets": {
+      "type": "enum",
+      "list": true,
+      "values": ["windows", "linux", "macos", "web"],
+      "default": "windows,linux,macos,web",
+      "needs": { "windows": "export-windows", "linux": "export-linux", "macos": "export-macos", "web": "export-web" },
+      "description": "The targets to export, comma-separated"
+    },
+    "project": { "type": "string", "pattern": "^[\\w./-]+$", "default": ".", "description": "The folder with project.godot, from the folder given (default: that folder)" },
+    "edition": { "type": "enum", "values": ["standard", "dotnet"], "default": "standard", "needs": { "dotnet": "dotnet" }, "description": "dotnet for a C# project (the .NET build of Godot exports it; it has no Web export)" },
+    "godot": { "type": "string", "pattern": "^\\d+\\.\\d+(\\.\\d+)?$", "description": "The Godot version every target is exported with (default: the newest one that every target's machine has)" }
+  },
+  "split": {
+    "by": ["list"],
+    "param": "targets",
+    "unit": "target",
+    "units": "targets",
+    "repo": true,
+    "perSlot": 1,
+    // Each OS has its own build of Godot, but its templates must match one engine version.
+    "sameBuild": false,
+    "sameVersion": "godot"
+  },
+  "command": ["--headless", "--path", "{project}", "--script", "{def}/export.gd", "--", "{targets}", "{out}/{targets}"],
+  "outputs": { "globs": ["**"] },
+  // What each target wrote: one line in the group's result.
+  "remark": { "label": "export", "match": "^maison-godot: (?<state>exported|not exported) \\((?<why>.+)\\)\\s*$" },
+  "timeoutSec": 3600
+}

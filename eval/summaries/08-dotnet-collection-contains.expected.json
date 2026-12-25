@@ -1,0 +1,7 @@
+{
+  "failing": [
+    "Permissions.Tests.RoleTests.Editor_InheritsViewerPermissions"
+  ],
+  "rootCause": "The editor role does not inherit the viewer's articles.read permission.",
+  "keyLocation": "tests/Permissions.Tests/RoleTests.cs:33"
+}

@@ -1,0 +1,42 @@
+// C and C++ with CMake: configure (Ninja when present) into build/maison inside the project, so a warm workspace
+// keeps the build folder and rebuilds only what changed; build; test with CTest, which writes a JUnit report.
+// GoogleTest's and Catch2's "file:line" failure lines come through in the report.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "adapter",
+  "name": "cmake",
+  "description": "C and C++ with CMake and CTest",
+  // Hosts a sandboxed job may reach: the package registries.
+  "network": [],
+  "detect": {
+    "versions": { "run": "cmake --version" },
+    "tools": {
+      "ninja": { "run": "ninja --version" },
+      "ctest": { "run": "ctest --version" },
+      // The compilers, with versions, as the worker reports them.
+      "clang": { "run": "clang --version" },
+      "gcc": { "run": "gcc --version" },
+      "msvc": { "run": "cl", "windows": "cl", "match": "Version (?<version>\\d+\\.\\d+\\.\\d+)" }
+    }
+  },
+  "infer": { "priority": 25, "markers": [{ "file": "^CMakeLists\\.txt$" }] },
+  "prepare": [
+    { "name": "configure", "run": ["cmake -S . -B build/maison", { "if": "tool.ninja", "then": ["-G Ninja"] }, "-DCMAKE_BUILD_TYPE=Debug"] }
+  ],
+  // Visual Studio and Xcode choose Debug or Release at the build and the test; the others at the configure step.
+  "actions": {
+    // A compiler on PATH is needed (MSVC only inside a developer prompt, which a worker doesn't have yet).
+    "build": { "needs": ["clang", "gcc", "msvc"], "steps": [{ "name": "build", "run": ["cmake --build build/maison --parallel --config Debug"] }] },
+    "test": {
+      "needs": ["clang", "gcc", "msvc"],
+      "steps": [
+        { "name": "build", "run": ["cmake --build build/maison --parallel --config Debug"] },
+        { "name": "test", "run": ["ctest --test-dir build/maison -C Debug --output-on-failure --output-junit {resultsDir:q}/ctest.xml", { "if": "shards", "then": ["-I {shard},,{shards}"] }] }
+      ]
+    }
+  },
+  // --shards N: CTest takes every Nth test itself.
+  "shard": { "unit": "part", "partition": true },
+  "results": ["junit"]
+}

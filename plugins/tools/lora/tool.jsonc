@@ -1,0 +1,50 @@
+// LoRA fine-tuning: a Python with PyTorch, transformers and peft, running Maison's own lora.py (in this folder).
+// A Python without them doesn't count: the version probe imports them, and the train capability is a real training
+// run (a small model made on the spot with random weights: nothing is downloaded). Point a worker at a virtual
+// environment's Python in worker.json (tools.lora), or put one where this definition looks.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "lora",
+  "description": "LoRA fine-tuning of small language models with PyTorch, transformers and peft. Counts only after a real training run (a tiny model with random weights: no download) whose loss dropped and whose adapter loaded back.",
+  "find": {
+    "names": ["python3", "python"],
+    "windows": ["%ProgramData%\\Maison\\lora\\Scripts\\python.exe", "%SystemDrive%\\Maison\\lora\\Scripts\\python.exe"],
+    "macos": ["~/.maison/lora/bin/python"],
+    "linux": ["~/.maison/lora/bin/python", "/opt/maison/lora/bin/python"]
+  },
+  "version": {
+    "args": ["{def}/lora.py", "--version"],
+    "timeoutSec": 120,
+    "match": "^maison-lora (?<lora>[\\d.]+) peft (?<version>[\\w.+-]+) transformers (?<transformers>[\\w.+-]+) torch (?<torch>[\\w.+-]+)",
+    // Pieces of one job (and adapters to compare) come from the same libraries.
+    "fingerprint": ["transformers", "torch"]
+  },
+  "capabilities": {
+    "train": {
+      "description": "A real training run on the CPU: a tiny model learns 8 lines, its loss drops, its adapter is saved and loaded back",
+      "args": ["{def}/lora.py", "--self-test", "{tmp}/maison-lora"],
+      "timeoutSec": 300,
+      "expect": "^lora ok: (?<device>\\w+) loss",
+      "explain": "the LoRA self-test failed"
+    },
+    // The GPU this PyTorch can use (CUDA or ROCm, MPS, XPU), and a compute benchmark on it: fp16 matrix
+    // multiply on random numbers. No model is loaded.
+    "gpu": {
+      "description": "PyTorch here can use a GPU (CUDA or ROCm, Apple's MPS, Intel's XPU)",
+      "args": ["{def}/lora.py", "--gpu"],
+      "timeoutSec": 120,
+      "expect": "^lora gpu: (?<gpu>.+) \\((?:cuda|mps|xpu)\\)$",
+      "explain": "MAISON_NO GPU ([^\\n]*)",
+      "gpu": true,
+      "bench": {
+        "kind": "compute",
+        "args": ["{def}/lora.py", "--bench"],
+        "timeoutSec": 300,
+        "score": "^MAISON_BENCH (?<score>[\\d.]+) TFLOPS",
+        "unit": "TFLOPS (fp16 matmul)"
+      }
+    }
+  }
+}

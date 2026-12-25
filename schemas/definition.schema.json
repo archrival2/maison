@@ -1,0 +1,2571 @@
+{
+  "title": "Maison definition (tool, plugin, engine or adapter)",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "schemaVersion": {
+          "type": "number",
+          "const": 1,
+          "description": "Version of the file format (1 now); older files are upgraded when read"
+        },
+        "kind": {
+          "type": "string",
+          "const": "tool"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "description": "How plugins and needs refer to the tool"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 500
+        },
+        "helper": {
+          "description": "A tool the machine's per-user helper provides (screenshots of desktop programs, taken as the signed-in user): a machine has it while its helper is connected, has the feature on and found that pictures can be taken. Nothing is found or probed by the worker",
+          "type": "string",
+          "enum": [
+            "screenshots"
+          ]
+        },
+        "find": {
+          "default": {
+            "names": [],
+            "windows": [],
+            "macos": [],
+            "linux": [],
+            "maison": []
+          },
+          "type": "object",
+          "properties": {
+            "names": {
+              "default": [],
+              "description": "Program names looked up on PATH (every match counts)",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "windows": {
+              "default": [],
+              "description": "Paths to try on Windows; * matches within one folder name, %VAR% is expanded",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "macos": {
+              "default": [],
+              "description": "Paths to try on macOS; * matches within one folder name, $VAR and ~ are expanded",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "linux": {
+              "default": [],
+              "description": "Paths to try on Linux; * matches within one folder name, $VAR and ~ are expanded",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "maison": {
+              "default": [],
+              "description": "Programs that ship with Maison's worker (run with the worker's own runtime), found on every machine; their probes still have to pass",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "imgdiff.js",
+                  "oci.js",
+                  "apple.js"
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "env": {
+          "default": {},
+          "description": "Variables set for the tool's probes and the plugin runs that use it (e.g. DOTNET_ROLL_FORWARD: Major); {dir} is the folder of the install's program, links followed",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "paths": {
+          "default": [],
+          "description": "Folders put first on PATH for the tool's probes and runs, where they exist (~, $VAR and %VAR% expanded; e.g. ~/.dotnet/tools); a change in them makes the worker probe again",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "version": {
+          "description": "How to read a program's version (every tool but a service)",
+          "type": "object",
+          "properties": {
+            "args": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema0"
+              },
+              "description": "Arguments after the program; {tool}, {def} and {tmp} are available"
+            },
+            "timeoutSec": {
+              "default": 60,
+              "description": "Give up after this long",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3600
+            },
+            "match": {
+              "type": "string",
+              "description": "Regular expression with a named group 'version'"
+            },
+            "fingerprint": {
+              "default": [],
+              "description": "Regular expressions whose named groups identify the build (hash, configuration; a value over 40 characters is shortened to a hash of it); pieces of one job only mix installs with the same fingerprint",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "args",
+            "match"
+          ],
+          "additionalProperties": false
+        },
+        "service": {
+          "description": "The tool is a local HTTP service, not a program: how to find it, what it can do, and how a job is sent to it",
+          "type": "object",
+          "properties": {
+            "port": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535,
+              "description": "Its default port on 127.0.0.1"
+            },
+            "probeByDefault": {
+              "default": true,
+              "description": "Looked for on every worker; false: only at the URLs worker.json's tools gives",
+              "type": "boolean"
+            },
+            "probe": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "pattern": "^\\/[^\\s]*$",
+                  "description": "GET; a JSON reply means the service is there"
+                },
+                "version": {
+                  "description": "The version in that reply (\"unknown\" without it)",
+                  "type": "string",
+                  "pattern": "^(\\{\\w+\\}|[A-Za-z0-9_*-]+)(\\.(\\{\\w+\\}|[A-Za-z0-9_*-]+))*$"
+                },
+                "fingerprint": {
+                  "default": [],
+                  "description": "Values that identify the build and the device it runs on",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(\\{\\w+\\}|[A-Za-z0-9_*-]+)(\\.(\\{\\w+\\}|[A-Za-z0-9_*-]+))*$"
+                  }
+                },
+                "timeoutMs": {
+                  "default": 2000,
+                  "type": "integer",
+                  "minimum": 100,
+                  "maximum": 30000
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "additionalProperties": false
+            },
+            "capabilities": {
+              "default": {},
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "description": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 300
+                  },
+                  "path": {
+                    "type": "string",
+                    "pattern": "^\\/[^\\s]*$",
+                    "description": "GET; its reply (as text) is matched"
+                  },
+                  "expect": {
+                    "type": "string",
+                    "description": "Regular expression the reply must match; its named groups become details"
+                  },
+                  "gpu": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "description",
+                  "path",
+                  "expect"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "submit": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "pattern": "^\\/[^\\s]*$"
+                },
+                "wrap": {
+                  "description": "The plugin's request goes under this field (ComfyUI: prompt)",
+                  "type": "string",
+                  "pattern": "^(\\{\\w+\\}|[A-Za-z0-9_*-]+)(\\.(\\{\\w+\\}|[A-Za-z0-9_*-]+))*$"
+                },
+                "id": {
+                  "description": "The job's id in the reply; absent when the reply is the result",
+                  "type": "string",
+                  "pattern": "^(\\{\\w+\\}|[A-Za-z0-9_*-]+)(\\.(\\{\\w+\\}|[A-Za-z0-9_*-]+))*$"
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "additionalProperties": false
+            },
+            "poll": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "pattern": "^\\/[^\\s]*$",
+                  "description": "GET, until done; {id} is the submitted job's id"
+                },
+                "done": {
+                  "type": "string",
+                  "pattern": "^(\\{\\w+\\}|[A-Za-z0-9_*-]+)(\\.(\\{\\w+\\}|[A-Za-z0-9_*-]+))*$",
+                  "description": "Present (and not false) when the job has finished"
+                },
+                "failed": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "pattern": "^(\\{\\w+\\}|[A-Za-z0-9_*-]+)(\\.(\\{\\w+\\}|[A-Za-z0-9_*-]+))*$"
+                    },
+                    "equals": {
+                      "description": "Failed when the value equals this (default: when there is any value)",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "additionalProperties": false
+                },
+                "reason": {
+                  "description": "Why it failed, quoted (every value found)",
+                  "type": "string",
+                  "pattern": "^(\\{\\w+\\}|[A-Za-z0-9_*-]+)(\\.(\\{\\w+\\}|[A-Za-z0-9_*-]+))*$"
+                },
+                "everyMs": {
+                  "default": 500,
+                  "type": "integer",
+                  "minimum": 50,
+                  "maximum": 60000
+                }
+              },
+              "required": [
+                "path",
+                "done"
+              ],
+              "additionalProperties": false
+            },
+            "files": {
+              "type": "object",
+              "properties": {
+                "list": {
+                  "type": "string",
+                  "pattern": "^(\\{\\w+\\}|[A-Za-z0-9_*-]+)(\\.(\\{\\w+\\}|[A-Za-z0-9_*-]+))*$",
+                  "description": "The made files in the result: each entry an object"
+                },
+                "path": {
+                  "description": "GET one file; {field} takes the entry's fields (ComfyUI: /view?filename={filename}&...)",
+                  "type": "string",
+                  "pattern": "^\\/[^\\s]*$"
+                },
+                "base64": {
+                  "description": "Instead of path: the file's bytes in the entry, base64 (OpenAI: b64_json)",
+                  "type": "string",
+                  "pattern": "^(\\{\\w+\\}|[A-Za-z0-9_*-]+)(\\.(\\{\\w+\\}|[A-Za-z0-9_*-]+))*$"
+                },
+                "ext": {
+                  "default": ".png",
+                  "type": "string",
+                  "pattern": "^\\.[a-z0-9]{1,8}$"
+                }
+              },
+              "required": [
+                "list"
+              ],
+              "additionalProperties": false
+            },
+            "cancel": {
+              "description": "POST to stop the job, or several in order; {id} in a body is the job's id",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "pattern": "^\\/[^\\s]*$"
+                    },
+                    "body": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string",
+                        "pattern": "^\\/[^\\s]*$"
+                      },
+                      "body": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              ]
+            }
+          },
+          "required": [
+            "port",
+            "probe",
+            "submit",
+            "files"
+          ],
+          "additionalProperties": false
+        },
+        "inventory": {
+          "description": "A cheap run listing what the install was built with (e.g. ffmpeg -encoders): capabilities with \"listed\" are probed only when it lists them",
+          "type": "object",
+          "properties": {
+            "args": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema0"
+              },
+              "description": "Arguments after the program; {tool}, {def} and {tmp} are available"
+            },
+            "timeoutSec": {
+              "default": 60,
+              "description": "Give up after this long",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3600
+            }
+          },
+          "required": [
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        "capabilities": {
+          "default": {},
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "args": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "description": "Arguments after the program; {tool}, {def} and {tmp} are available"
+              },
+              "timeoutSec": {
+                "default": 60,
+                "description": "Give up after this long",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3600
+              },
+              "description": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 300
+              },
+              "expect": {
+                "type": "string",
+                "description": "Regular expression the output must match for the capability to count; its named groups become details"
+              },
+              "explain": {
+                "description": "Regular expression whose first group says what happened instead, when expect does not match",
+                "type": "string"
+              },
+              "gpu": {
+                "description": "The capability uses a GPU: jobs needing it count against the worker's maxGpuJobs",
+                "type": "boolean"
+              },
+              "listed": {
+                "description": "Regular expression the inventory's output must match, or the capability is \"not built in\" without running the probe",
+                "type": "string"
+              },
+              "unlisted": {
+                "description": "What a capability the inventory doesn't list is called instead of \"not built in\" (e.g. \"another OS: Native AOT doesn't cross OSes\")",
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 200
+              },
+              "cacheHours": {
+                "description": "A costly probe (a real build): its result is kept this long for the same install, build and definition, across restarts; a requested rebench probes again",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 2160
+              },
+              "provides": {
+                "description": "The capability stands for a fact of this name (e.g. libx265 in ffmpeg provides x265), with the version the expect pattern's group 'version' reads, so needs like x265>=3.5 are met by it",
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+              },
+              "copy": {
+                "description": "A folder of the definition copied to a fresh folder for this probe ({copy}, also its working folder), for a tool that writes into what it is given (a game engine's project); removed afterwards",
+                "type": "string",
+                "pattern": "^[\\w.-]+(\\/[\\w.-]+)*$"
+              },
+              "bench": {
+                "description": "A GPU benchmark of this capability: run where the capability passed, only while the GPU is idle, kept until the install, the definition or the GPUs change; placement of jobs on this capability uses its score",
+                "type": "object",
+                "properties": {
+                  "args": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/__schema0"
+                    },
+                    "description": "Arguments after the program; {tool}, {def} and {tmp} are available"
+                  },
+                  "timeoutSec": {
+                    "default": 60,
+                    "description": "Give up after this long",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3600
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "render",
+                      "encode",
+                      "compute"
+                    ],
+                    "description": "What the score stands for in placement: render, encode or compute jobs on this capability"
+                  },
+                  "score": {
+                    "type": "string",
+                    "description": "Regular expression over the output whose group 'score' is the result (higher is faster); the last match counts"
+                  },
+                  "unit": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 30,
+                    "description": "The score's unit, for people (fps, Mpx samples/s, TFLOPS)"
+                  }
+                },
+                "required": [
+                  "args",
+                  "kind",
+                  "score",
+                  "unit"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "args",
+              "description",
+              "expect"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "kind",
+        "name",
+        "description"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "schemaVersion": {
+          "type": "number",
+          "const": 1,
+          "description": "Version of the file format (1 now); older files are upgraded when read"
+        },
+        "kind": {
+          "type": "string",
+          "const": "plugin"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 500
+        },
+        "network": {
+          "description": "Hosts a sandboxed job may reach: its package registries, e.g. registry.npmjs.org or *.nuget.org",
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(\\*\\.)?[A-Za-z0-9.-]+(:\\d{1,5})?$"
+          }
+        },
+        "expose": {
+          "description": "Make the plugin a command of its own (`maison plugin run <name>` always works)",
+          "type": "object",
+          "properties": {
+            "command": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{1,31}$",
+              "description": "Short name for the plugin: the CLI command `maison <command>` and the MCP tool of that name"
+            },
+            "summary": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 120,
+              "description": "One line: the command's help and the MCP tool's title"
+            },
+            "description": {
+              "description": "For agents: when to use the tool (default: the plugin's description)",
+              "type": "string",
+              "maxLength": 1500
+            },
+            "positional": {
+              "description": "A parameter given as the command's first argument, e.g. the scene file",
+              "type": "string"
+            },
+            "out": {
+              "description": "Default folder for the outputs (default <plugin>-out)",
+              "type": "string"
+            },
+            "passthrough": {
+              "description": "An args parameter that takes the command's arguments as typed (maison ffmpeg -i in.mov ... out.mp4): local files among them are sent, the last one names the output when it is no file",
+              "type": "string"
+            },
+            "unavailable": {
+              "description": "What a refusal says first when no machine can run it now (e.g. \"no image generator available\"), before the reasons per machine",
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 120
+            }
+          },
+          "required": [
+            "command",
+            "summary"
+          ],
+          "additionalProperties": false
+        },
+        "idempotent": {
+          "default": false,
+          "description": "Running a piece twice is harmless (it only writes its outputs): late pieces may be copied onto an idle machine, first result wins",
+          "type": "boolean"
+        },
+        "tool": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "description": "The tool definition the command runs"
+        },
+        "outputSize": {
+          "description": "How big its outputs are compared with its input files, for the free-space check (default 1: as big as the inputs)",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "sendFolder": {
+          "default": true,
+          "description": "Send the other files of a file parameter's folder too (textures, linked files); false: only the files the parameters name",
+          "type": "boolean"
+        },
+        "needs": {
+          "default": [],
+          "description": "Further needs, e.g. [\"blender>=4.2\"]",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "params": {
+          "default": {},
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "string",
+                  "int",
+                  "number",
+                  "bool",
+                  "enum",
+                  "file",
+                  "args"
+                ],
+                "description": "args: a list of arguments passed through (an argument exactly \"{name}\" becomes them); local files among them are sent"
+              },
+              "description": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 300
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "default": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "values": {
+                "description": "enum: the allowed values",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "pattern": {
+                "description": "string: a regular expression the value must match",
+                "type": "string"
+              },
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "ext": {
+                "description": "file: allowed extensions, e.g. [\".blend\"]; the file is one of the job's input files",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "stream": {
+                "description": "file, args: the program reads this input (an args parameter: its input files) where it is, a part at a time, instead of the worker copying it first: a piece of a time split reads only its slice, and a job can start while the file is still being sent. For programs that read files by URL (FFmpeg). Big files only (from 256 MB); a sandboxed job gets a copy",
+                "type": "boolean"
+              },
+              "needs": {
+                "description": "enum: the tool capability each value needs, e.g. {\"OPTIX\": \"optix\"}",
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "choose": {
+                "description": "enum: values that stand for the first of a list the machine can do, e.g. {\"GPU\": [\"OPTIX\", \"CUDA\"]}",
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "gpu": {
+                "description": "enum: values that run on the GPU (counted against maxGpuJobs)",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "list": {
+                "description": "enum: the value is a comma-separated list of values (e.g. flac,mp3)",
+                "type": "boolean"
+              },
+              "caps": {
+                "description": "string or args: a regular expression whose group 'cap' names a capability of the tool the value asks for (e.g. an encoder after -c:v); a capability the tool defines must have passed on the machine",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "description"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "oneOf": {
+          "default": [],
+          "description": "Sets of parameters of which a job gives exactly one each (e.g. a page sent or a web address)",
+          "type": "array",
+          "items": {
+            "minItems": 2,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "split": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "range",
+                  "list",
+                  "files",
+                  "time"
+                ]
+              },
+              "description": "Ways the work may be split: a numeric range, a list of items, a list of input files, or a file's time (segments)"
+            },
+            "unit": {
+              "default": "item",
+              "description": "What one item is called, e.g. frame",
+              "type": "string"
+            },
+            "units": {
+              "default": "items",
+              "type": "string"
+            },
+            "pieceSec": {
+              "default": 20,
+              "description": "Aim for pieces about this long once the time per item is known",
+              "type": "number",
+              "minimum": 1,
+              "maximum": 3600
+            },
+            "pieceParam": {
+              "description": "An int parameter that, when given, fixes each piece's size in units (e.g. seconds per segment) instead of sizing them for the pool",
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+            },
+            "perSlot": {
+              "default": 8,
+              "description": "Otherwise about this many pieces per worker slot",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "maxPiece": {
+              "description": "Never more items per piece than this",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "inputs": {
+              "default": "all",
+              "description": "files split: send each piece all input files, or only its own",
+              "type": "string",
+              "enum": [
+                "all",
+                "piece"
+              ]
+            },
+            "each": {
+              "default": false,
+              "description": "Run the command once per item of a piece, with {item} (and {input} and {stem} for a file)",
+              "type": "boolean"
+            },
+            "sameVersion": {
+              "description": "All pieces on one version of the tool (with sameBuild false: builds differ per OS, the version doesn't): the newest every piece's machine has, or refused naming what each version lacks. A parameter's name: that parameter pins the version (e.g. sdk)",
+              "anyOf": [
+                {
+                  "type": "boolean",
+                  "const": true
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                }
+              ]
+            },
+            "machines": {
+              "default": false,
+              "description": "list split over `param`: its values are machines (worker ids), one piece pinned to each; default: every online machine that can run it, except those that take only pinned jobs",
+              "type": "boolean"
+            },
+            "sameBuild": {
+              "default": true,
+              "description": "All pieces on installs of one build (fingerprint), so their outputs match. false: any install that can run it, for outputs that stand alone (a file each)",
+              "type": "boolean"
+            },
+            "of": {
+              "description": "time split: the file parameter whose length is split (it is {target} for the length step)",
+              "type": "string"
+            },
+            "param": {
+              "description": "list split over a list enum parameter's values: one piece per value, which becomes that piece's value, so a value's needs (e.g. a target's capability) pick its machine; with no items given, the items are the parameter's value",
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$"
+            },
+            "repo": {
+              "default": false,
+              "description": "The work is on the caller's repository: it is pushed and the job runs in its folder (implied by repoFiles)",
+              "type": "boolean"
+            },
+            "repoFiles": {
+              "description": "list split on a repository: with no items given, the items are the repository's files matching these globs at the commit sent",
+              "type": "object",
+              "properties": {
+                "include": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Globs from the repository top, e.g. \"**/*.cs\"; {name} takes a parameter"
+                },
+                "exclude": {
+                  "default": [],
+                  "description": "Globs to leave out, e.g. \"**/*Tests*/**\", \"**/obj/**\"",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "include"
+              ],
+              "additionalProperties": false
+            },
+            "length": {
+              "description": "time split: how to learn the input's length (and where it may be cut); run once, first, on one machine",
+              "type": "object",
+              "properties": {
+                "tool": {
+                  "description": "The tool that measures (default: the plugin's tool)",
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+                },
+                "args": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/__schema0"
+                  },
+                  "description": "Arguments that print the length of {target}"
+                },
+                "match": {
+                  "type": "string",
+                  "description": "Regular expression with a group 'seconds': the length"
+                },
+                "keyframe": {
+                  "description": "Regular expression matched on every line, with a group 't': a time segments may start at (segments are cut there)",
+                  "type": "string"
+                },
+                "count": {
+                  "description": "Regular expression with a group 'count' (e.g. frames): the joined result must have as many",
+                  "type": "string"
+                },
+                "check": {
+                  "description": "Arguments for checking the joined result instead of args (e.g. decoding all of it, beyond counting); they print the same values",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/__schema0"
+                  }
+                },
+                "quick": {
+                  "description": "Arguments that print the length from the file's header alone, used when a streamed input isn't on the measuring machine (it may still be being sent): no keyframes or count, so the pieces are cut at even times and the check compares lengths",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/__schema0"
+                  }
+                },
+                "bad": {
+                  "description": "Regular expression: output of the check that fails it (e.g. decoder errors); its first line is the reason",
+                  "type": "string"
+                },
+                "timeoutSec": {
+                  "default": 300,
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 3600
+                },
+                "describe": {
+                  "description": "Arguments that describe {target} (its tracks, chapters, HDR...), run after the length and the check; `keep` reads them",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/__schema0"
+                  }
+                },
+                "keep": {
+                  "description": "What the result must keep of the input: each match in the input's description must be in the result's too; what isn't is named",
+                  "maxItems": 40,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "match": {
+                        "type": "string",
+                        "description": "Regular expression, matched on every line; its named groups fill `what`"
+                      },
+                      "what": {
+                        "type": "string",
+                        "description": "What it is, e.g. \"audio {lang} {codec}\""
+                      },
+                      "must": {
+                        "default": true,
+                        "description": "A result without it fails; false: it is only named (something an encode can't carry)",
+                        "type": "boolean"
+                      },
+                      "why": {
+                        "description": "Said when it is missing from the result",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "match",
+                      "what"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "scene": {
+                  "description": "An opt-in measuring step that finds scene changes (it reads all of the input); pieces are cut at the nearest one instead of at keyframes",
+                  "type": "object",
+                  "properties": {
+                    "param": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+                      "description": "The parameter that asks for it"
+                    },
+                    "value": {
+                      "type": "string",
+                      "description": "Its value that does"
+                    },
+                    "tool": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+                    },
+                    "args": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/__schema0"
+                      }
+                    },
+                    "match": {
+                      "type": "string",
+                      "description": "The length: a group 'seconds', or groups 'h', 'm', 's'"
+                    },
+                    "keyframe": {
+                      "type": "string",
+                      "description": "Every scene change, with a group 't': the pieces are cut there"
+                    },
+                    "count": {
+                      "type": "string"
+                    },
+                    "timeoutSec": {
+                      "default": 7200,
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 86400
+                    }
+                  },
+                  "required": [
+                    "param",
+                    "value",
+                    "args",
+                    "match",
+                    "keyframe"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "args",
+                "match"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "by"
+          ],
+          "additionalProperties": false
+        },
+        "command": {
+          "default": [],
+          "description": "Arguments after the program (not for a service tool)",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema0"
+          }
+        },
+        "serves": {
+          "description": "The plugin answers a standard API of the gateway: images = /v1/images/generations (prompt, negative, size, count, seed, steps parameters)",
+          "type": "string",
+          "enum": [
+            "images"
+          ]
+        },
+        "request": {
+          "description": "For a service tool: a JSON file in the plugin's folder, sent as the job; a string that is exactly \"{name}\" becomes the value with its type, {size:w}/{size:h} split a WxH value",
+          "type": "string",
+          "pattern": "^[\\w.-]+\\.json$"
+        },
+        "repeat": {
+          "description": "Send the request this many times, one result each",
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+              "description": "The int parameter saying how many times"
+            },
+            "seed": {
+              "description": "An int parameter: each time gets the next seed (a random first one when unset); every result reports its seed",
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+            }
+          },
+          "required": [
+            "count"
+          ],
+          "additionalProperties": false
+        },
+        "outputs": {
+          "default": {
+            "globs": [
+              "**"
+            ],
+            "perItem": false
+          },
+          "type": "object",
+          "properties": {
+            "globs": {
+              "default": [
+                "**"
+              ],
+              "description": "Files kept from {out}",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "perItem": {
+              "default": false,
+              "description": "Each item makes one output file: a piece with fewer failed",
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "join": {
+          "description": "A final stage, run once on one machine after every piece passed, with every piece's outputs as its input",
+          "type": "object",
+          "properties": {
+            "tool": {
+              "description": "The tool that joins (default: the plugin's tool)",
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+            },
+            "command": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema0"
+              },
+              "description": "Arguments: {parts} are the pieces' outputs in order, {list} a file listing them, {list:concat} the same in ffmpeg's concat format"
+            },
+            "outputs": {
+              "default": [
+                "**"
+              ],
+              "description": "Files kept from {out}: the job's result",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "keepFailed": {
+              "default": false,
+              "description": "A failed join's outputs are the job's result too (the pictures of what differs matter most when the comparison fails)",
+              "type": "boolean"
+            },
+            "note": {
+              "description": "A regular expression for a line of the join's output whose group `note` becomes the result's note (the last such line)",
+              "type": "string"
+            },
+            "check": {
+              "default": true,
+              "description": "time split: measure the result with the length step and fail unless it matches the input's length (and count)",
+              "type": "boolean"
+            },
+            "seams": {
+              "description": "Score each seam of a time split against the input frame by frame (e.g. PSNR): the frames at the seam against those around them; part of the check, which then gets the input too",
+              "type": "object",
+              "properties": {
+                "tool": {
+                  "description": "The tool that scores (default: the plugin's tool); the check's machine's own install of it",
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+                },
+                "args": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/__schema0"
+                  },
+                  "description": "Arguments scoring the result against the input over one window: {target} the result, {from} the window's start in it, {window} its length; {from_pad} and {window_pad} the same window in the input widened by {pad} (3 frames) each side, for the score to find the alignment; the job's params as usual"
+                },
+                "match": {
+                  "type": "string",
+                  "description": "Regular expression matched on every line: one frame's score (group v) in the series of one alignment tried (group a, optional); each side of the seam takes its best series"
+                },
+                "higherIsBetter": {
+                  "default": true,
+                  "type": "boolean"
+                },
+                "worse": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "A seam fails when its 2 frames each side score this much worse than the rest of their side, or when its sides line up with the input differently by this much (a slipped frame)"
+                },
+                "unit": {
+                  "default": "",
+                  "description": "The score's unit, for people (\"dB PSNR\")",
+                  "type": "string",
+                  "maxLength": 20
+                },
+                "scale": {
+                  "default": "linear",
+                  "description": "db: scores are decibels of an error (PSNR), so frames are averaged as errors, not as numbers",
+                  "type": "string",
+                  "enum": [
+                    "linear",
+                    "db"
+                  ]
+                },
+                "window": {
+                  "default": 2,
+                  "description": "Seconds scored around each seam, frame by frame",
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 60
+                },
+                "most": {
+                  "default": 40,
+                  "description": "The most seams scored (spread evenly over the result when there are more)",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 500
+                },
+                "timeoutSec": {
+                  "default": 1800,
+                  "description": "Added to the check's time limit",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 172800
+                },
+                "compare": {
+                  "description": "Opt-in: when the job's parameter `param` is `value`, the check also encodes each seam's surroundings whole (the pieces' own command, a window either side of the seam, with the pieces' encoder) and scores the seam's frames split against whole; the verdict is the same `worse` limit, against the whole encode. The check then runs only where the pieces' encoder is",
+                  "type": "object",
+                  "properties": {
+                    "param": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+                    },
+                    "value": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "ext": {
+                      "description": "The whole encode's file type (its output's extension replaced): one the score seeks in well (FFmpeg seeks badly in MPEG-TS)",
+                      "type": "string",
+                      "pattern": "^\\.[A-Za-z0-9]{1,8}$"
+                    }
+                  },
+                  "required": [
+                    "param",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "args",
+                "match",
+                "worse"
+              ],
+              "additionalProperties": false
+            },
+            "retry": {
+              "description": "When the join fails with output matching `match`, it runs once more with `add` before its output (e.g. MP4 text subtitles converted for Matroska); `why` is said in the result",
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "match": {
+                    "type": "string"
+                  },
+                  "add": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "why": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "match",
+                  "add"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "timeoutSec": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 172800
+            }
+          },
+          "required": [
+            "command"
+          ],
+          "additionalProperties": false
+        },
+        "remark": {
+          "description": "One remark per piece read from its output, listed per piece value in the group's result (e.g. which targets ran their tests and why not)",
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 40,
+              "description": "What the remark is about, e.g. \"tests\""
+            },
+            "match": {
+              "type": "string",
+              "description": "Regular expression on the output with a named group state (e.g. \"run\" or \"not run\") and optionally why; the last match counts"
+            }
+          },
+          "required": [
+            "label",
+            "match"
+          ],
+          "additionalProperties": false
+        },
+        "tally": {
+          "description": "Counts read from each run's JSON report, summed over every piece into one result, with an optional score",
+          "type": "object",
+          "properties": {
+            "json": {
+              "type": "string",
+              "description": "A JSON file the run writes, under {out} (e.g. \"{out}/reports/mutation-report.json\")"
+            },
+            "values": {
+              "type": "string",
+              "pattern": "^(\\{\\w+\\}|[A-Za-z0-9_*-]+)(\\.(\\{\\w+\\}|[A-Za-z0-9_*-]+))*$",
+              "description": "The values to count, by a dotted path with * (e.g. \"files.*.mutants.*.status\"): each distinct value is counted"
+            },
+            "score": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 60,
+                  "description": "What the score is called, e.g. \"mutation score\""
+                },
+                "detected": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Values that count for the score"
+                },
+                "total": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Values it is out of (the detected ones among them)"
+                }
+              },
+              "required": [
+                "label",
+                "detected",
+                "total"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "json",
+            "values"
+          ],
+          "additionalProperties": false
+        },
+        "progress": {
+          "type": "object",
+          "properties": {
+            "item": {
+              "description": "Regular expression matched once per finished item (its first group, if any, names it)",
+              "type": "string"
+            },
+            "fraction": {
+              "description": "Regular expression with named groups done and total",
+              "type": "string"
+            },
+            "time": {
+              "description": "time split: regular expression with a group 'seconds', 'us' (microseconds) or 'hms' (00:01:02.5): how far into its segment a piece is",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "note": {
+          "description": "A regular expression for a line of the program's output whose group `note` becomes the result's note (the last such line), e.g. ^MAISON_NOTE (?<note>.+)$",
+          "type": "string"
+        },
+        "failures": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "match": {
+                "type": "string",
+                "description": "Regular expression for an output line"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "machine",
+                  "gpu-memory",
+                  "input",
+                  "note"
+                ],
+                "description": "machine: try the piece on another worker; gpu-memory: out of GPU memory: try it where more is free, and expect the job to need more than there was; input: the job itself is wrong, whatever the program's exit code; note: no failure, the message is shown with a job that passed"
+              },
+              "message": {
+                "type": "string",
+                "description": "Shown as the reason; {name} takes a named group of the match, {0} the whole line"
+              }
+            },
+            "required": [
+              "match",
+              "kind",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "timeoutSec": {
+          "description": "Default time limit per piece",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 172800
+        },
+        "resources": {
+          "description": "What a piece needs free on a machine to start there",
+          "type": "object",
+          "properties": {
+            "gpuMemMB": {
+              "description": "Free GPU memory a piece needs before anything is learned about the job (then its measured peak, with headroom)",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "encoderSessions": {
+              "description": "Hardware video encoder sessions a GPU piece opens: placed only where the GPU's sessions in use (by anything) leave room under the worker's maxEncoderSessions",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 64
+            },
+            "gpu": {
+              "description": "Every job of the plugin uses the GPU (image generation): counted against maxGpuJobs and placed by free GPU memory",
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "kind",
+        "name",
+        "description",
+        "tool"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "schemaVersion": {
+          "type": "number",
+          "const": 1,
+          "description": "Version of the file format (1 now); older files are upgraded when read"
+        },
+        "kind": {
+          "type": "string",
+          "const": "engine"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "description": "How config refers to the engine (e.g. in models.expose: \"worker/ollama\")"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 500
+        },
+        "port": {
+          "description": "Its default port on 127.0.0.1; absent for the generic profile",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "base": {
+          "default": "/v1",
+          "description": "Path of the OpenAI-compatible API root on that port",
+          "type": "string",
+          "pattern": "^(\\/[A-Za-z0-9._-]+)*$"
+        },
+        "probeByDefault": {
+          "default": true,
+          "description": "Looked for on every worker without any config. False for ports many other programs use (8080, 8000, 5000): probed only when the owner names the engine in llmServers",
+          "type": "boolean"
+        },
+        "loaded": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "how": {
+                  "type": "string",
+                  "const": "list"
+                },
+                "path": {
+                  "type": "string",
+                  "description": "GET, from the server's root (not the API root)"
+                },
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$",
+                  "description": "The array in the reply"
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$",
+                  "description": "A loaded model's id, as /models lists it"
+                },
+                "when": {
+                  "description": "Only entries where this field has this value",
+                  "type": "object",
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$"
+                    },
+                    "equals": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "equals"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "how",
+                "path",
+                "items",
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "how": {
+                  "type": "string",
+                  "const": "all"
+                }
+              },
+              "required": [
+                "how"
+              ],
+              "additionalProperties": false,
+              "description": "Whatever /models lists is loaded (the server runs one model it loaded at start)"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "how": {
+                  "type": "string",
+                  "const": "gpu"
+                }
+              },
+              "required": [
+                "how"
+              ],
+              "additionalProperties": false,
+              "description": "Not reported: the server's processes holding GPU memory means a model is loaded, and only the pinned (or only listed) model counts"
+            }
+          ],
+          "description": "How to tell which models are loaded now. Never by asking for one: a request for a model that isn't loaded makes the server load it"
+        },
+        "info": {
+          "default": {
+            "from": "models",
+            "contextLength": [],
+            "tools": [],
+            "vision": [],
+            "embeddings": []
+          },
+          "description": "Model metadata, where the engine reports it",
+          "type": "object",
+          "properties": {
+            "from": {
+              "default": "models",
+              "description": "Read the fields from /models entries, or from the loaded list's entries",
+              "type": "string",
+              "enum": [
+                "models",
+                "loaded"
+              ]
+            },
+            "contextLength": {
+              "default": [],
+              "description": "Fields holding the context length; the first number found wins",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$"
+              }
+            },
+            "tools": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$"
+                  },
+                  "equals": {
+                    "type": "string"
+                  },
+                  "includes": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "field"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "vision": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$"
+                  },
+                  "equals": {
+                    "type": "string"
+                  },
+                  "includes": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "field"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "embeddings": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$"
+                  },
+                  "equals": {
+                    "type": "string"
+                  },
+                  "includes": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "field"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "relay": {
+          "default": [
+            "/models",
+            "/chat/completions",
+            "/completions",
+            "/embeddings"
+          ],
+          "description": "The only paths (under the API root) Maison relays to it; never admin paths such as Ollama's /api/pull",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "/models",
+              "/chat/completions",
+              "/completions",
+              "/embeddings",
+              "/responses"
+            ]
+          }
+        },
+        "summaryParams": {
+          "default": {},
+          "description": "Extra request fields for AI summaries (e.g. reasoning_effort: none); dropped for good if the server rejects them",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "optionalParams": {
+          "default": [
+            "reasoning_effort",
+            "parallel_tool_calls",
+            "stream_options",
+            "service_tier",
+            "store",
+            "metadata"
+          ],
+          "description": "Request fields a server may reject: one that does gets them dropped and the request retried once (remembered)",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "kind",
+        "name",
+        "description",
+        "loaded"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "schemaVersion": {
+          "type": "number",
+          "const": 1,
+          "description": "Version of the file format (1 now); older files are upgraded when read"
+        },
+        "kind": {
+          "type": "string",
+          "const": "adapter"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "description": "The job type (--type) it handles"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 500
+        },
+        "detect": {
+          "type": "object",
+          "properties": {
+            "versions": {
+              "description": "The toolchain's versions; no match means it isn't installed",
+              "type": "object",
+              "properties": {
+                "run": {
+                  "type": "string",
+                  "maxLength": 500,
+                  "description": "Shell command"
+                },
+                "windows": {
+                  "description": "Instead of run, on Windows",
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "match": {
+                  "default": "\\d+\\.\\d+(?:\\.\\d+)?(?:[-.][\\w.]+)?",
+                  "description": "Regular expression; group 'version' or the first group is the version (or the whole match); by default the first thing that looks like a version",
+                  "type": "string"
+                },
+                "all": {
+                  "default": false,
+                  "description": "Every match is a version (e.g. one per installed SDK); otherwise only the first is",
+                  "type": "boolean"
+                },
+                "timeoutSec": {
+                  "default": 15,
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 120
+                }
+              },
+              "required": [
+                "run"
+              ],
+              "additionalProperties": false
+            },
+            "tool": {
+              "description": "Instead of versions: the toolchain is a tool's installs (worker.json tools, PATH and the usual folders), each counted once its probe passed; their versions are the type's and the steps get {tool.NAME.path}",
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+                  "description": "A tool definition (kind tool) whose installs this adapter runs"
+                },
+                "needs": {
+                  "description": "A capability of the tool an install must have proved to count (e.g. headless)",
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "tools": {
+              "default": {},
+              "description": "Related programs whose versions are reported too (e.g. pnpm); an action can need one",
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "run": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "Shell command"
+                  },
+                  "windows": {
+                    "description": "Instead of run, on Windows",
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "match": {
+                    "default": "\\d+\\.\\d+(?:\\.\\d+)?(?:[-.][\\w.]+)?",
+                    "description": "Regular expression; group 'version' or the first group is the version (or the whole match); by default the first thing that looks like a version",
+                    "type": "string"
+                  },
+                  "all": {
+                    "default": false,
+                    "description": "Every match is a version (e.g. one per installed SDK); otherwise only the first is",
+                    "type": "boolean"
+                  },
+                  "timeoutSec": {
+                    "default": 15,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 120
+                  }
+                },
+                "required": [
+                  "run"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "project": {
+          "description": "A built-in project helper that adds variables from the project's files (dotnet, node)",
+          "type": "string"
+        },
+        "network": {
+          "description": "Hosts a sandboxed job may reach: its package registries, e.g. registry.npmjs.org or *.nuget.org",
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(\\*\\.)?[A-Za-z0-9.-]+(:\\d{1,5})?$"
+          }
+        },
+        "infer": {
+          "description": "How `maison run` with no --type recognises a project of this kind",
+          "type": "object",
+          "properties": {
+            "priority": {
+              "default": 50,
+              "description": "Lower is tried first when a folder could be several kinds of project",
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "markers": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "Regular expression for a file name"
+                  },
+                  "depth": {
+                    "default": 0,
+                    "description": "How many folders down to look (0: the folder itself)",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3
+                  },
+                  "has": {
+                    "description": "The file is JSON and must have this field (e.g. scripts.test)",
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$"
+                  },
+                  "unclear": {
+                    "default": false,
+                    "description": "When the file is there but lacks `has`: stop looking (nothing is obvious) rather than try other adapters",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "action": {
+              "default": "test",
+              "type": "string"
+            }
+          },
+          "required": [
+            "markers"
+          ],
+          "additionalProperties": false
+        },
+        "prepare": {
+          "default": [],
+          "description": "Steps before every action (and before a custom command), e.g. installing dependencies",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+                "description": "Shown in the job's steps (install, build, test ...)"
+              },
+              "run": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "description": "The command, as pieces joined with spaces; {\"if\": \"var\", \"then\": [...], \"else\": [...]} adds pieces when a variable is set"
+              },
+              "cwd": {
+                "description": "Where to run it, when not the job's folder (e.g. {installDir})",
+                "type": "string"
+              },
+              "path": {
+                "description": "Folders searched for programs before PATH (e.g. {installDir}/node_modules/.bin)",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "if": {
+                "description": "Only when this variable is set",
+                "type": "string"
+              },
+              "unless": {
+                "description": "Only when this variable is not set",
+                "type": "string"
+              },
+              "okExit": {
+                "description": "Exit codes besides 0 that mean the step went well",
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "skipWhenUnchanged": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "A marker file written after the step succeeds"
+                  },
+                  "value": {
+                    "type": "string",
+                    "description": "What it holds; the step is skipped while it still holds this (e.g. a hash of the lockfile)"
+                  },
+                  "why": {
+                    "type": "string",
+                    "description": "Shown as the reason it was skipped"
+                  }
+                },
+                "required": [
+                  "file",
+                  "value",
+                  "why"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "name",
+              "run"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "actions": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "steps": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+                      "description": "Shown in the job's steps (install, build, test ...)"
+                    },
+                    "run": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/__schema0"
+                      },
+                      "description": "The command, as pieces joined with spaces; {\"if\": \"var\", \"then\": [...], \"else\": [...]} adds pieces when a variable is set"
+                    },
+                    "cwd": {
+                      "description": "Where to run it, when not the job's folder (e.g. {installDir})",
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "Folders searched for programs before PATH (e.g. {installDir}/node_modules/.bin)",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "if": {
+                      "description": "Only when this variable is set",
+                      "type": "string"
+                    },
+                    "unless": {
+                      "description": "Only when this variable is not set",
+                      "type": "string"
+                    },
+                    "okExit": {
+                      "description": "Exit codes besides 0 that mean the step went well",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "skipWhenUnchanged": {
+                      "type": "object",
+                      "properties": {
+                        "file": {
+                          "type": "string",
+                          "description": "A marker file written after the step succeeds"
+                        },
+                        "value": {
+                          "type": "string",
+                          "description": "What it holds; the step is skipped while it still holds this (e.g. a hash of the lockfile)"
+                        },
+                        "why": {
+                          "type": "string",
+                          "description": "Shown as the reason it was skipped"
+                        }
+                      },
+                      "required": [
+                        "file",
+                        "value",
+                        "why"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "run"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "The job's extra arguments go on the last one"
+              },
+              "prepare": {
+                "default": true,
+                "description": "Run the prepare steps first",
+                "type": "boolean"
+              },
+              "needs": {
+                "description": "Offered only when this detect.tools entry was found (a list: any of them)",
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              },
+              "sandbox": {
+                "description": "What a sandboxed run of this action needs (a sandbox it can't run in is refused at once, with why)",
+                "type": "object",
+                "properties": {
+                  "needs": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Worker facts a sandboxed run of this action needs besides \"sandbox\", e.g. \"sandbox=bwrap\""
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 300,
+                    "description": "Why, for the refusal when no machine meets them"
+                  }
+                },
+                "required": [
+                  "needs",
+                  "why"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "steps"
+            ],
+            "additionalProperties": false
+          },
+          "description": "What the type can do; \"run\" (a custom --command) is always offered"
+        },
+        "env": {
+          "default": {},
+          "description": "Variables for every build job (any type, so a shell command calling the toolchain gets them too); {cache} is the worker's cache folder",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "string"
+                  },
+                  "if": {
+                    "description": "Only when this variable is set",
+                    "type": "string"
+                  },
+                  "unless": {
+                    "description": "Only when this variable is not set",
+                    "type": "string"
+                  },
+                  "notFor": {
+                    "description": "Not for these actions",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "results": {
+          "default": [],
+          "description": "Test report formats read from {resultsDir}; the console output is read too",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "trx",
+              "junit"
+            ]
+          }
+        },
+        "reportDirs": {
+          "default": [],
+          "description": "Folders (relative to the job's folder) where the tools write their own reports, read as well (e.g. target/surefire-reports)",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "caches": {
+          "default": [],
+          "description": "Folders under {cache} it fills (kept warm between jobs, trimmed by the disk caps)",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "shard": {
+          "description": "How a test action is split across machines (maison run --shards N)",
+          "type": "object",
+          "properties": {
+            "unit": {
+              "default": "test",
+              "description": "What a piece gets a share of: \"class\", \"file\", \"package\", \"test\"",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "list": {
+              "description": "List the units first; the coordinator splits them by learned durations, and the test step gets {only}",
+              "type": "object",
+              "properties": {
+                "steps": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+                        "description": "Shown in the job's steps (install, build, test ...)"
+                      },
+                      "run": {
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/__schema0"
+                        },
+                        "description": "The command, as pieces joined with spaces; {\"if\": \"var\", \"then\": [...], \"else\": [...]} adds pieces when a variable is set"
+                      },
+                      "cwd": {
+                        "description": "Where to run it, when not the job's folder (e.g. {installDir})",
+                        "type": "string"
+                      },
+                      "path": {
+                        "description": "Folders searched for programs before PATH (e.g. {installDir}/node_modules/.bin)",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "if": {
+                        "description": "Only when this variable is set",
+                        "type": "string"
+                      },
+                      "unless": {
+                        "description": "Only when this variable is not set",
+                        "type": "string"
+                      },
+                      "okExit": {
+                        "description": "Exit codes besides 0 that mean the step went well",
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "skipWhenUnchanged": {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "A marker file written after the step succeeds"
+                          },
+                          "value": {
+                            "type": "string",
+                            "description": "What it holds; the step is skipped while it still holds this (e.g. a hash of the lockfile)"
+                          },
+                          "why": {
+                            "type": "string",
+                            "description": "Shown as the reason it was skipped"
+                          }
+                        },
+                        "required": [
+                          "file",
+                          "value",
+                          "why"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "run"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Print the units (after the prepare steps); their output is matched line by line"
+                },
+                "match": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    },
+                    {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "match": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500
+                          },
+                          "if": {
+                            "type": "string"
+                          },
+                          "unless": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "match"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  ],
+                  "description": "A regex for a line naming a unit; its first capture (or the whole match) is the unit's id. A line that matches without its capture is a test no unit can be named for: the list job then fails and shows it, rather than leave it out. A list: the first whose if/unless holds"
+                }
+              },
+              "required": [
+                "steps",
+                "match"
+              ],
+              "additionalProperties": false
+            },
+            "only": {
+              "default": {
+                "each": "{id}",
+                "join": " "
+              },
+              "description": "How a piece's units become {only} for the test step; a list: the first whose if/unless holds (e.g. one form per test runner)",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "each": {
+                      "default": "{id}",
+                      "description": "One unit in the filter: a template with {id} (and {id:q}, quoted)",
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    },
+                    "join": {
+                      "default": " ",
+                      "type": "string",
+                      "maxLength": 20
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "each": {
+                        "default": "{id}",
+                        "description": "One unit in the filter: a template with {id} (and {id:q}, quoted)",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      },
+                      "join": {
+                        "default": " ",
+                        "type": "string",
+                        "maxLength": 20
+                      },
+                      "if": {
+                        "type": "string"
+                      },
+                      "unless": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              ]
+            },
+            "partition": {
+              "default": false,
+              "description": "No list: the runner splits by itself, given {shard} (from 1) and {shards} (e.g. nextest --partition)",
+              "type": "boolean"
+            },
+            "needs": {
+              "description": "A detect.tools entry the split needs (e.g. nextest); a machine without it says so",
+              "type": "string"
+            },
+            "times": {
+              "description": "A regex for a test step's output line giving one test's time: named groups dur (e.g. 1m 2s 345ms) and unit; summed per unit, learned as each unit's time",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "kind",
+        "name",
+        "description",
+        "detect",
+        "actions"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "__schema0": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 2000
+        },
+        {
+          "type": "object",
+          "properties": {
+            "if": {
+              "type": "string",
+              "description": "A parameter name; its arguments apply when the parameter is set"
+            },
+            "is": {
+              "description": "Only when the parameter is this value (a list parameter: includes it)",
+              "type": "string"
+            },
+            "then": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema0"
+              }
+            },
+            "else": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema0"
+              }
+            }
+          },
+          "required": [
+            "if",
+            "then"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "each": {
+              "type": "string",
+              "description": "A list value (e.g. items): its arguments once per entry, with {item} that entry (e.g. [\"-m\", \"{item}\"])"
+            },
+            "then": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema0"
+              }
+            }
+          },
+          "required": [
+            "each",
+            "then"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "split": {
+              "type": "object",
+              "properties": {
+                "range": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/__schema0"
+                  }
+                },
+                "list": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/__schema0"
+                  }
+                },
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/__schema0"
+                  }
+                },
+                "time": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/__schema0"
+                  }
+                },
+                "none": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/__schema0"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "description": "Arguments for each way of splitting: a range (from/to), a list of items, a list of input files, a time segment (start/duration), or not split"
+            }
+          },
+          "required": [
+            "split"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

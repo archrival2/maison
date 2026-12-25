@@ -1,0 +1,27 @@
+<!--
+  One piece of maison release: publish the program Native AOT for $(Rid) into $(Out); when this machine is
+  that target's own kind (OS and CPU), run the test project $(Tests) here too. Runs in the program's folder.
+  The inner commands' exit codes decide: their output is shown as is, not read again for "error :" lines (on a Mac
+  with only the Command Line Tools, the AOT build's own `xcodebuild -version` check prints one, which it ignores).
+-->
+<Project DefaultTargets="Release">
+  <PropertyGroup>
+    <HostOs Condition="$([MSBuild]::IsOSPlatform('Windows'))">win</HostOs>
+    <HostOs Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux</HostOs>
+    <HostOs Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx</HostOs>
+    <HostRid>$(HostOs)-$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant())</HostRid>
+    <Dotnet>$(DOTNET_HOST_PATH)</Dotnet>
+    <Dotnet Condition="'$(Dotnet)' == ''">dotnet</Dotnet>
+    <AotPublish>$(MSBuildThisFileDirectory)../tools/dotnet-aot/publish.proj</AotPublish>
+  </PropertyGroup>
+  <Target Name="Release">
+    <Error Condition="'$(Rid)' == '' Or '$(Out)' == ''" Text="release.proj needs Rid and Out" />
+    <Message Importance="high" Text="maison-release: building $(Rid) on a $(HostRid) machine" />
+    <!-- The dotnet-aot tool's publish (which handles a source-built SDK's own AOT packs); a plain one without it. -->
+    <MSBuild Condition="Exists('$(AotPublish)')" Projects="$(AotPublish)" Properties="Rid=$(Rid);Out=$(Out);Project=$(Project)" />
+    <Exec Condition="!Exists('$(AotPublish)')" WorkingDirectory="$(MSBuildStartupDirectory)" Command="&quot;$(Dotnet)&quot; publish $(Project) -r $(Rid) -c Release -p:PublishAot=true -nologo -o &quot;$(Out)&quot;" IgnoreStandardErrorWarningFormat="true" />
+    <Message Importance="high" Condition="'$(Tests)' != '' And '$(HostRid)' == '$(Rid)'" Text="maison-release: $(Rid) tests run here" />
+    <Exec WorkingDirectory="$(MSBuildStartupDirectory)" Condition="'$(Tests)' != '' And '$(HostRid)' == '$(Rid)'" Command="&quot;$(Dotnet)&quot; test &quot;$(Tests)&quot; -nologo" IgnoreStandardErrorWarningFormat="true" />
+    <Message Importance="high" Condition="'$(Tests)' != '' And '$(HostRid)' != '$(Rid)'" Text="maison-release: $(Rid) tests not run (this machine is $(HostRid))" />
+  </Target>
+</Project>

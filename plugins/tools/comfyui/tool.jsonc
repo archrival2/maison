@@ -1,0 +1,51 @@
+// ComfyUI as a service: found by asking its API on 127.0.0.1:8188 (or the URL worker.json's tools gives), never
+// reached from the LAN (its API has no auth): jobs reach it through the worker. A job is a workflow in ComfyUI's API
+// format, queued with POST /prompt, followed through /history and its images fetched with /view. See
+// docs/file-format.md.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "comfyui",
+  "description": "ComfyUI, a local image generation server. Its version and GPU form the fingerprint; it counts as able to generate once it lists a checkpoint and runs on a CUDA device.",
+  "service": {
+    "port": 8188,
+    "probe": {
+      "path": "/system_stats",
+      "version": "system.comfyui_version",
+      "fingerprint": ["devices.0.name", "system.pytorch_version"]
+    },
+    "capabilities": {
+      "cuda": {
+        "description": "runs on an NVIDIA GPU (CUDA)",
+        "path": "/system_stats",
+        "expect": "\"name\":\\s*\"(?<device>[^\"]*)\"[^}]*\"type\":\\s*\"cuda\"",
+        "gpu": true
+      },
+      "checkpoint": {
+        "description": "has at least one checkpoint (model weights) to generate with",
+        "path": "/object_info/CheckpointLoaderSimple",
+        "expect": "\"ckpt_name\":\\s*\\[\\s*\\[\\s*\"(?<first>[^\"]+)\""
+      },
+      "sdxl": {
+        "description": "has an SDXL checkpoint",
+        "path": "/object_info/CheckpointLoaderSimple",
+        "expect": "\"(?<sdxl>[^\"]*[Xx][Ll][^\"]*\\.safetensors)\""
+      }
+    },
+    "submit": { "path": "/prompt", "wrap": "prompt", "id": "prompt_id" },
+    "poll": {
+      "path": "/history/{id}",
+      "done": "{id}.status.completed",
+      "failed": { "path": "{id}.status.status_str", "equals": "error" },
+      "reason": "{id}.status.messages.*.*.exception_message",
+      "everyMs": 500
+    },
+    "files": { "list": "{id}.outputs.*.images.*", "path": "/view?filename={filename}&subfolder={subfolder}&type={type}", "ext": ".png" },
+    // Only Maison's own prompt: one still waiting leaves the queue, one that runs is interrupted.
+    "cancel": [
+      { "path": "/queue", "body": { "delete": ["{id}"] } },
+      { "path": "/interrupt", "body": { "prompt_id": "{id}" } }
+    ]
+  }
+}

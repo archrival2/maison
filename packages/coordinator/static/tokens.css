@@ -1,0 +1,49 @@
+/* Maison's font, colours, sizes and shapes, for every page: the dashboard's, signing in and setup. DESIGN.md says what
+   each one is for. The pages' own styles use these names, never a colour or a size of their own. */
+@font-face { font-family: "Instrument Sans"; src: url("fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+:root {
+  color-scheme: light dark; /* the system's choice, unless the theme switch says otherwise */
+  /* colour: light, dark */
+  --page: light-dark(#f2f2f2, #171717);
+  --sheet: light-dark(#ffffff, #232323);
+  --ink: light-dark(#141414, #ededed);
+  --ink-2: light-dark(#5b5b5b, #ababab);
+  --rule: light-dark(#e2e2e2, #3a3a3a);
+  --edge: light-dark(#7d7d7d, #858585);
+  --accent: #f4c21f; /* what is running, the main button, the head: never text on a light page */
+  --accent-over: #ffd75a;
+  --on-accent: #141414;
+  --press: light-dark(#141414, #f4c21f); /* links, focus, what is chosen, and the line round a yellow shape */
+  --on-press: light-dark(#ffffff, #141414);
+  --good: light-dark(#006c10, #53c556);
+  --warn: light-dark(#a34700, #ff9f5a);
+  --bad: light-dark(#b3262a, #f07374);
+  /* the same in both modes: what is on yellow, and what waits for your answer */
+  --night: #141414;
+  --night-ink: #ffffff;
+  --night-ink-2: #d2d2d2;
+  --night-edge: #9a9a9a;
+  --ask: light-dark(#141414, #333333);
+  /* a short message over the page */
+  --tip: light-dark(#141414, #ededed);
+  --tip-ink: light-dark(#ffffff, #141414);
+  --tip-link: light-dark(#f4c21f, #141414);
+  /* type */
+  --sans: "Instrument Sans", system-ui, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+  --t-small: 14px;
+  --t-sub: 15px;
+  --t-body: 16px;
+  --t-head: 18px;
+  --t-ask: 21px;
+  --t-title: 38px;
+  /* shape */
+  --r-control: 8px;
+  --r-sheet: 14px;
+  --r-pill: 999px;
+  --hit: 44px;
+  --gap-section: 44px;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+@media (max-width: 820px) { :root { --t-title: 32px; } }

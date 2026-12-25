@@ -1,0 +1,15 @@
+<!-- Draws every page of the installer's window to a PNG, without installing anything or showing a window:
+       dotnet run -c Release (in this folder), with the folder for the pictures as its argument. Not part of the MSI. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <LangVersion>latest</LangVersion>
+    <EnableDefaultItems>false</EnableDefaultItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Compile Include="Preview.cs;..\Window.cs;..\Art.cs;..\..\shared\Prereqs.cs;..\..\shared\Changes.cs" />
+  </ItemGroup>
+</Project>

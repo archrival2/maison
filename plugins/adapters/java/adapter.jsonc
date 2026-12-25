@@ -1,0 +1,63 @@
+// Java and Kotlin with Gradle or Maven. The "java" project helper prefers the repository's wrapper (gradlew, mvnw),
+// else the worker's own gradle or mvn, and adds gradle / maven, projectDir and gradleCmd / mavenCmd. Reports are the
+// tools' own JUnit XML. Gradle's daemon is kept only in a warm workspace (like MSBuild's nodes).
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "adapter",
+  "name": "java",
+  "description": "Java and Kotlin (Gradle or Maven, the repository's wrapper preferred)",
+  // Hosts a sandboxed job may reach: the package registries.
+  "network": ["repo.maven.apache.org", "repo1.maven.org", "plugins.gradle.org", "services.gradle.org", "downloads.gradle.org"],
+  "detect": {
+    "versions": { "run": "java -version", "match": "version \"(?<version>[\\d._]+)" },
+    "tools": {
+      "gradle": { "run": "gradle --version", "match": "Gradle (?<version>\\d+\\.\\d+(?:\\.\\d+)?)" },
+      "mvn": { "run": "mvn --version", "match": "Apache Maven (?<version>\\d+\\.\\d+\\.\\d+)" }
+    }
+  },
+  "project": "java",
+  "infer": {
+    "priority": 28,
+    "markers": [{ "file": "^(build\\.gradle(\\.kts)?|settings\\.gradle(\\.kts)?|pom\\.xml)$" }]
+  },
+  "actions": {
+    "build": {
+      "steps": [
+        { "name": "build", "if": "gradle", "cwd": "{projectDir}", "run": ["{gradleCmd} assemble --console=plain", { "if": "nodeReuse", "then": [], "else": ["--no-daemon"] }] },
+        { "name": "build", "if": "maven", "cwd": "{projectDir}", "run": ["{mavenCmd} -B -q package -DskipTests", { "if": "cacheHasSpace", "then": ["-Dmaven.repo.local={cache:q}/m2/repository"] }] }
+      ]
+    },
+    "test": {
+      "steps": [
+        { "name": "piece", "if": "only", "unless": "gradle", "cwd": "{projectDir}", "run": ["{ownNode:q} {adapterDir:q}/tests.mjs {resultsDir:q}/piece.txt {only:q}"] },
+        { "name": "test", "if": "gradle", "cwd": "{projectDir}", "run": ["{gradleCmd} test --console=plain --continue", { "if": "nodeReuse", "then": [], "else": ["--no-daemon"] }, { "if": "only", "then": ["-Dorg.gradle.configuration-cache=false -I {adapterDir:q}/tests.gradle -Pmaison.classes={only:q}"] }] },
+        { "name": "test", "if": "maven", "cwd": "{projectDir}", "run": ["{mavenCmd} -B test", { "if": "cacheHasSpace", "then": ["-Dmaven.repo.local={cache:q}/m2/repository"] }, { "if": "only", "then": ["-Dsurefire.includesFile={resultsDir:q}/piece.txt -DfailIfNoTests=false"] }] }
+      ]
+    }
+  },
+  "env": {
+    "GRADLE_USER_HOME": "{cache}/gradle",
+    "MAVEN_USER_HOME": "{cache}/m2",
+    // For a job's own mvn command. Maven splits it at spaces and knows no quotes, so not for such a folder.
+    "MAVEN_OPTS": { "value": "-Dmaven.repo.local={cache}/m2/repository", "unless": "cacheHasSpace" }
+  },
+  // --shards N: every compiled test class is a unit, and a piece is the whole run without the other pieces' classes
+  // (tests.gradle; for Maven tests.mjs).
+  "shard": {
+    "unit": "class",
+    "list": {
+      "steps": [
+        // (A listing's prints don't go with Gradle's configuration cache.)
+        { "name": "list", "if": "gradle", "cwd": "{projectDir}", "run": ["{gradleCmd} test --console=plain --continue -Dorg.gradle.configuration-cache=false -I {adapterDir:q}/tests.gradle", { "if": "nodeReuse", "then": [], "else": ["--no-daemon"] }, "{args}"] },
+        { "name": "compile", "if": "maven", "cwd": "{projectDir}", "run": ["{mavenCmd} -B -q test-compile", { "if": "cacheHasSpace", "then": ["-Dmaven.repo.local={cache:q}/m2/repository"] }, "{args}"] },
+        { "name": "list", "if": "maven", "cwd": "{projectDir}", "run": ["{ownNode:q} {adapterDir:q}/tests.mjs"] }
+      ],
+      "match": "^(?:maison-class (\\S+)|maison-lost .*)$"
+    },
+    "only": { "each": "{id}", "join": "/" }
+  },
+  "results": ["junit"],
+  "reportDirs": ["build/test-results", "target/surefire-reports", "*/build/test-results", "*/target/surefire-reports"],
+  "caches": ["gradle", "m2"]
+}

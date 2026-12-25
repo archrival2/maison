@@ -1,0 +1,15 @@
+// The system's sh, for plugins that run a script of their own ("tool": "shell-script", "command": ["{def}/run.sh", ...]).
+// On Windows it is the one that comes with git. An sh can't be asked its version, and any will do: it is always 1.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "shell-script",
+  "description": "The system's shell (on Windows the one that comes with Git), for plugins that run a shell script.",
+  "find": {
+    "windows": ["%ProgramFiles%\\Git\\bin\\sh.exe", "%LOCALAPPDATA%\\Programs\\Git\\bin\\sh.exe"],
+    "macos": ["/bin/sh"],
+    "linux": ["/bin/sh"]
+  },
+  "version": { "args": ["-c", "echo posix-sh 1"], "timeoutSec": 30, "match": "^posix-sh (?<version>1)" }
+}

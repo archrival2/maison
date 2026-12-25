@@ -1,0 +1,78 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Reports -> /work/src/Reports/bin/Debug/net10.0/Reports.dll
+  Reports.Tests -> /work/tests/Reports.Tests/bin/Debug/net10.0/Reports.Tests.dll
+Test run for /work/tests/Reports.Tests/bin/Debug/net10.0/Reports.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.1 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+  Passed Reports.Tests.HeaderTests.LoadsItem_WhenEmpty [33 ms]
+  Passed Reports.Tests.LineTests.ValidatesLine_WhenEmpty [1 ms]
+  Passed Reports.Tests.HeaderTests.AddsHeader_WhenEmpty [33 ms]
+  Passed Reports.Tests.ItemTests.AddsItem_WhenEmpty [25 ms]
+  Passed Reports.Tests.LineTests.ValidatesItem_WhenEmpty [33 ms]
+  Passed Reports.Tests.LineTests.AddsItem_WhenEmpty [17 ms]
+  Passed Reports.Tests.HeaderTests.ValidatesLine_WhenEmpty [9 ms]
+  Passed Reports.Tests.HeaderTests.AddsItem_WhenEmpty [25 ms]
+  Passed Reports.Tests.LineTests.AddsLine_WhenEmpty [9 ms]
+  Passed Reports.Tests.HeaderTests.LoadsLine_WhenEmpty [17 ms]
+  Passed Reports.Tests.LineTests.LoadsLine_WhenEmpty [9 ms]
+  Passed Reports.Tests.ItemTests.AddsLine_WhenEmpty [9 ms]
+  Passed Reports.Tests.ItemTests.LoadsItem_WhenEmpty [17 ms]
+  Passed Reports.Tests.ItemTests.ValidatesItem_WhenEmpty [17 ms]
+  Passed Reports.Tests.ItemTests.ValidatesHeader_WhenEmpty [33 ms]
+  Passed Reports.Tests.EntryTests.AddsHeader_WhenEmpty [33 ms]
+  Passed Reports.Tests.ItemTests.LoadsHeader_WhenEmpty [1 ms]
+  Passed Reports.Tests.ItemTests.AddsHeader_WhenEmpty [25 ms]
+  Passed Reports.Tests.HeaderTests.LoadsHeader_WhenEmpty [1 ms]
+  Passed Reports.Tests.LineTests.AddsHeader_WhenEmpty [1 ms]
+  Passed Reports.Tests.HeaderTests.AddsLine_WhenEmpty [9 ms]
+  Passed Reports.Tests.ItemTests.ValidatesLine_WhenEmpty [25 ms]
+  Passed Reports.Tests.HeaderTests.ValidatesItem_WhenEmpty [25 ms]
+  Failed Reports.Tests.ExportTests.Csv_WritesHeader [9 ms]
+  Error Message:
+   System.InvalidOperationException : Configuration value 'Reports:OutputFolder' is missing.
+  Stack Trace:
+     at Reports.ExportSettings.Load(IConfiguration config) in /work/src/Reports/ExportSettings.cs:line 18
+     at Reports.Tests.ExportTests.Csv_WritesHeader() in /work/tests/Reports.Tests/ExportTests.cs:line 36
+
+  Failed Reports.Tests.ExportTests.Csv_EscapesQuotes [53 ms]
+  Error Message:
+   System.InvalidOperationException : Configuration value 'Reports:OutputFolder' is missing.
+  Stack Trace:
+     at Reports.ExportSettings.Load(IConfiguration config) in /work/src/Reports/ExportSettings.cs:line 18
+     at Reports.Tests.ExportTests.Csv_EscapesQuotes() in /work/tests/Reports.Tests/ExportTests.cs:line 20
+
+  Failed Reports.Tests.ExportTests.Pdf_AddsPageNumbers [17 ms]
+  Error Message:
+   System.InvalidOperationException : Configuration value 'Reports:OutputFolder' is missing.
+  Stack Trace:
+     at Reports.ExportSettings.Load(IConfiguration config) in /work/src/Reports/ExportSettings.cs:line 18
+     at Reports.Tests.ExportTests.Pdf_AddsPageNumbers() in /work/tests/Reports.Tests/ExportTests.cs:line 20
+
+  Passed Reports.Tests.ItemTests.LoadsLine_WhenEmpty [1 ms]
+  Passed Reports.Tests.LineTests.LoadsItem_WhenEmpty [17 ms]
+  Passed Reports.Tests.LineTests.LoadsHeader_WhenEmpty [9 ms]
+  Passed Reports.Tests.HeaderTests.ValidatesHeader_WhenEmpty [1 ms]
+  Passed Reports.Tests.LineTests.ValidatesHeader_WhenEmpty [1 ms]
+  Passed Reports.Tests.OrderTests.ValidatesItem_WhenEmpty [9 ms]
+  Passed Reports.Tests.ItemTests.LoadsEntry_WhenEmpty [33 ms]
+  Passed Reports.Tests.LineTests.AddsOrder_WhenEmpty [17 ms]
+  Passed Reports.Tests.ItemTests.SavesLine_WhenEmpty [9 ms]
+  Passed Reports.Tests.LineTests.LoadsTag_WhenEmpty [9 ms]
+  Passed Reports.Tests.TagTests.AddsItem_WhenEmpty [33 ms]
+  Passed Reports.Tests.HeaderTests.AddsLine_WhenNull [25 ms]
+  Passed Reports.Tests.LineTests.LoadsOrder_WhenEmpty [1 ms]
+  Passed Reports.Tests.ItemTests.LoadsOrder_WhenEmpty [25 ms]
+  Passed Reports.Tests.HeaderTests.ValidatesItem_WhenNull [9 ms]
+  Passed Reports.Tests.ItemTests.LoadsLine_WhenNull [1 ms]
+  Passed Reports.Tests.TagTests.AddsHeader_WhenEmpty [9 ms]
+  Passed Reports.Tests.ItemTests.RemovesHeader_WhenEmpty [17 ms]
+  Passed Reports.Tests.ItemTests.SavesHeader_WhenEmpty [9 ms]
+  Passed Reports.Tests.ItemTests.AddsItem_WhenNull [17 ms]
+  Passed Reports.Tests.EntryTests.AddsItem_WhenEmpty [1 ms]
+  Passed Reports.Tests.EntryTests.LoadsItem_WhenEmpty [9 ms]
+  Passed Reports.Tests.LineTests.AddsHeader_WhenNull [9 ms]
+
+Failed!  - Failed:     3, Passed:    46, Skipped:     0, Total:    49, Duration: 1016 ms - Reports.Tests.dll (net10.0)

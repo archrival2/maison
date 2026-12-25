@@ -1,0 +1,29 @@
+<!--
+  A Native AOT publish of $(Project) for $(Rid) into $(Out) (artifacts in $(Artifacts) when given), used by this tool's
+  probes and by the release-aot plugin.
+
+  A source-built SDK (e.g. Homebrew's on macOS) bundles its own Native AOT packs for its own target, and those link
+  the machine's own libraries (Homebrew's OpenSSL, Brotli, zstd): the program runs only where they are installed, and
+  without them on the linker's path it doesn't even link. Microsoft's packs (from NuGet) link only the OS's own. So
+  when the SDK bundles an AOT pack for $(Rid), the publish uses a copy of its packs folder without those (links to the
+  rest), and NuGet supplies Microsoft's. Any other SDK publishes as is.
+-->
+<Project DefaultTargets="Publish">
+  <PropertyGroup>
+    <Dotnet>$(DOTNET_HOST_PATH)</Dotnet>
+    <Dotnet Condition="'$(Dotnet)' == ''">dotnet</Dotnet>
+    <SdkPacks Condition="'$(DOTNET_HOST_PATH)' != ''">$([System.IO.Path]::GetDirectoryName($(DOTNET_HOST_PATH)))/packs</SdkPacks>
+    <BundledAot Condition="'$(SdkPacks)' != '' And Exists('$(SdkPacks)/Microsoft.NETCore.App.Runtime.NativeAOT.$(Rid)') And !$([MSBuild]::IsOSPlatform('Windows'))">true</BundledAot>
+    <OwnPacks>$(Out).packs</OwnPacks>
+    <ArtifactsArg Condition="'$(Artifacts)' != ''">--artifacts-path &quot;$(Artifacts)&quot;</ArtifactsArg>
+    <PacksArg Condition="'$(BundledAot)' == 'true'">-p:NetCoreTargetingPackRoot=&quot;$(OwnPacks)&quot;</PacksArg>
+  </PropertyGroup>
+  <Target Name="Publish">
+    <Error Condition="'$(Rid)' == '' Or '$(Out)' == ''" Text="publish.proj needs Rid and Out" />
+    <Message Importance="high" Condition="'$(BundledAot)' == 'true'" Text="maison-aot: this SDK bundles its own Native AOT pack for $(Rid) (a source build): using Microsoft's from NuGet, so the program needs only the OS's libraries" />
+    <Exec Condition="'$(BundledAot)' == 'true'" Command="rm -rf &quot;$(OwnPacks)&quot; &amp;&amp; mkdir -p &quot;$(OwnPacks)&quot; &amp;&amp; for d in &quot;$(SdkPacks)&quot;/*; do case &quot;%24(basename &quot;%24d&quot;)&quot; in *NativeAOT*|*ILCompiler*) ;; *) ln -s &quot;%24d&quot; &quot;$(OwnPacks)/&quot; ;; esac; done" />
+    <Exec WorkingDirectory="$(MSBuildStartupDirectory)" Command="&quot;$(Dotnet)&quot; publish $(Project) -r $(Rid) -c Release -p:PublishAot=true -nologo $(ArtifactsArg) $(PacksArg) -o &quot;$(Out)&quot;" IgnoreStandardErrorWarningFormat="true" />
+    <!-- rm -rf removes the links, never what they point to. -->
+    <Exec Condition="'$(BundledAot)' == 'true'" Command="rm -rf &quot;$(OwnPacks)&quot;" ContinueOnError="true" />
+  </Target>
+</Project>

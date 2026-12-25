@@ -1,0 +1,56 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Queueing -> /work/src/Queueing/bin/Debug/net10.0/Queueing.dll
+  Queueing.Tests -> /work/tests/Queueing.Tests/bin/Debug/net10.0/Queueing.Tests.dll
+Test run for /work/tests/Queueing.Tests/bin/Debug/net10.0/Queueing.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.1 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+  Passed Queueing.Tests.HeaderTests.ValidatesEntry_WhenEmpty [33 ms]
+  Passed Queueing.Tests.LineTests.LoadsHeader_WhenEmpty [17 ms]
+  Passed Queueing.Tests.ItemTests.AddsLine_WhenEmpty [25 ms]
+  Passed Queueing.Tests.HeaderTests.AddsItem_WhenEmpty [9 ms]
+  Passed Queueing.Tests.LineTests.AddsHeader_WhenEmpty [25 ms]
+  Passed Queueing.Tests.HeaderTests.AddsHeader_WhenEmpty [25 ms]
+  Passed Queueing.Tests.HeaderTests.LoadsLine_WhenEmpty [1 ms]
+  Passed Queueing.Tests.HeaderTests.LoadsItem_WhenEmpty [33 ms]
+  Passed Queueing.Tests.HeaderTests.LoadsHeader_WhenEmpty [33 ms]
+  Passed Queueing.Tests.HeaderTests.AddsLine_WhenEmpty [1 ms]
+  Passed Queueing.Tests.HeaderTests.ValidatesLine_WhenEmpty [33 ms]
+  Passed Queueing.Tests.HeaderTests.ValidatesHeader_WhenEmpty [1 ms]
+  Passed Queueing.Tests.LineTests.ValidatesItem_WhenEmpty [9 ms]
+  Passed Queueing.Tests.ItemTests.LoadsItem_WhenEmpty [1 ms]
+  Passed Queueing.Tests.LineTests.AddsLine_WhenEmpty [25 ms]
+  Passed Queueing.Tests.HeaderTests.ValidatesItem_WhenEmpty [1 ms]
+  Passed Queueing.Tests.ItemTests.AddsItem_WhenEmpty [17 ms]
+  Passed Queueing.Tests.LineTests.LoadsItem_WhenEmpty [25 ms]
+  Passed Queueing.Tests.LineTests.ValidatesLine_WhenEmpty [9 ms]
+  Failed Queueing.Tests.WorkerTests.Drain_CompletesWhenQueueEmpty [5 s]
+  Error Message:
+   Test method Queueing.Tests.WorkerTests.Drain_CompletesWhenQueueEmpty exceeded the timeout of 5000 ms.
+  Stack Trace:
+     at Queueing.Worker.DrainAsync(CancellationToken token) in /work/src/Queueing/Worker.cs:line 77
+     at Queueing.Tests.WorkerTests.Drain_CompletesWhenQueueEmpty() in /work/tests/Queueing.Tests/WorkerTests.cs:line 40
+
+  Passed Queueing.Tests.ItemTests.AddsHeader_WhenEmpty [17 ms]
+  Passed Queueing.Tests.ItemTests.ValidatesLine_WhenEmpty [25 ms]
+  Passed Queueing.Tests.ItemTests.ValidatesItem_WhenEmpty [1 ms]
+  Passed Queueing.Tests.ItemTests.LoadsHeader_WhenEmpty [33 ms]
+  Passed Queueing.Tests.LineTests.AddsItem_WhenEmpty [33 ms]
+  Passed Queueing.Tests.ItemTests.LoadsLine_WhenEmpty [25 ms]
+  Passed Queueing.Tests.LineTests.LoadsLine_WhenEmpty [33 ms]
+  Passed Queueing.Tests.ItemTests.ValidatesHeader_WhenEmpty [1 ms]
+  Passed Queueing.Tests.OrderTests.AddsItem_WhenEmpty [17 ms]
+  Passed Queueing.Tests.LineTests.ValidatesHeader_WhenEmpty [25 ms]
+  Passed Queueing.Tests.HeaderTests.RemovesHeader_WhenEmpty [17 ms]
+  Passed Queueing.Tests.ItemTests.ValidatesEntry_WhenEmpty [1 ms]
+  Passed Queueing.Tests.LineTests.AddsHeader_WhenNull [25 ms]
+  Passed Queueing.Tests.HeaderTests.ValidatesHeader_WhenNull [1 ms]
+  Passed Queueing.Tests.TagTests.ValidatesLine_WhenEmpty [25 ms]
+  Passed Queueing.Tests.HeaderTests.AddsHeader_WhenNull [17 ms]
+  Passed Queueing.Tests.EntryTests.AddsLine_WhenEmpty [33 ms]
+  Passed Queueing.Tests.ItemTests.LoadsItem_WhenNull [1 ms]
+  Passed Queueing.Tests.LineTests.SavesItem_WhenEmpty [25 ms]
+
+Failed!  - Failed:     1, Passed:    38, Skipped:     0, Total:    39, Duration: 1076 ms - Queueing.Tests.dll (net10.0)

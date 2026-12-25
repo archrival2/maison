@@ -1,0 +1,7 @@
+{
+  "failing": [
+    "Ledger.Tests.InterestTests.MonthlyInterest_RoundsToCents"
+  ],
+  "rootCause": "Monthly interest is truncated instead of rounded to cents (10.04 instead of 10.05).",
+  "keyLocation": "tests/Ledger.Tests/InterestTests.cs:27"
+}

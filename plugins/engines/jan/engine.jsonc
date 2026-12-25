@@ -1,0 +1,11 @@
+// Jan's local API server.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "engine",
+  "name": "jan",
+  "description": "Jan (OpenAI-compatible at :1337/v1)",
+  "port": 1337,
+  "base": "/v1",
+  "loaded": { "how": "gpu" }
+}

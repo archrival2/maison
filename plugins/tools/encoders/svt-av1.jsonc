@@ -1,0 +1,49 @@
+// SVT-AV1 (SvtAv1EncApp), the AV1 encoder: found on PATH and in the usual folders; see plugins/tools/encoders/README.md.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "svt-av1",
+  "description": "SVT-AV1 (SvtAv1EncApp), the AV1 encoder, run as a standalone program. Counts as an encoder only after a 1-second test encode passed.",
+  "find": {
+    "names": [
+      "SvtAv1EncApp"
+    ],
+    "windows": [
+      "%ProgramFiles%\\SVT-AV1\\SvtAv1EncApp.exe",
+      "%SystemDrive%\\Users\\*\\scoop\\apps\\svt-av1\\current\\SvtAv1EncApp.exe",
+      "%ProgramData%\\chocolatey\\bin\\SvtAv1EncApp.exe"
+    ],
+    "macos": [
+      "/opt/homebrew/bin/SvtAv1EncApp",
+      "/usr/local/bin/SvtAv1EncApp"
+    ],
+    "linux": [
+      "/usr/bin/SvtAv1EncApp",
+      "/usr/local/bin/SvtAv1EncApp"
+    ]
+  },
+  "version": {
+    "args": [
+      "--version"
+    ],
+    "timeoutSec": 30,
+    "match": "SVT-AV1 v?(?<version>\\d+(?:\\.\\d+)*)"
+  },
+  "capabilities": {
+    "av1": {
+      "description": "encodes AV1: a 1-second test encode passed",
+      "args": [
+        "-i",
+        "{def}/test-1s.y4m",
+        "-b",
+        "{tmp}/maison-probe-svt.ivf",
+        "--preset",
+        "12"
+      ],
+      "timeoutSec": 60,
+      "expect": "Total Encoding Time",
+      "explain": "(?i)((?:error|cannot|can't|unable|failed)[^\\n]*)"
+    }
+  }
+}

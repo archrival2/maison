@@ -1,0 +1,41 @@
+[
+    {
+        "gpu": 0,
+        "asic": {
+            "market_name": "AMD Instinct MI300X VF",
+            "vendor_id": "0x1002",
+            "vendor_name": "Advanced Micro Devices Inc. [AMD/ATI]",
+            "subvendor_id": "0x1002",
+            "device_id": "0x74b5",
+            "subsystem_id": "0x74a1",
+            "rev_id": "0x00",
+            "asic_serial": "0x0000000000000000",
+            "oam_id": 7,
+            "num_compute_units": 304,
+            "target_graphics_version": "gfx942"
+        },
+        "bus": {
+            "bdf": "0000:00:00.0",
+            "max_pcie_width": 16,
+            "max_pcie_speed": {
+                "value": 32,
+                "unit": "GT/s"
+            },
+            "pcie_interface_version": "Gen 5",
+            "slot_type": "OAM"
+        },
+        "vram": {
+            "type": "HBM",
+            "vendor": "UNKNOWN",
+            "size": {
+                "value": 196288,
+                "unit": "MB"
+            },
+            "bit_width": 8192,
+            "max_bandwidth": {
+                "value": 5325,
+                "unit": "GB/s"
+            }
+        }
+    }
+]

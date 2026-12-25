@@ -1,0 +1,60 @@
+// macOS apps: `maison apple-app PATH` builds a Swift package's executable as a .app for each architecture asked
+// for (arm64, x86_64, universal), each on a Mac that proved it can (the apple tool's probes; no machine named), signs
+// it (ad-hoc, or with a Developer ID from that Mac's keychain) and puts it in a disk image that is mounted and checked.
+{
+  "$schema": "../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "plugin",
+  "name": "apple-app",
+  "description": "Build a Swift package as a signed macOS .app, in a checked .dmg, for each architecture asked for, on a Mac that can build it.",
+  "expose": {
+    "command": "apple-app",
+    "summary": "Build a signed macOS app and .dmg from a Swift package on a Mac in the pool",
+    "description": "Build a Swift package's executable as a macOS .app (archs: arm64, x86_64 or universal; default arm64, as x86_64 is deprecated for current macOS SDKs) on a Mac whose Command Line Tools proved they build that architecture, no machine named. The app is signed (sign: adhoc by default, or developer-id with a Developer ID Application identity from that Mac's login keychain, hardened runtime) and its signature checked; with format dmg (the default) it is put in a disk image with an Applications link, which is verified, mounted read-only and checked to hold the same signed app. An architecture no Mac can build is refused up front, with why per machine. Notarization is not done (it needs the owner's Apple account).",
+    "out": "app"
+  },
+  "idempotent": true,
+  "tool": "apple",
+  "params": {
+    "archs": {
+      "type": "enum",
+      "list": true,
+      "values": ["universal", "arm64", "x86_64"],
+      "default": "arm64",
+      "needs": { "universal": "universal", "arm64": "arm64", "x86_64": "x86_64" },
+      "description": "The architectures to build, comma-separated (each is its own app)"
+    },
+    "package": { "type": "string", "pattern": "^[\\w./-]+$", "default": ".", "description": "The folder with Package.swift, from the folder given (default: that folder)" },
+    "product": { "type": "string", "pattern": "^[\\w.-]+$", "description": "The executable product (default: the package's one executable)" },
+    "name": { "type": "string", "pattern": "^[\\w][\\w .-]{0,63}$", "description": "The app's name (default: the product's)" },
+    "bundle_id": { "type": "string", "pattern": "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$", "description": "The bundle identifier, reverse-DNS (default: local.maison.NAME)" },
+    "version": { "type": "string", "pattern": "^\\d+(\\.\\d+){0,2}$", "default": "1.0", "description": "The app's version" },
+    "sign": { "type": "enum", "values": ["adhoc", "developer-id"], "default": "adhoc", "needs": { "developer-id": "developer-id" }, "description": "adhoc, or developer-id: a Developer ID Application identity in the Mac's keychain (hardened runtime)" },
+    "identity": { "type": "string", "pattern": "^[\\w .,()@-]{1,128}$", "description": "With sign developer-id: which identity, by (part of) its name, when the keychain has several" },
+    "format": { "type": "enum", "values": ["dmg", "app"], "default": "dmg", "needs": { "dmg": "dmg" }, "description": "dmg: the app in a checked disk image too; app: the .app only" }
+  },
+  "split": {
+    "by": ["list"],
+    "param": "archs",
+    "unit": "architecture",
+    "units": "architectures",
+    "repo": true,
+    "perSlot": 1,
+    "sameBuild": false
+  },
+  "command": [
+    "build", "--arch", "{archs}", "--package", "{package}", "--version", "{version}", "--sign", "{sign}",
+    { "if": "product", "then": ["--product", "{product}"] },
+    { "if": "name", "then": ["--name", "{name}"] },
+    { "if": "bundle_id", "then": ["--bundle-id", "{bundle_id}"] },
+    { "if": "identity", "then": ["--identity", "{identity}"] },
+    { "if": "format", "is": "dmg", "then": ["--dmg"] },
+    "--out", "{out}"
+  ],
+  "outputs": { "globs": ["**"] },
+  "remark": { "label": "app", "match": "^maison-apple: (?<state>built) (?<why>.+)\\s*$" },
+  "failures": [
+    { "match": "maison-apple: (?<err>swift build for \\S+ failed.*)$", "kind": "input", "message": "{err}" }
+  ],
+  "timeoutSec": 3600
+}

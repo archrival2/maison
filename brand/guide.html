@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maison logo guide</title>
+<style>
+@font-face { font-family: "Instrument Sans"; src: url("../packages/coordinator/static/fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: #141414; font: 17px/1.5 "Instrument Sans", system-ui, sans-serif; }
+header { background: #f4c21f; padding: 110px 8% 100px; }
+header img { display: block; width: min(100%, 1000px); }
+main { display: grid; grid-template-columns: repeat(2, 1fr); gap: 60px 7%; padding: 70px 8% 90px; }
+h2 { font-size: 21px; line-height: 1.3; margin: 0 0 10px; }
+p { margin: 0 0 12px; max-width: 34em; }
+code { font-size: 15px; }
+.row { display: flex; align-items: flex-end; gap: 22px; margin: 20px 0; flex-wrap: wrap; }
+.chip { height: 96px; flex: 1; min-width: 130px; padding: 12px; display: flex; align-items: flex-end; font-size: 15px; }
+.on { flex: 1; min-width: 200px; padding: 34px 26px; display: flex; }
+.on img { width: 100%; }
+.space { display: inline-block; border: 1px dashed #777; padding: 19px; margin: 20px 0; }
+.space img { display: block; width: 330px; outline: 1px dashed #bbb; }
+@media (max-width: 760px) { main { grid-template-columns: 1fr; } header { padding: 60px 8%; } .space img { width: 100%; } }
+</style>
+<header><img src="maison.svg" alt="Maison"></header>
+<main>
+<section>
+<h2>The logo</h2>
+<p>The letters look like cut paper. The edges are meant to be uneven, the A and I to touch, and the O to be in two pieces. Don't straighten, retype or respace them.</p>
+<p>Use <code>maison.svg</code> in black, or <code>maison-white.svg</code> on black and dark photos.</p>
+<div class="row"><div class="on" style="background:#f4c21f"><img src="maison.svg" alt=""></div><div class="on" style="background:#141414"><img src="maison-white.svg" alt=""></div></div>
+</section>
+<section>
+<h2>The icon</h2>
+<p>The O on its own, in black on yellow. Below 48 pixels, use <code>icon-small.svg</code>, which has a wider snip.</p>
+<div class="row"><img src="icon.svg" width="150" alt="Icon"><img src="icon.svg" width="64" alt=""><img src="icon-small.svg" width="32" alt=""><img src="icon-small.svg" width="16" alt=""></div>
+</section>
+<section>
+<h2>Colours</h2>
+<p>Black on yellow comes first. White is for pages people read. Don't put white text on yellow, or yellow text on white.</p>
+<div class="row"><div class="chip" style="background:#f4c21f">Yellow<br>#F4C21F</div><div class="chip" style="background:#141414;color:#fff">Black<br>#141414</div><div class="chip" style="background:#fff;border:1px solid #ccc">White<br>#FFFFFF</div></div>
+</section>
+<section>
+<h2>Space and size</h2>
+<p>Keep a gap around the logo at least as wide as its I. Don't show it narrower than 80 pixels: use the icon there.</p>
+<div class="space"><img src="maison.svg" alt=""></div>
+</section>
+<section>
+<h2>Text</h2>
+<p>Instrument Sans, which the dashboard already uses. In a sentence the name is written Maison, not MAISON.</p>
+</section>
+<section>
+<h2>What to say</h2>
+<p>Maison lets you use all the computers in your house from the one you're sitting at.</p>
+<p>It can split a Blender render or a video encode across them, or run your tests on Windows, macOS and Linux at the same time.</p>
+</section>
+</main>
+</html>

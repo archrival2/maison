@@ -1,0 +1,45 @@
+// LoRA fine-tuning of a small language model: a data file of examples in, a LoRA adapter out, on one machine
+// with the lora tool. The base model is a folder on that machine (nothing is downloaded), or "tiny": a small model
+// made on the spot with random weights, for trying the plugin out. Everything specific to it is in this folder and
+// plugins/tools/lora. The format is described in docs/file-format.md.
+{
+  "$schema": "../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "plugin",
+  "name": "lora-train",
+  "description": "Fine-tune a small language model with LoRA: JSON-lines examples in, an adapter (adapter_model.safetensors, adapter_config.json) and the loss at each step out. The base model is a folder on the machine (Hugging Face format; nothing is downloaded) or \"tiny\" to try it out.",
+  "expose": {
+    "command": "lora",
+    "summary": "LoRA fine-tuning of a small language model",
+    "description": "Train a LoRA adapter on a machine with PyTorch, transformers and peft (the lora tool). Give a .jsonl file of examples ({\"text\": ...}, or {\"prompt\": ..., \"completion\": ...}) and the base model: a folder on the machine in Hugging Face format (never downloaded), or tiny (a small model with random weights, to try it out). The result is adapter/ and train.json (the loss at each step); the job fails when the loss is not lower at the end than at the start.",
+    "positional": "data",
+    "out": "lora"
+  },
+  "idempotent": true,
+  "tool": "lora",
+  "needs": ["lora:train"],
+  "params": {
+    "data": { "type": "file", "ext": [".jsonl"], "required": true, "description": "The examples, one JSON object a line: {\"text\": ...} or {\"prompt\": ..., \"completion\": ...}" },
+    "model": { "type": "string", "pattern": "^[^\\0\"]{1,300}$", "default": "tiny", "description": "The base model: a folder on the machine (Hugging Face format), or tiny" },
+    "steps": { "type": "int", "min": 1, "max": 100000, "default": 60, "description": "Training steps" },
+    "rank": { "type": "int", "min": 1, "max": 256, "default": 8, "description": "LoRA rank" },
+    "alpha": { "type": "int", "min": 1, "max": 1024, "default": 16, "description": "LoRA alpha (scaling)" },
+    "lr": { "type": "number", "min": 0.000001, "max": 1, "default": 0.001, "description": "Learning rate" },
+    "batch": { "type": "int", "min": 1, "max": 512, "default": 4, "description": "Examples per step" },
+    "max_len": { "type": "int", "min": 8, "max": 32768, "default": 256, "description": "The most tokens of an example" },
+    "seed": { "type": "int", "min": 0, "max": 2147483647, "default": 1, "description": "Random seed" },
+    "device": { "type": "enum", "values": ["auto", "cpu", "cuda", "mps"], "default": "auto", "description": "Where it trains: auto is the GPU for a real model (CUDA, then Apple's), the CPU for tiny" }
+  },
+  "command": ["{def}/../tools/lora/lora.py", "--data", "{data}", "--out", "{out}", "--model", "{model}", "--steps", "{steps}", "--rank", "{rank}", "--alpha", "{alpha}", "--lr", "{lr}", "--batch", "{batch}", "--max-len", "{max_len}", "--seed", "{seed}", "--device", "{device}"],
+  "outputs": { "globs": ["**"] },
+  "progress": { "fraction": "^MAISON_STEP (?<done>\\d+)/(?<total>\\d+)" },
+  "note": "^MAISON_NOTE (?<note>.+)$",
+  "failures": [
+    { "match": "^MAISON_INPUT (?<why>.+)$", "kind": "input", "message": "{why}" },
+    { "match": "^MAISON_MACHINE (?<why>.+)$", "kind": "machine", "message": "{why}" },
+    { "match": "^MAISON_MISSING (?<why>.+)$", "kind": "machine", "message": "this Python lacks {why}" },
+    { "match": "^MAISON_FAILED (?<why>.+)$", "kind": "input", "message": "{why}" },
+    { "match": "(?i)CUDA out of memory|MPS backend out of memory", "kind": "machine", "message": "the GPU ran out of memory: {0}" }
+  ],
+  "timeoutSec": 7200
+}

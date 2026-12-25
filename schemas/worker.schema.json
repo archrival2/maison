@@ -1,0 +1,330 @@
+{
+  "title": "Maison worker.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "coordinatorUrl": {
+      "description": "Leave out to find the coordinator on the LAN (mDNS)",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9+.-]*:\\/\\/"
+    },
+    "enrollmentToken": {
+      "description": "This worker's key (from a join code, pairing approval, or the coordinator's enrollment token); only needed when the coordinator requires keys",
+      "type": "string"
+    },
+    "pairingSecret": {
+      "description": "Kept while this worker waits for approval on the coordinator; removed once it has its own key",
+      "type": "string"
+    },
+    "pairingNonce": {
+      "description": "The coordinator's part of the code shown for that request; kept and removed with pairingSecret",
+      "type": "string"
+    },
+    "pairing": {
+      "description": "Ask to join when the key is missing or refused (default true)",
+      "type": "boolean"
+    },
+    "coordinatorPin": {
+      "description": "The coordinator's key pin (SHA-256 of its CA's public key, base64), kept when this worker joined; a coordinator presenting another key is refused",
+      "type": "string"
+    },
+    "coordinatorCa": {
+      "description": "The coordinator's CA certificate (PEM), kept with the pin; refreshed automatically when it changes with the same key",
+      "type": "string"
+    },
+    "workerId": {
+      "description": "Default: the host name",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][\\w.-]{0,62}$"
+    },
+    "labels": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "maxConcurrentJobs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 256
+    },
+    "minDiskFreeMB": {
+      "description": "Refuse jobs below this much free disk; a job is placed here only when its inputs and outputs fit beyond it (default 2048)",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "sharedFolders": {
+      "description": "Folders a job may read a file from in place, read-only, instead of uploading it: `maison ffmpeg --worker <this worker> -i worker:D:/Videos/film.mkv ...`. Only files inside these; such a job runs only here",
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "keepFailedJobDirs": {
+      "type": "boolean"
+    },
+    "warmWorkspaces": {
+      "type": "boolean"
+    },
+    "cacheMaxMB": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "dotnetNodeReuse": {
+      "type": "boolean"
+    },
+    "llmUrls": {
+      "description": "Model servers at these URLs (an engine's default address is that engine; others use the generic profile). Kept for older files; llmServers says more",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9+.-]*:\\/\\/"
+      }
+    },
+    "llmModel": {
+      "description": "The model to use on this machine's servers when the engine can't say which is loaded",
+      "type": "string"
+    },
+    "llmDetect": {
+      "description": "Look for the known engines on their default ports (default true)",
+      "type": "boolean"
+    },
+    "llmServers": {
+      "description": "Model servers to look for besides the default ports, e.g. { engine: llamacpp } or { url: http://127.0.0.1:9000/v1 }",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "engine": {
+            "description": "An engine profile; with no url, it is looked for on its default port (e.g. llamacpp, vllm)",
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9+.-]*:\\/\\/"
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "probes": {
+      "description": "Facts to probe at start, for jobs' needs",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fact": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string"
+          },
+          "regex": {
+            "type": "string"
+          },
+          "timeoutSec": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "fact",
+          "command"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "tools": {
+      "description": "Tool installs to add by path, by tool name",
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "description": "A name to ask for it by, e.g. \"blender@nightly\"",
+              "type": "string"
+            },
+            "preferred": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "findTools": {
+      "type": "boolean"
+    },
+    "sharesHardwareWith": {
+      "description": "The worker whose machine this one runs on (WSL, a container or a VM): they share one machine's slots, and that worker doesn't count this one's VM as other programs while it runs Maison jobs",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+    },
+    "probeCapabilities": {
+      "type": "boolean"
+    },
+    "definitions": {
+      "description": "More folders of tool and plugin definitions",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "maxGpuJobs": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "maxEncoderSessions": {
+      "description": "Hardware video encoder sessions the GPU allows at once (NVENC on GeForce: 8); default 8",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 64
+    },
+    "placement": {
+      "description": "\"on-request\": only jobs pinned to this worker (--worker), never others, even ones no other worker could run (a laptop someone works on); \"paused\": no new jobs at all (running ones finish)",
+      "type": "string",
+      "enum": [
+        "any",
+        "on-request",
+        "paused"
+      ]
+    },
+    "measureDisks": {
+      "description": "Measure the disks' speed for a few seconds while idle, weekly (default true; never while placement is on-request or paused: labels only)",
+      "type": "boolean"
+    },
+    "assetCacheMB": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "assetCacheDays": {
+      "type": "number",
+      "minimum": 0
+    },
+    "backOff": {
+      "type": "object",
+      "properties": {
+        "thresholdPct": {
+          "default": 30,
+          "description": "Other programs' CPU or GPU load (%) above which this machine takes no new pieces",
+          "type": "number",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "windowSec": {
+          "default": 60,
+          "description": "The load is averaged over this many seconds",
+          "type": "number",
+          "minimum": 1,
+          "maximum": 3600
+        },
+        "resumeSec": {
+          "default": 120,
+          "description": "Pieces resume after the average has stayed below the threshold this long",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3600
+        },
+        "inUseMin": {
+          "description": "Also take no new pieces while someone has used this machine (keyboard or mouse) within this many minutes (off unless set)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1440
+        }
+      },
+      "additionalProperties": false
+    },
+    "jobEnv": {
+      "description": "Jobs and tool probes get only a short list of the worker's environment variables (PATH, temp folders, locale, GPU selection...), plus these; never MAISON_* or BUILDMESH_*",
+      "type": "object",
+      "properties": {
+        "pass": {
+          "default": [],
+          "description": "More environment variables plugin jobs and probes get from the worker, e.g. [\"OCIO\", \"MY_TOOL_*\"]",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*\\*?$"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "sandbox": {
+      "description": "false: this machine runs no sandboxed jobs or agents, even if it could",
+      "type": "boolean",
+      "const": false
+    },
+    "sandboxReadable": {
+      "description": "More of the home folder sandboxed jobs may read (~ allowed), e.g. a toolchain installed there that isn't on PATH. The rest of home is empty to them",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "agents": {
+      "description": "AI coding agents: the CLI's path when it isn't on PATH or in its installer's usual folder (~/.local/bin, npm's), or false to never offer it. Offered only once it prints its version and says it is signed in",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "enum": [
+          "claude",
+          "codex",
+          "copilot"
+        ]
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "boolean",
+            "const": false
+          }
+        ]
+      }
+    },
+    "jobAccounts": {
+      "description": "No longer supported: a worker with it doesn't start",
+      "not": {}
+    }
+  }
+}

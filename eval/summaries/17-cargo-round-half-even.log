@@ -1,0 +1,35 @@
+   Compiling ledger-core v0.4.0 (/work/ledger-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.08s
+     Running unittests src/lib.rs (target/debug/deps/ledger_core-5f0c2a1e9b3d4c77)
+
+running 12 tests
+test money::tests::loads_header_when_empty ... ok
+test money::tests::adds_line_when_empty ... ok
+test money::tests::loads_line_when_empty ... ok
+test money::tests::adds_header_when_empty ... ok
+test money::tests::validates_item_when_empty ... ok
+test money::tests::rounds_half_to_even ... FAILED
+test money::tests::adds_item_when_empty ... ok
+test money::tests::validates_header_when_empty ... ok
+test money::tests::loads_item_when_empty ... ok
+test money::tests::validates_line_when_empty ... ok
+test money::tests::saves_item_when_empty ... ok
+test money::tests::loads_order_when_empty ... ok
+
+failures:
+
+---- money::tests::rounds_half_to_even stdout ----
+
+thread 'money::tests::rounds_half_to_even' panicked at src/money.rs:88:9:
+assertion `left == right` failed
+  left: 3
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    money::tests::rounds_half_to_even
+
+test result: FAILED. 11 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `--lib`

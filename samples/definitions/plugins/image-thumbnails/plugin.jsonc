@@ -1,0 +1,37 @@
+// Thumbnails of many images, spread across the pool: `maison thumbnails --files photos/ --size 320x320`.
+// The worked example of docs/plugins.md.
+{
+  "$schema": "../../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "plugin",
+  "name": "image-thumbnails",
+  "description": "Make a thumbnail of each image in a list or folder, the images spread across the pool.",
+  "expose": {
+    "command": "thumbnails",
+    "summary": "Thumbnails of many images across the pool",
+    "description": "Make a thumbnail of each image (a list of files or a folder), fitting within --size and written as JPEG, PNG or WebP with the input's name. When it has passed, call fetch_artifacts with the id to get them.",
+    "out": "thumbnails"
+  },
+  "idempotent": true,
+  "tool": "magick",
+  "needs": ["magick:resize"],
+  "params": {
+    "size": { "type": "string", "pattern": "^\\d{1,4}x\\d{1,4}$", "default": "320x320", "description": "The box each thumbnail fits in, e.g. 320x320" },
+    "format": {
+      "type": "enum",
+      "values": ["jpg", "png", "webp"],
+      "default": "jpg",
+      "needs": { "webp": "webp" },
+      "description": "The thumbnails' format"
+    },
+    "quality": { "type": "int", "min": 1, "max": 100, "default": 85, "description": "JPEG and WebP quality" }
+  },
+  // One image per run; each machine fetches only its own images. Any ImageMagick may take some (sameBuild false).
+  "split": { "by": ["files"], "unit": "image", "units": "images", "each": true, "sameBuild": false, "inputs": "piece", "pieceSec": 20, "perSlot": 8 },
+  "command": ["{input}", "-auto-orient", "-thumbnail", "{size}", "-strip", "-quality", "{quality}", "{out}/{stem}.{format}"],
+  "outputs": { "globs": ["**"] },
+  "failures": [
+    { "match": "no decode delegate for this image format", "kind": "input", "message": "not an image ImageMagick can read: {0}" }
+  ],
+  "timeoutSec": 1800
+}

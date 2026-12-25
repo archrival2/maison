@@ -1,0 +1,17 @@
+#!/bin/sh
+# Maison in Applications. It opens setup in the browser, which offers the dashboard on a Mac that is set up. Setup runs
+# in the user's own login shell, whose PATH has their Node and coding agents. This script ends at once, so opening
+# Maison again starts it again; setup itself then goes back to the page it has open.
+root=$(cd "$(dirname "$0")/../../../.." && pwd)
+root=${root%/}
+case $(basename "${SHELL:-zsh}") in bash | zsh | fish) shell=$SHELL ;; *) shell=/bin/zsh ;; esac
+log="$HOME/Library/Logs/Maison/setup.log"
+mkdir -p "$(dirname "$log")"
+set -m # a process group of its own: macOS ends an app's group with the app
+(
+  "$shell" -lic "exec '$root/usr/local/bin/maison' setup --browser" </dev/null >"$log" 2>&1 && exit 0
+  osascript -e 'on run argv' -e 'display alert "Maison setup stopped" message (item 1 of argv) as critical' -e 'end run' \
+    "$(grep -v '^[[:space:]]*$' "$log" | tail -n 4)
+
+Log: $log" >/dev/null 2>&1
+) &

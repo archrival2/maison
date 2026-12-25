@@ -1,0 +1,27 @@
+// Rust with cargo. cargo-nextest runs the tests when it's installed, and cargo test then the documentation tests
+// (nextest.mjs): nextest never runs those. The target folder stays in the project, so a
+// warm workspace keeps it; the registry and downloaded crates are in the worker's cache.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "adapter",
+  "name": "rust",
+  "description": "Rust with cargo (and cargo-nextest when present)",
+  // Hosts a sandboxed job may reach: the package registries.
+  "network": ["crates.io", "index.crates.io", "static.crates.io"],
+  "detect": {
+    "versions": { "run": "cargo --version" },
+    "tools": { "nextest": { "run": "cargo nextest --version" } }
+  },
+  "infer": { "priority": 30, "markers": [{ "file": "^Cargo\\.toml$" }] },
+  "actions": {
+    "build": { "steps": [{ "name": "build", "run": ["cargo build"] }] },
+    "test": {
+      "steps": [{ "name": "test", "run": [{ "if": "tool.nextest", "then": ["{ownNode:q} {adapterDir:q}/nextest.mjs", { "if": "shards", "then": ["--partition count:{shard}/{shards}"] }], "else": ["cargo test --no-fail-fast"] }] }]
+    }
+  },
+  "env": { "CARGO_HOME": "{cache}/cargo", "CARGO_TERM_COLOR": "never" },
+  "caches": ["cargo"],
+  // --shards N: cargo-nextest splits the tests itself (plain cargo test can't).
+  "shard": { "unit": "part", "partition": true, "needs": "nextest" }
+}

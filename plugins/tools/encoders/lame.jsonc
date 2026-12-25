@@ -1,0 +1,45 @@
+// LAME, the MP3 encoder: found on PATH and in the usual folders; see plugins/tools/encoders/README.md.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "lame",
+  "description": "LAME, the MP3 encoder, run as a standalone program. Counts as an encoder only after a 1-second test encode passed.",
+  "find": {
+    "names": [
+      "lame"
+    ],
+    "windows": [
+      "%ProgramFiles%\\lame\\lame.exe",
+      "%SystemDrive%\\Users\\*\\scoop\\apps\\lame\\current\\lame.exe",
+      "%ProgramData%\\chocolatey\\bin\\lame.exe"
+    ],
+    "macos": [
+      "/opt/homebrew/bin/lame",
+      "/usr/local/bin/lame"
+    ],
+    "linux": [
+      "/usr/bin/lame",
+      "/usr/local/bin/lame"
+    ]
+  },
+  "version": {
+    "args": [
+      "--version"
+    ],
+    "timeoutSec": 30,
+    "match": "LAME .*?version (?<version>\\d+(?:\\.\\d+)*)"
+  },
+  "capabilities": {
+    "mp3": {
+      "description": "encodes MP3: a 1-second test encode passed",
+      "args": [
+        "{def}/test-1s.wav",
+        "{tmp}/maison-probe.mp3"
+      ],
+      "timeoutSec": 60,
+      "expect": "(?i)ReplayGain|LAME Tag",
+      "explain": "(?i)((?:error|cannot|can't|unable|failed)[^\\n]*)"
+    }
+  }
+}

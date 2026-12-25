@@ -1,0 +1,7 @@
+{
+  "failing": [
+    "compile"
+  ],
+  "rootCause": "Account.cs uses the misspelled name 'balanse', so the project does not compile.",
+  "keyLocation": "src/Ledger/Account.cs:42"
+}

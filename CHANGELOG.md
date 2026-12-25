@@ -1,0 +1,46 @@
+# Changelog
+
+This page is for anyone updating Maison. It lists what changed in each version, newest first. Versions follow
+semantic versioning, with 0.x versions until 1.0.
+
+## 0.3.0 (2026-12-25)
+
+The first public release. It has these features:
+
+- `maison run` builds and tests a git repository on another machine of your pool, and prints the verdict with the
+  failing tests. Uncommitted changes are included, and your branch and files aren't touched.
+- One run can cover Windows, macOS and Linux at once, with `--all-os`, and gives one result.
+- A slow test suite, or one command over many values, is split across the machines.
+- Plugins split bigger work: Blender renders, audio and video encodes, screenshots, LoRA fine-tuning, mutation tests,
+  container images, and Godot, .NET and macOS app builds. You can write your own.
+- Your own Python, JavaScript or shell script can run over many files on all your machines. `maison plugin new` writes a
+  first one that works, and `maison plugin check` finds its mistakes.
+- Coding agents use the pool through MCP. Setup connects Claude, Codex, GitHub Copilot, Grok Build, Antigravity, Qwen
+  Code, Kimi Code and opencode.
+- Claude Code, Codex and GitHub Copilot can work on the pool's machines: ask, review, patch, or compete on a fix. You
+  can also start a session on a machine from the dashboard, and answer its questions there.
+- The dashboard shows what runs, what failed and why, and what each machine is doing. Its Settings page changes the
+  pool's settings, and an icon in the menu bar, the top bar or on the taskbar shows the pool's state.
+- Local model servers on your machines, such as Ollama and LM Studio, can summarize failed jobs, and answer through one
+  OpenAI-compatible address.
+- Jobs can ask for a GPU, a tool or a version of it, and go to the best machine that has it.
+- Schedules run jobs every night, on each new commit or from a webhook.
+- Installers for Windows, macOS and Linux open setup in the browser. Another machine joins when you approve it on the
+  dashboard and the codes match.
+- A computer can join only to send jobs, with nothing running on it.
+- Opening Maison again shows one page for that machine: when it runs jobs, its AI apps, its projects, its files and its
+  health. It can leave the pool or delete Maison's data from there too.
+- Every machine and person has a key of its own, with only the rights it needs, over HTTPS.
+- Jobs can run in a sandbox on macOS and Linux, and so can the jobs of repositories you haven't trusted. Turn that on
+  on the Settings page. Windows has no sandbox.
+- The dashboard updates every machine with one button. A machine on which the new version doesn't start goes back by
+  itself.
+- The pool can back itself up every night, with a passphrase.
+
+## 0.2.0 (test builds only)
+
+This version was never released. What it added is in 0.3.0.
+
+## 0.1.0 (the builds before 0.2.0, as buildmesh)
+
+Maison was called buildmesh before 0.2.0, and was never released under that name.

@@ -1,0 +1,7 @@
+{
+  "failing": [
+    "Shipping.Tests.LabelTests.Print_UsesBillingAddressWhenNoShippingAddress"
+  ],
+  "rootCause": "AddressFormatter.Format dereferences a null address when the order has no shipping address.",
+  "keyLocation": "src/Shipping/AddressFormatter.cs:31"
+}

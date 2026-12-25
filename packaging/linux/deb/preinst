@@ -1,0 +1,7 @@
+#!/bin/sh
+# maison preinst: before an upgrade replaces the files, keep the old version's manifest as previous.json. `maison setup`
+# and `maison version --changes` say with it which version was replaced, and what is new since.
+set -e
+OPT="${DPKG_ROOT:-}/opt/maison"
+if [ "$1" = upgrade ] && [ -f "$OPT/manifest.json" ]; then cp "$OPT/manifest.json" "$OPT/previous.json"; fi
+exit 0

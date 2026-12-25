@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Maison MSI (packaging/README.md, "The Windows MSI"). build-msi.mjs passes Tree, MsiVersion and Channel,
+     and writes the fragment with the Node rule (Generated). -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <?if $(Channel) = "release"?>
+  <?define UpgradeCode = "CA316666-D5F3-4A99-86C2-F542B4BD379C"?>
+  <?define Title = "Maison"?>
+  <?else?>
+  <?define UpgradeCode = "932A89ED-26E1-4388-A0E1-A82892115B61"?>
+  <?define Title = "Maison (test build)"?>
+  <?endif?>
+  <Package Name="$(Title)" Manufacturer="Maison" Version="$(MsiVersion)" UpgradeCode="$(UpgradeCode)" Scope="perMachine" Language="1033" Compressed="yes">
+    <SummaryInformation Description="$(Title) $(MsiVersion)" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer version of Maison is installed. Remove it before installing this version." />
+    <?if $(Channel) = "release"?>
+    <!-- A release removes any test build. -->
+    <Upgrade Id="932A89ED-26E1-4388-A0E1-A82892115B61">
+      <UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" Property="MAISON_TEST_BUILDS" />
+    </Upgrade>
+    <?endif?>
+    <MediaTemplate EmbedCab="yes" />
+
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <!-- The Node rule and its check, generated from packages/shared's node-check by build-msi.mjs. -->
+    <PropertyRef Id="MAISON_NODE_RULE" />
+    <PropertyRef Id="MAISON_NODE_CHECK" />
+    <!-- This build, and the changelog's entries, for the window in an update. -->
+    <PropertyRef Id="MAISON_BUILD" />
+    <PropertyRef Id="MAISON_CHANGES" />
+    <!-- Public properties for an unattended install (each maps to a key of maison setup's answers file). -->
+    <Property Id="MAISON_ROLE" Secure="yes" />
+    <Property Id="MAISON_URL" Secure="yes" />
+    <Property Id="MAISON_JOIN_CODE" Secure="yes" Hidden="yes" />
+    <Property Id="MAISON_DATA" Secure="yes" />
+    <Property Id="MAISON_WORK" Secure="yes" />
+    <Property Id="MAISON_FINGERPRINT" Secure="yes" />
+    <Property Id="MAISON_PORT" Secure="yes" />
+    <Property Id="MAISON_RUN_AS_SYSTEM" Secure="yes" />
+    <Property Id="MAISON_ANSWERS" Secure="yes" />
+    <Property Id="MAISON_INSTALL_PREREQS" Secure="yes" />
+    <Property Id="MAISON_REMOVE_DATA" Secure="yes" />
+    <Property Id="MAISON_NODE_EXE" Secure="yes" />
+    <Property Id="MAISON_PREREQS_OK" Secure="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Maison">
+        <Directory Id="INDICATORFOLDER" Name="indicator" />
+      </Directory>
+    </StandardDirectory>
+    <ComponentGroup Id="Tree" Directory="INSTALLFOLDER">
+      <Files Include="!(bindpath.tree)\**" />
+    </ComponentGroup>
+    <!-- The tray app. maison setup starts it, for a user who turns it on. -->
+    <ComponentGroup Id="Indicator" Directory="INDICATORFOLDER">
+      <Files Include="!(bindpath.indicator)\**" />
+    </ComponentGroup>
+    <Component Id="PathEntry" Directory="INSTALLFOLDER" Guid="80872278-1D09-4A41-A396-C21BF419005F">
+      <Environment Id="MaisonPath" Name="PATH" Value="[INSTALLFOLDER]bin" Part="last" Action="set" System="yes" Permanent="no" />
+      <RegistryValue Root="HKLM" Key="SOFTWARE\Maison" Name="InstallPath" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+    </Component>
+    <Component Id="Launcher" Directory="INSTALLFOLDER" Guid="6E1E6B0E-3B0C-4C39-9C55-0E2B7D0C7F51">
+      <File Id="MaisonExe" Source="$(Launcher)" KeyPath="yes" />
+      <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Maison" Description="Maison setup and dashboard" WorkingDirectory="INSTALLFOLDER" Icon="MaisonIcon.exe" Advertise="yes" />
+    </Component>
+    <!-- Windows wants an icon of a shortcut named like the program it opens; the file is an .ico all the same. -->
+    <Icon Id="MaisonIcon.exe" SourceFile="maison.ico" />
+    <Property Id="ARPPRODUCTICON" Value="MaisonIcon.exe" />
+    <Feature Id="Main" Title="Maison" Level="1">
+      <ComponentRef Id="Launcher" />
+      <ComponentGroupRef Id="Tree" />
+      <ComponentGroupRef Id="Indicator" />
+      <ComponentRef Id="PathEntry" />
+    </Feature>
+
+    <!-- Custom actions (actions/Actions.cs). -->
+    <Binary Id="MaisonActions" SourceFile="$(Actions)" />
+    <CustomAction Id="FindPrereqs" BinaryRef="MaisonActions" DllEntry="FindPrereqs" Execute="immediate" Return="check" />
+    <CustomAction Id="InstallPrereqs" BinaryRef="MaisonActions" DllEntry="InstallPrereqs" Execute="immediate" Return="check" />
+    <CustomAction Id="PrepareDeferred" BinaryRef="MaisonActions" DllEntry="PrepareDeferred" Execute="immediate" Return="check" />
+    <CustomAction Id="CloseIndicator" BinaryRef="MaisonActions" DllEntry="CloseIndicator" Execute="immediate" Return="ignore" />
+    <CustomAction Id="StartIndicator" Directory="INSTALLFOLDER" ExeCommand="&quot;[INDICATORFOLDER]MaisonIndicator.exe&quot;" Execute="deferred" Impersonate="yes" Return="asyncNoWait" />
+    <CustomAction Id="MaisonStopServices" BinaryRef="MaisonActions" DllEntry="StopServices" Execute="deferred" Impersonate="no" Return="check" />
+    <!-- When the installation fails, after Windows Installer has put the old files back. -->
+    <CustomAction Id="MaisonStartAgain" BinaryRef="MaisonActions" DllEntry="StartServices" Execute="rollback" Impersonate="no" Return="ignore" />
+    <CustomAction Id="MaisonCheckManifest" BinaryRef="MaisonActions" DllEntry="CheckManifest" Execute="deferred" Impersonate="no" Return="check" />
+    <CustomAction Id="MaisonStartServices" BinaryRef="MaisonActions" DllEntry="StartServices" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="MaisonRunAnswers" BinaryRef="MaisonActions" DllEntry="RunAnswers" Execute="deferred" Impersonate="no" Return="check" HideTarget="yes" />
+    <CustomAction Id="MaisonRemoveServices" BinaryRef="MaisonActions" DllEntry="RemoveServices" Execute="deferred" Impersonate="no" Return="ignore" />
+    <!-- The plain finish dialog's box: setup in the browser, as the user who ran the installer. -->
+    <CustomAction Id="RunSetup" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]Maison.exe&quot;" Return="asyncNoWait" Impersonate="yes" />
+    <!-- The installer's window (ui/). A quiet install never shows it. -->
+    <UI><EmbeddedUI Id="MaisonWindow" SourceFile="$(Window)" /></UI>
+
+    <!-- A quiet install stops when something is missing and says what to run, unless MAISON_INSTALL_PREREQS=1. -->
+    <Launch Condition="Installed OR REMOVE OR MAISON_PREREQS_OK" Message="[MAISON_MISSING]&#xD;&#xA;&#xD;&#xA;Or run this MSI with MAISON_INSTALL_PREREQS=1. It runs winget for each one and accepts the packages' and the winget source's agreements for you." />
+
+    <InstallUISequence>
+      <Custom Action="FindPrereqs" Before="LaunchConditions" Condition="NOT Installed" />
+    </InstallUISequence>
+    <InstallExecuteSequence>
+      <!-- The window has looked already, as the user: this part may run as SYSTEM, which has another PATH. -->
+      <Custom Action="FindPrereqs" Before="LaunchConditions" Condition="NOT MAISON_PREREQS_OK" />
+      <Custom Action="InstallPrereqs" After="FindPrereqs" Condition="NOT Installed AND NOT MAISON_PREREQS_OK AND MAISON_INSTALL_PREREQS = &quot;1&quot;" />
+      <Custom Action="PrepareDeferred" After="CostFinalize" />
+      <!-- Before Windows looks for programs that have the files open. -->
+      <Custom Action="CloseIndicator" Before="InstallValidate" />
+      <Custom Action="MaisonStartAgain" Before="MaisonStopServices" />
+      <Custom Action="MaisonStopServices" After="InstallInitialize" />
+      <Custom Action="MaisonRemoveServices" Before="RemoveFiles" Condition="REMOVE = &quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="MaisonCheckManifest" After="InstallFiles" Condition="NOT REMOVE" />
+      <Custom Action="MaisonStartServices" After="MaisonCheckManifest" Condition="NOT REMOVE" />
+      <!-- Never in a repair, which any user of the PC may start, with properties and a PATH of their own: this runs as
+           SYSTEM. For the same reason a repair gets no Node: the task's program stops by itself. -->
+      <Custom Action="MaisonRunAnswers" After="MaisonStartServices" Condition="NOT Installed AND NOT REMOVE" />
+      <!-- For the user who runs the installer, if they had it on. Another user's starts when they sign in. -->
+      <Custom Action="StartIndicator" After="MaisonRunAnswers" Condition="MAISON_INDICATOR_ON AND NOT REMOVE" />
+    </InstallExecuteSequence>
+
+    <SetProperty Id="MaisonStopServices" Value="INSTALLFOLDER=[INSTALLFOLDER];NODE=" After="PrepareDeferred" Sequence="execute" Condition="Installed AND REMOVE &lt;&gt; &quot;ALL&quot;" />
+
+    <UIRef Id="MaisonUI" />
+  </Package>
+</Wix>

@@ -1,0 +1,60 @@
+// Blender as a plugin: render the frames of a .blend file in pieces across every machine that can, and gather the
+// frames into one folder. Everything Blender-specific in Maison is in this folder and plugins/tools/blender.
+// The format is described in docs/file-format.md.
+{
+  "$schema": "../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "plugin",
+  "name": "blender-render",
+  "description": "Render frames of a .blend file with Blender, in pieces across every machine that can, and gather the frames into one folder.",
+  // `maison render scene.blend --frames 1-120` and the MCP tool "render".
+  "expose": {
+    "command": "render",
+    "summary": "Render frames of a Blender scene across the pool",
+    "description": "Render frames of a .blend file with Blender (e.g. frames 1-120). The file and the other files in its folder (textures, linked libraries) are sent by content hash, so a re-render after a change sends only the changed files. The frames are cut into small pieces that the pool hands to whichever suitable machine has room; there is no machine to choose. When it has passed, call fetch_artifacts with the id to bring all frames into one folder.",
+    "positional": "scene",
+    "out": "renders"
+  },
+  // A piece only writes its own frames: a copy of a late piece on an idle machine is harmless.
+  "idempotent": true,
+  "tool": "blender",
+  "params": {
+    "scene": { "type": "file", "required": true, "ext": [".blend"], "description": "The .blend file, as a path inside the files sent" },
+    "engine": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,39}$", "description": "Render engine (CYCLES, BLENDER_EEVEE, BLENDER_WORKBENCH); default: the scene's own" },
+    "device": {
+      "type": "enum",
+      "values": ["GPU", "OPTIX", "CUDA", "HIP", "ONEAPI", "METAL", "CPU"],
+      "default": "GPU",
+      "needs": { "OPTIX": "optix", "CUDA": "cuda", "HIP": "hip", "ONEAPI": "oneapi", "METAL": "metal" },
+      // Any vendor's GPU: the first of these the machine's probe passed.
+      "choose": { "GPU": ["OPTIX", "CUDA", "HIP", "ONEAPI", "METAL"] },
+      "gpu": ["OPTIX", "CUDA", "HIP", "ONEAPI", "METAL"],
+      "description": "Cycles device: GPU (OptiX where the machine's probe passed, else CUDA, HIP for AMD, oneAPI for Intel, Metal on a Mac), one of those by name, or CPU"
+    },
+    "format": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,19}$", "description": "Image format (PNG, OPEN_EXR, JPEG); default: the scene's own" }
+  },
+  // Frames as a range (-s/-e) or a list (-f); pieces of about 20 s once the time per frame is known.
+  "split": { "by": ["range", "list"], "unit": "frame", "units": "frames", "pieceSec": 20, "perSlot": 8 },
+  "command": [
+    "-b", "{scene}",
+    { "if": "engine", "then": ["-E", "{engine}"] },
+    "--python", "{def}/render.py",
+    "-o", "{out}/frame_####",
+    { "if": "format", "then": ["-F", "{format}"] },
+    { "split": { "range": ["-s", "{from}", "-e", "{to}", "-a"], "list": ["-f", "{items:,}"], "none": ["-a"] } },
+    "--", "{device}"
+  ],
+  "outputs": { "globs": ["**"], "perItem": true },
+  // Blender 4 prints "Saved: '…'"; Blender 5 prefixes log lines with "… | ".
+  "progress": { "item": "(?:^|\\| )Saved: '(.+)'" },
+  // "machine" failures move the piece to another worker (out of GPU memory, a broken driver); "input" ones fail the job.
+  "failures": [
+    { "match": "^MAISON_MISSING (?<file>.+)$", "kind": "input", "message": "the scene uses a file that was not sent (or is not where it looks): {file}" },
+    { "match": "^MAISON_NODEVICE (?<device>.+)$", "kind": "machine", "message": "no usable {device} device" },
+    { "match": "(?i)out of (gpu |device |video )?memory|cuMemAlloc|System is out of GPU", "kind": "gpu-memory", "message": "GPU out of memory: {0}" },
+    { "match": "(?i)CUDA error|OPTIX_ERROR|OptiX error|illegal address|device lost|failed to create (cuda|optix) context", "kind": "machine", "message": "GPU failure: {0}" }
+  ],
+  "timeoutSec": 21600,
+  // Free GPU memory a piece needs before the job's own peak has been measured.
+  "resources": { "gpuMemMB": 3072 }
+}

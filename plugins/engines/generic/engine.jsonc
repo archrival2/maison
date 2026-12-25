@@ -1,0 +1,11 @@
+// Any other OpenAI-compatible server, at a URL the owner gives. Nothing about it is known, so a model counts as
+// loaded only when the server's processes hold GPU memory and the model is pinned or the only one listed.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "engine",
+  "name": "generic",
+  "description": "Any OpenAI-compatible server at a URL given in config",
+  "probeByDefault": false,
+  "loaded": { "how": "gpu" }
+}

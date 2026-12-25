@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "platform": "linux",
+  "ramMB": 3890,
+  "wsl": false,
+  "files": {
+    "/sys/class/drm/card0/device/uevent": "DRIVER=virtio-mmio"
+  },
+  "exists": [],
+  "cmds": {}
+}

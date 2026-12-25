@@ -1,0 +1,2 @@
+#!/bin/sh
+FAKE_FFPROBE=1 exec node "$(dirname "$0")/ffmpeg.mjs" "$@"

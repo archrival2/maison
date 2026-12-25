@@ -1,0 +1,142 @@
+
+   • Packages in scope: a, b, c, d
+   • Running test in 4 packages
+   • Remote caching disabled, using shared worktree cache
+
+b:test: cache miss, executing 4613ab6338dc37b1
+d:test: cache miss, executing 0a2c06118089eeba
+a:test: cache miss, executing bfb085d846439b8e
+c:test: cache miss, executing 096ab0f3a356a07d
+c:test:
+c:test: > c@1.0.0 test
+c:test: > node --test
+c:test:
+b:test:
+b:test: > b@1.0.0 test
+b:test: > jest
+b:test:
+a:test:
+a:test: > a@1.0.0 test
+a:test: > jest
+a:test:
+d:test:
+d:test: > d@1.0.0 test
+d:test: > node --test
+d:test:
+c:test: ✔ c1 (0.739229ms)
+c:test: ✔ c2 (0.135257ms)
+d:test: ✖ d1 (0.771646ms)
+d:test: ✔ d2 (0.198132ms)
+c:test: ℹ tests 2
+c:test: ℹ suites 0
+c:test: ℹ pass 2
+c:test: ℹ fail 0
+c:test: ℹ cancelled 0
+c:test: ℹ skipped 0
+c:test: ℹ todo 0
+c:test: ℹ duration_ms 65.055852
+d:test: ℹ tests 2
+d:test: ℹ suites 0
+d:test: ℹ pass 1
+d:test: ℹ fail 1
+d:test: ℹ cancelled 0
+d:test: ℹ skipped 0
+d:test: ℹ todo 0
+d:test: ℹ duration_ms 65.460624
+d:test:
+d:test: ✖ failing tests:
+d:test:
+d:test: test at z.test.js:1:30
+d:test: ✖ d1 (0.771646ms)
+d:test:   Error: no
+d:test:       at TestContext.<anonymous> (/w/jobs/j-ab12/src/d/z.test.js:1:48)
+d:test:       at Test.runInAsyncScope (node:async_hooks:227:14)
+d:test:       at Test.run (node:internal/test_runner/test:1382:25)
+d:test:       at Test.start (node:internal/test_runner/test:1242:17)
+d:test:       at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+d:test: npm error Lifecycle script `test` failed with error:
+d:test: npm error code 1
+d:test: npm error path /w/jobs/j-ab12/src/d
+d:test: npm error workspace d@1.0.0
+d:test: npm error location /w/jobs/j-ab12/src/d
+d:test: npm error command failed
+d:test: npm error command sh -c node --test
+d#test:  WARNING  command finished with error, but continuing...
+a:test:   console.log
+a:test:     hello
+a:test:
+a:test:       at Object.log (x.test.js:1:31)
+a:test:
+a:test:   console.warn
+a:test:     careful
+a:test:
+a:test:     > 1 | test("talks", () => { console.log("hello"); console.warn("careful"); });
+a:test:         |                                                     ^
+a:test:       2 | test("adds", () => { expect(1).toBe(1); });
+a:test:       3 |
+a:test:
+a:test:       at Object.warn (x.test.js:1:53)
+a:test:
+a:test: PASS ./x.test.js
+a:test:   ✓ talks (22 ms)
+a:test:   ✓ adds (1 ms)
+a:test:
+a:test: Test Suites: 1 passed, 1 total
+a:test: Tests:       2 passed, 2 total
+a:test: Snapshots:   0 total
+a:test: Time:        0.202 s, estimated 1 s
+a:test: Ran all test suites.
+b:test: FAIL ./y.test.js
+b:test:   ✕ breaks one (4 ms)
+b:test:   ✕ breaks two (1 ms)
+b:test:
+b:test:   ● breaks one
+b:test:
+b:test:     expect(received).toBe(expected) // Object.is equality
+b:test:
+b:test:     Expected: 2
+b:test:     Received: 1
+b:test:
+b:test:     > 1 | test("breaks one", () => { expect(1).toBe(2); });
+b:test:         |                                      ^
+b:test:       2 | test("breaks two", () => { expect(1).toBe(3); });
+b:test:       3 |
+b:test:
+b:test:       at Object.toBe (y.test.js:1:38)
+b:test:
+b:test:   ● breaks two
+b:test:
+b:test:     expect(received).toBe(expected) // Object.is equality
+b:test:
+b:test:     Expected: 3
+b:test:     Received: 1
+b:test:
+b:test:       1 | test("breaks one", () => { expect(1).toBe(2); });
+b:test:     > 2 | test("breaks two", () => { expect(1).toBe(3); });
+b:test:         |                                      ^
+b:test:       3 |
+b:test:
+b:test:       at Object.toBe (y.test.js:2:38)
+b:test:
+b:test: Test Suites: 1 failed, 1 total
+b:test: Tests:       2 failed, 2 total
+b:test: Snapshots:   0 total
+b:test: Time:        0.207 s, estimated 1 s
+b:test: Ran all test suites.
+b:test: npm error Lifecycle script `test` failed with error:
+b:test: npm error code 1
+b:test: npm error path /w/jobs/j-ab12/src/b
+b:test: npm error workspace b@1.0.0
+b:test: npm error location /w/jobs/j-ab12/src/b
+b:test: npm error command failed
+b:test: npm error command sh -c jest
+b#test:  WARNING  command finished with error, but continuing...
+d#test:  ERROR  command (/w/jobs/j-ab12/src/d) /usr/bin/npm run test exited (1)
+b#test:  ERROR  command (/w/jobs/j-ab12/src/b) /usr/bin/npm run test exited (1)
+
+ Tasks:    2 successful, 4 total
+Cached:    0 cached, 4 total
+  Time:    517ms
+Failed:    b#test, d#test
+
+ ERROR  run failed: command  exited (1)

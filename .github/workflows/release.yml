@@ -1,0 +1,175 @@
+# A release, started by hand on a version's tag: builds the archives and every installer, and puts them in a draft
+# GitHub release. Nothing is public until someone publishes the draft (docs/RUNBOOK.md, "The release checklist").
+# It doesn't run the tests: they take too long on GitHub's machines, so they run on the pool, before the tag.
+#
+#   gh workflow run release.yml --ref v0.3.0
+#
+# On a branch it makes test builds, kept with the run, and no release. Nothing starts it by itself.
+name: release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  # The folder every installer is made from, and the Linux packages.
+  linux:
+    # Not ubuntu-latest: rpm 6 there has a newer package format, which older distributions may not read.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      # The whole history: what changed, and when, comes from git blame.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - if: github.ref_type == 'tag'
+        run: node scripts/release/version.mjs check "$GITHUB_REF_NAME"
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: node scripts/release/build.mjs
+      - run: node scripts/release/smoke.mjs release/maison-*/ --clean-path
+      - run: node packaging/linux/build-deb.mjs release/maison-*/ --out out
+      - run: node packaging/linux/build-rpm.mjs release/maison-*/ --out out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tree
+          path: release/maison-*.tar.gz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-linux
+          path: out/
+          if-no-files-found: error
+
+  macos:
+    needs: linux
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - uses: actions/download-artifact@v8
+        with:
+          name: tree
+          path: tree
+      - run: tar -xzf tree/maison-*.tar.gz -C tree
+      - run: node packaging/macos/build-pkg.mjs tree/maison-*/ --out out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-macos
+          path: out/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: indicator-macos
+          path: indicators/macos/dist/
+          if-no-files-found: error
+
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - uses: actions/download-artifact@v8
+        with:
+          name: tree
+          path: tree
+      - run: tar -xzf tree/maison-*.tar.gz -C tree
+      - run: node packaging/windows/build-msi.mjs tree/maison-*/ --out out
+      - run: powershell -NoProfile -ExecutionPolicy Bypass -File indicators/windows/build.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-windows
+          path: out/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: indicator-windows
+          path: indicators/windows/dist/
+          if-no-files-found: error
+
+  # The archives people download and pools update from: they need the Mac's and Windows' indicators too.
+  archives:
+    needs: [macos, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - uses: actions/download-artifact@v8
+        with:
+          name: indicator-macos
+          path: indicators/macos/dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: indicator-windows
+          path: indicators/windows/dist
+      - run: node scripts/release/build.mjs --indicators && node scripts/release/index.mjs release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-archives
+          path: |
+            release/maison-*.tar.gz
+            release/maison-*.zip
+            release/maison-*.sha256
+            release/maison-*-notes.md
+            release/release.json
+          if-no-files-found: error
+
+  # The only job that may write to the repository. It runs none of the repository's code.
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [linux, archives]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - name: Check that these are release builds, and list their hashes
+        working-directory: dist
+        run: |
+          jq -e '.testBuild | not' release.json
+          if ls | grep test; then echo "a test build is among them"; exit 1; fi
+          mv maison-*-notes.md ../notes.md
+          printf '\n[How to install it](https://github.com/%s/blob/%s/docs/install.md)\n' "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" >> ../notes.md
+          cat *.sha256 > SHA256SUMS && rm *.sha256
+          sha256sum release.json >> SHA256SUMS
+          sha256sum -c SHA256SUMS
+      # Proof of where each file was built (gh attestation verify). A private repository can't make one.
+      - if: ${{ !github.event.repository.private }}
+        uses: actions/attest@v4
+        with:
+          subject-checksums: dist/SHA256SUMS
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Maison ${GITHUB_REF_NAME#v}" --notes-file notes.md dist/*

@@ -1,0 +1,34 @@
+// MP4Box (GPAC), the MP4 muxer: found on PATH and in the usual folders; see plugins/tools/encoders/README.md.
+{
+  "$schema": "../../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "tool",
+  "name": "mp4box",
+  "description": "MP4Box (GPAC), the MP4 muxer, run as a standalone program. Reported as a fact (its version).",
+  "find": {
+    "names": [
+      "MP4Box"
+    ],
+    "windows": [
+      "%ProgramFiles%\\GPAC\\MP4Box.exe",
+      "%SystemDrive%\\Users\\*\\scoop\\apps\\gpac\\current\\MP4Box.exe",
+      "%ProgramData%\\chocolatey\\bin\\MP4Box.exe"
+    ],
+    "macos": [
+      "/opt/homebrew/bin/MP4Box",
+      "/usr/local/bin/MP4Box"
+    ],
+    "linux": [
+      "/usr/bin/MP4Box",
+      "/usr/local/bin/MP4Box"
+    ]
+  },
+  "version": {
+    "args": [
+      "-version"
+    ],
+    "timeoutSec": 30,
+    "match": "GPAC version (?<version>\\d+(?:\\.\\d+)*)"
+  },
+  "capabilities": {}
+}

@@ -1,0 +1,183 @@
+// A long video encoded in time segments across the pool, then joined without re-encoding: `maison encode film.mov
+// --codec hevc_nvenc` (and the MCP tool "encode"). FFprobe first measures the input (its length, frame count and
+// keyframes); the segments start on keyframes and are encoded where the encoder passed its test encode, all with one
+// build of FFmpeg; the concat demuxer joins them with the source's audio, and the joined result is measured again and
+// must have the input's length and frame count. See docs/file-format.md.
+{
+  "$schema": "../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "plugin",
+  "name": "ffmpeg-encode",
+  "description": "Encode a video in time segments across the pool and join them without re-encoding; the result is checked against the input's length and frame count.",
+  "expose": {
+    "command": "encode",
+    "summary": "Encode a video across the pool",
+    "description": "Encode a video file (e.g. to HEVC with NVENC or x265) split into time segments across every machine whose FFmpeg passed a test encode with the codec, then join the segments (no re-encode) with the source's audio. The joined result is checked: same length and frame count as the input. When it has passed, call fetch_artifacts with the id to get encoded.mkv.",
+    "positional": "input",
+    "out": "encoded"
+  },
+  // A segment only writes its own file: a copy of a late one on an idle machine is harmless.
+  "idempotent": true,
+  "tool": "ffmpeg",
+  // Only the video is sent, not the rest of its folder.
+  "sendFolder": false,
+  "params": {
+    "input": { "type": "file", "required": true, "stream": true, "ext": [".mov", ".mp4", ".mkv", ".m4v", ".avi", ".webm", ".mts", ".m2ts", ".ts", ".mxf", ".y4m"], "description": "The video to encode" },
+    "codec": {
+      "type": "enum",
+      "values": ["libx265", "libx264", "libsvtav1", "hevc_nvenc", "h264_nvenc", "av1_nvenc", "hevc_videotoolbox", "h264_videotoolbox", "prores_videotoolbox", "h264_qsv", "hevc_qsv", "av1_qsv", "h264_amf", "hevc_amf", "av1_amf"],
+      "default": "libx265",
+      "needs": {
+        "libx265": "libx265", "libx264": "libx264", "libsvtav1": "libsvtav1",
+        "hevc_nvenc": "hevc_nvenc", "h264_nvenc": "h264_nvenc", "av1_nvenc": "av1_nvenc",
+        "hevc_videotoolbox": "hevc_videotoolbox", "h264_videotoolbox": "h264_videotoolbox", "prores_videotoolbox": "prores_videotoolbox",
+        "h264_qsv": "h264_qsv", "hevc_qsv": "hevc_qsv", "av1_qsv": "av1_qsv", "h264_amf": "h264_amf", "hevc_amf": "hevc_amf", "av1_amf": "av1_amf"
+      },
+      "gpu": ["hevc_nvenc", "h264_nvenc", "av1_nvenc", "hevc_videotoolbox", "h264_videotoolbox", "prores_videotoolbox", "h264_qsv", "hevc_qsv", "av1_qsv", "h264_amf", "hevc_amf", "av1_amf"],
+      "description": "The video encoder; each segment runs only where FFmpeg passed a test encode with it"
+    },
+    "quality": { "type": "int", "min": 0, "max": 63, "default": 23, "description": "Constant quality: -crf for x264/x265/SVT-AV1, -cq for NVENC, -global_quality for Quick Sync, -qp for AMF, turned into -q:v for VideoToolbox on Apple silicon (lower is better; ProRes has no such setting)" },
+    "preset": { "type": "string", "pattern": "^[a-z0-9]{1,12}$", "description": "The encoder's preset (medium, slow; p1-p7 for NVENC); default: the encoder's" },
+    // Segment options: nothing forced. Default: pieces sized for the pool, cut at the keyframe nearest each cut.
+    "segment": { "type": "int", "min": 2, "max": 3600, "description": "Seconds per segment (default: sized for the pool, about 30 s once the machines' speed is known)" },
+    "cuts": { "type": "enum", "values": ["keyframes", "scene"], "default": "keyframes", "description": "Where segments are cut: at the nearest keyframe, or at the nearest scene change (scene: the input is decoded once first to find them, which takes a while)" },
+    // The seam check: by default each seam's frames against the frames around them (cheap); "compare" also
+    // encodes 4 s around each seam whole, with the pieces' encoder, and scores split against whole.
+    "seams": { "type": "enum", "values": ["around", "compare"], "default": "around", "description": "How the check scores each seam: around (its frames against the frames around them, cheap) or compare (also encodes the seconds around each seam whole with the pieces' encoder and puts split and whole side by side; slower, and the check waits for a machine with that encoder)" }
+  },
+  "split": {
+    "by": ["time"],
+    "of": "input",
+    "unit": "second",
+    "units": "seconds",
+    "pieceSec": 30,
+    "pieceParam": "segment",
+    "perSlot": 4,
+    // One pass of FFprobe: the length, the frame count, and every keyframe's time (only keyframes are decoded).
+    "length": {
+      "tool": "ffprobe",
+      "args": ["-v", "error", "-select_streams", "v:0", "-skip_frame", "nokey", "-count_packets", "-show_entries", "format=duration:stream=nb_read_packets:frame=pts_time", "-of", "default=nw=1", "{target}"],
+      "match": "^duration=(?<seconds>[\\d.]+)",
+      "keyframe": "^pts_time=(?<t>[\\d.]+)",
+      "count": "^nb_read_(?:packets|frames)=(?<count>\\d+)",
+      // The joined result is decoded whole, not only counted: a segment whose stream doesn't fit the others fails it.
+      "check": ["-v", "error", "-threads", "0", "-select_streams", "v:0", "-count_frames", "-show_entries", "format=duration:stream=nb_read_frames", "-of", "default=nw=1", "{target}"],
+      "bad": "^\\[\\w+ @ (?:0x)?[0-9a-fA-F]+\\] .+$",
+      // The input streamed and not on the measuring machine (it may still be being sent): its header alone.
+      "quick": ["-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1", "{target}"],
+      // What the result must keep: FFmpeg's description of the file (its tracks, chapters, colour) and the first
+      // frame's side data (HDR10 metadata); every audio and subtitle track, chapter, attachment and HDR marker of the
+      // input must be in the result. Dolby Vision and HDR10+ are only named when missing: an encode can't carry them.
+      "describe": ["-hide_banner", "-select_streams", "v:0", "-read_intervals", "%+#1", "-show_entries", "frame_side_data=side_data_type", "-of", "default=nw=1", "{target}"],
+      "keep": [
+        {"match": "^\\s*Stream #\\d+:\\d+(?:\\[\\w+\\])?(?:\\((?<lang>[^)]+)\\))?: Audio: (?<codec>\\w+)", "what": "audio {lang} {codec}"},
+        {"match": "^\\s*Stream #\\d+:\\d+(?:\\[\\w+\\])?(?:\\((?<lang>[^)]+)\\))?: Subtitle: ", "what": "subtitles {lang}"},
+        {"match": "^\\s*Stream #\\d+:\\d+(?:\\[\\w+\\])?(?:\\((?<lang>[^)]+)\\))?: Attachment: (?<codec>\\w+)", "what": "attachment {codec}"},
+        {"match": "^\\s*Chapter #\\d+:\\d+: ", "what": "chapter"},
+        {"match": "^\\s*Stream #\\d+:\\d+.*?: Video: .*?(?<t>smpte2084|arib-std-b67)", "what": "HDR ({t})"},
+        {"match": "^side_data_type=Mastering display metadata", "what": "HDR10 mastering display metadata"},
+        {"match": "^side_data_type=Content light level metadata", "what": "HDR10 content light level"},
+        {"match": "DOVI configuration record.*?profile: (?<p>\\d+)", "what": "Dolby Vision (profile {p})", "must": false, "why": "a re-encode can't carry its dynamic metadata; the result is plain HDR10 or SDR"},
+        {"match": "^side_data_type=HDR Dynamic Metadata SMPTE2094-40", "what": "HDR10+ dynamic metadata", "must": false, "why": "not carried by every encoder"}
+      ],
+      // cuts=scene: FFmpeg decodes it once, noting each scene change (showinfo) and counting every frame (-progress).
+      "scene": {
+        "param": "cuts",
+        "value": "scene",
+        "tool": "ffmpeg",
+        "args": ["-hide_banner", "-nostdin", "-nostats", "-i", "{target}", "-filter_complex", "[0:v:0]split[a][b];[a]select='gt(scene,0.3)',showinfo,nullsink;[b]null[v]", "-map", "[v]", "-f", "null", "-", "-progress", "pipe:1"],
+        "match": "Duration: (?<h>\\d+):(?<m>\\d+):(?<s>[\\d.]+)",
+        "keyframe": "showinfo.* pts_time:(?<t>[\\d.]+)",
+        "count": "^frame=(?<count>\\d+)$(?:(?!^frame=)[\\s\\S])*^progress=end"
+      },
+      "timeoutSec": 1800
+    }
+  },
+  "command": [
+    "-hide_banner", "-nostdin", "-y", "-nostats", "-progress", "pipe:1", "-stats_period", "2",
+    // A segment: from its keyframe, for its length (input options: the seek is exact when transcoding).
+    { "split": { "time": ["-ss", "{start}", "-t", "{duration}"] } },
+    "-i", "{input}",
+    "-map", "0:v:0",
+    // Segments carry video only (the join adds the source's audio); unsplit, the audio is copied.
+    { "split": { "time": ["-an"], "none": ["-map", "0:a?", "-c:a", "copy"] } },
+    "-sn", "-dn",
+    "-c:v", "{codec}",
+    { "if": "codec", "is": "libx265", "then": ["-crf", "{quality}"] },
+    { "if": "codec", "is": "libx264", "then": ["-crf", "{quality}"] },
+    { "if": "codec", "is": "libsvtav1", "then": ["-crf", "{quality}"] },
+    { "if": "codec", "is": "hevc_nvenc", "then": ["-rc", "vbr", "-cq", "{quality}", "-b:v", "0"] },
+    { "if": "codec", "is": "h264_nvenc", "then": ["-rc", "vbr", "-cq", "{quality}", "-b:v", "0"] },
+    { "if": "codec", "is": "av1_nvenc", "then": ["-rc", "vbr", "-cq", "{quality}", "-b:v", "0"] },
+    { "if": "codec", "is": "h264_qsv", "then": ["-global_quality", "{quality}"] },
+    { "if": "codec", "is": "hevc_qsv", "then": ["-global_quality", "{quality}"] },
+    { "if": "codec", "is": "av1_qsv", "then": ["-global_quality", "{quality}"] },
+    { "if": "codec", "is": "h264_amf", "then": ["-rc", "cqp", "-qp_i", "{quality}", "-qp_p", "{quality}"] },
+    { "if": "codec", "is": "hevc_amf", "then": ["-rc", "cqp", "-qp_i", "{quality}", "-qp_p", "{quality}"] },
+    { "if": "codec", "is": "av1_amf", "then": ["-rc", "cqp", "-qp_i", "{quality}", "-qp_p", "{quality}"] },
+    // -q:v goes the other way, from 1 to 100 (best): 23 is 60, about what the encoder does without it. FFmpeg does the
+    // sum (118 is its unit for -q). On Intel it refuses the option.
+    { "if": "arch", "is": "arm64", "then": [
+      { "if": "codec", "is": "hevc_videotoolbox", "then": ["-flags:v", "+qscale", "-global_quality:v", "clip(100-1.75*{quality},1,100)*118"] },
+      { "if": "codec", "is": "h264_videotoolbox", "then": ["-flags:v", "+qscale", "-global_quality:v", "clip(100-1.75*{quality},1,100)*118"] }
+    ] },
+    { "if": "preset", "then": ["-preset", "{preset}"] },
+    // Segments of H.264/HEVC are MPEG-TS: it keeps each segment's decode times (B-frames) and puts the parameter
+    // sets in the stream, so segments from different GPUs or encoders join cleanly. AV1 and ProRes go in Matroska.
+    {
+      "split": {
+        "time": [
+          { "if": "codec", "is": "libsvtav1", "then": ["{out}/seg_{shard:05}.mkv"], "else": [
+            { "if": "codec", "is": "av1_nvenc", "then": ["{out}/seg_{shard:05}.mkv"], "else": [
+              { "if": "codec", "is": "prores_videotoolbox", "then": ["{out}/seg_{shard:05}.mkv"], "else": [
+                { "if": "codec", "is": "av1_qsv", "then": ["{out}/seg_{shard:05}.mkv"], "else": [
+                  { "if": "codec", "is": "av1_amf", "then": ["{out}/seg_{shard:05}.mkv"], "else": ["{out}/seg_{shard:05}.ts"] }
+                ] }
+              ] }
+            ] }
+          ] }
+        ],
+        "none": ["{out}/encoded.mkv"]
+      }
+    }
+  ],
+  "outputs": { "globs": ["seg_*.mkv", "seg_*.ts", "encoded.mkv"] },
+  // The concat demuxer puts the segments together as they are; the audio comes from the source, also copied.
+  "join": {
+    // Everything the source has but its video: every audio and subtitle track, attachments (fonts), chapters,
+    // titles and languages; the check names anything that didn't come.
+    "command": ["-hide_banner", "-nostdin", "-y", "-nostats", "-f", "concat", "-safe", "0", "-i", "{list:concat}", "-i", "{input}", "-map", "0:v", "-map", "1:a?", "-map", "1:s?", "-map", "1:t?", "-map_chapters", "1", "-map_metadata", "1", "-c", "copy", "{out}/encoded.mkv"],
+    // The seam check: PSNR of the result against the input over 2 seconds around each seam, frame by frame, at 7
+    // alignments (the input's window is 3 frames wider each side: containers start their clocks differently). Each
+    // side of the seam takes its best alignment; sides that need different ones slipped a frame. The 2 frames each
+    // side of the seam must score within 1 dB of the rest of their side. Frames are paired by their number, not their time: at 23.976 fps Matroska's
+    // millisecond times round differently in two files, and a pair of neighbouring frames sinks a window's score. Both
+    // go to one time base first (settb): a whole encode for --seams compare is MPEG-TS (1/90000), and with two time
+    // bases the psnr filter pairs no frame at all.
+    "seams": {
+      "args": ["-hide_banner", "-nostdin", "-nostats", "-ss", "{from}", "-t", "{window}", "-i", "{target}", "-ss", "{from_pad}", "-t", "{window_pad}", "-i", "{input}", "-filter_complex", "[0:v:0]settb=AVTB,setpts=N/FRAME_RATE/TB,split=7[a0][a1][a2][a3][a4][a5][a6];[1:v:0]settb=AVTB,setpts=N/FRAME_RATE/TB,split=7[b0][b1][b2][b3][b4][b5][b6];[b0]trim=start_frame=0,setpts=N/FRAME_RATE/TB[c0];[a0][c0]psnr=shortest=1,metadata@k0=mode=print:key=lavfi.psnr.psnr_avg,nullsink;[b1]trim=start_frame=1,setpts=N/FRAME_RATE/TB[c1];[a1][c1]psnr=shortest=1,metadata@k1=mode=print:key=lavfi.psnr.psnr_avg,nullsink;[b2]trim=start_frame=2,setpts=N/FRAME_RATE/TB[c2];[a2][c2]psnr=shortest=1,metadata@k2=mode=print:key=lavfi.psnr.psnr_avg,nullsink;[b3]trim=start_frame=3,setpts=N/FRAME_RATE/TB[c3];[a3][c3]psnr=shortest=1,metadata@k3=mode=print:key=lavfi.psnr.psnr_avg,nullsink;[b4]trim=start_frame=4,setpts=N/FRAME_RATE/TB[c4];[a4][c4]psnr=shortest=1,metadata@k4=mode=print:key=lavfi.psnr.psnr_avg,nullsink;[b5]trim=start_frame=5,setpts=N/FRAME_RATE/TB[c5];[a5][c5]psnr=shortest=1,metadata@k5=mode=print:key=lavfi.psnr.psnr_avg,nullsink;[b6]trim=start_frame=6,setpts=N/FRAME_RATE/TB[c6];[a6][c6]psnr=shortest=1,metadata@k6=mode=print:key=lavfi.psnr.psnr_avg[v]", "-map", "[v]", "-f", "null", "-"],
+      "match": "^\\[metadata@k(?<a>\\d) @ [^\\]]+\\] lavfi\\.psnr\\.psnr_avg=(?<v>[\\d.]+|inf)",
+      "worse": 1,
+      // Whole encodes go in Matroska: FFmpeg's -ss in an MPEG-TS that starts at 1.4 s finds no frame.
+      "compare": { "param": "seams", "value": "compare", "ext": ".mkv" },
+      "unit": "dB PSNR",
+      "scale": "db"
+    },
+    "retry": [{ "match": "Subtitle codec mov_text .*not supported", "add": ["-c:s", "srt"], "why": "the MP4's text subtitles converted to SRT for Matroska" }],
+    "outputs": ["encoded.mkv"],
+    "check": true,
+    "timeoutSec": 7200
+  },
+  // Seconds of its segment written so far.
+  "progress": { "time": "^out_time_us=(?<us>\\d+)" },
+  "failures": [
+    { "match": "(?i)No NVENC capable devices|OpenEncodeSessionEx failed|NVENC.*(?:out of memory|incompatible client key)|Cannot load nvcuda|CUDA_ERROR", "kind": "machine", "message": "the GPU encoder failed: {0}" },
+    // A damaged packet is left out, and the rest is right. Any other "Invalid data" isn't: with a part of a list that
+    // can't be read, FFmpeg stops there. It ends with 0 all the same, also for half a download ("partial file").
+    { "match": "(?:packet to decoder|while decoding|Decoding error).*Invalid data found when processing input|File ended prematurely", "kind": "note", "message": "the input is damaged or cut short, and FFmpeg left out what it couldn't read" },
+    { "match": "^(?!.*(?:packet to decoder|while decoding|Decoding error)).*Invalid data found when processing input", "kind": "input", "message": "not a video FFmpeg can read: {0}" },
+    { "match": ": partial file", "kind": "input", "message": "the input is cut short (half a download?): {0}" }
+  ],
+  "timeoutSec": 7200,
+  "resources": { "gpuMemMB": 512, "encoderSessions": 1 }
+}

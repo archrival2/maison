@@ -1,0 +1,7 @@
+{
+  "failing": [
+    "finds notes by tag"
+  ],
+  "rootCause": "normalizeTag gets an undefined tag (a note without tags) and calls toLowerCase on it.",
+  "keyLocation": "src/tags.mjs:9"
+}

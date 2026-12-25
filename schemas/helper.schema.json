@@ -1,0 +1,304 @@
+{
+  "title": "Maison helper.json (the per-user helper)",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "coordinatorUrl": {
+      "description": "Leave out to use the local worker's coordinator, MAISON_URL, or mDNS",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9+.-]*:\\/\\/"
+    },
+    "key": {
+      "description": "This helper's own key (from a join code or pairing approval); not needed while the coordinator runs without keys",
+      "type": "string"
+    },
+    "pairingSecret": {
+      "description": "Kept while this helper waits for approval; removed once it has its key",
+      "type": "string"
+    },
+    "pairingNonce": {
+      "description": "The coordinator's part of the code shown for that request; kept and removed with pairingSecret",
+      "type": "string"
+    },
+    "pairing": {
+      "description": "Ask to join when the key is missing or refused (default true)",
+      "type": "boolean"
+    },
+    "coordinatorPin": {
+      "type": "string"
+    },
+    "coordinatorCa": {
+      "type": "string"
+    },
+    "helperId": {
+      "description": "Default: <host name>-<user name>",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+    },
+    "machine": {
+      "description": "The worker on this machine (its workerId) whose features this helper serves; default: the local worker.json's, else the host name",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+    },
+    "features": {
+      "type": "object",
+      "properties": {
+        "services": {
+          "description": "Start and stop user-level services (e.g. an image server) as this user",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": false,
+              "description": "Off unless turned on here",
+              "type": "boolean"
+            },
+            "folders": {
+              "description": "The only folders this feature may read or start things in (none listed: no folder at all)",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "allow": {
+              "default": {},
+              "description": "The only services the coordinator may start or stop, by name",
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "command": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": "The program and its arguments, e.g. [\"C:/ComfyUI/python.exe\", \"main.py\", \"--listen\", \"127.0.0.1\"]"
+                  },
+                  "cwd": {
+                    "description": "Folder to start it in; it must be inside one of the feature's folders when folders are listed",
+                    "type": "string"
+                  },
+                  "env": {
+                    "description": "Extra environment variables for it",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "url": {
+                    "description": "Where it answers once started, e.g. http://127.0.0.1:8188",
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9+.-]*:\\/\\/"
+                  },
+                  "healthPath": {
+                    "description": "A path on url that answers 200 once it is ready, e.g. \"/system_stats\" (default \"/\")",
+                    "type": "string"
+                  },
+                  "startTimeoutSec": {
+                    "description": "How long it may take to answer (default 120)",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3600
+                  },
+                  "description": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "command"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "workerMode": {
+          "description": "Let this machine's desktop indicator set its worker to normal, on request only or paused",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": false,
+              "description": "Off unless turned on here",
+              "type": "boolean"
+            },
+            "folders": {
+              "description": "The only folders this feature may read or start things in (none listed: no folder at all)",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "agentSessions": {
+          "description": "Show this user's coding-agent sessions (Claude Code, Codex, Copilot CLI) on the dashboard, read-only: only sessions whose project folder is inside one of `folders`; none listed, none shared",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": false,
+              "description": "Off unless turned on here",
+              "type": "boolean"
+            },
+            "folders": {
+              "description": "The only folders this feature may read or start things in (none listed: no folder at all)",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "stores": {
+              "description": "Where each agent keeps its config (default ~/.claude, ~/.codex, ~/.copilot, or CLAUDE_CONFIG_DIR, CODEX_HOME, COPILOT_HOME)",
+              "type": "object",
+              "properties": {
+                "claude": {
+                  "type": "string"
+                },
+                "codex": {
+                  "type": "string"
+                },
+                "copilot": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            },
+            "days": {
+              "description": "Sessions active within this many days are listed (default 7)",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 90
+            }
+          },
+          "additionalProperties": false
+        },
+        "agentStart": {
+          "description": "Start coding-agent sessions here from the dashboard or MCP, as this user, each in a snapshot of a repository (a folder inside `folders`, or one pushed from a client); results come back as diffs, never applied",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": false,
+              "description": "Off unless turned on here",
+              "type": "boolean"
+            },
+            "folders": {
+              "description": "The only folders this feature may read or start things in (none listed: no folder at all)",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "approvalTimeoutSec": {
+              "description": "How long an approval request waits for an answer on the dashboard before it is denied (default 300)",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3600
+            },
+            "allowWithoutAuth": {
+              "description": "Start agents even while the coordinator runs without keys (requireAuth false): anyone who can reach it could then start an agent on this user's sign-in. Off by default; only the user sets it, here",
+              "type": "boolean"
+            },
+            "maxSessions": {
+              "description": "The most managed sessions running at once on this machine (default 3)",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            },
+            "agents": {
+              "description": "An agent's CLI path when it isn't on PATH or in its installer's folder, or false to never start it",
+              "type": "object",
+              "properties": {
+                "claude": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "boolean",
+                      "const": false
+                    }
+                  ]
+                },
+                "codex": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "boolean",
+                      "const": false
+                    }
+                  ]
+                },
+                "copilot": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "boolean",
+                      "const": false
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "screenshots": {
+          "description": "Start a program as this user, wait for its window and take a picture of it, for screenshots compared across machines. Only programs inside `folders` (or, with `sent`, sent with a job); each is stopped after its picture",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": false,
+              "description": "Off unless turned on here",
+              "type": "boolean"
+            },
+            "folders": {
+              "description": "The only folders this feature may read or start things in (none listed: no folder at all)",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "sent": {
+              "description": "Also run programs sent with a job (anyone who may submit jobs could then run a program as this user, for a moment). Off by default: only programs inside `folders`",
+              "type": "boolean"
+            },
+            "allowWithoutAuth": {
+              "description": "Run programs sent with a job even while the coordinator runs without keys (requireAuth false). Off by default; only the user sets it, here",
+              "type": "boolean"
+            },
+            "timeoutSec": {
+              "description": "How long a program may take to show its window (default 60)",
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 600
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

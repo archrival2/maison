@@ -1,0 +1,7 @@
+{
+  "failing": [
+    "applies the coupon before tax"
+  ],
+  "rootCause": "The cart total applies the 10% coupon after tax instead of before (89.1 instead of 90).",
+  "keyLocation": "test/cart.test.mjs:41"
+}
