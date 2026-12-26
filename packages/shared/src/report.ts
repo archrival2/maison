@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { TERMINAL_STATUSES } from "./protocol.js";
+import type { SameResult } from "./same.js";
 import { defRegex, definitionDirs, loadDefinitions, type AdapterDef } from "./definitions.js";
 
 /** No call blocks longer than this (client and MCP timeouts are around 60 s). */
@@ -504,6 +505,8 @@ export type GroupViewLike = {
   notRun?: string[];
   /** Why, by OS, when it is known. */
   notRunWhy?: Record<string, string>;
+  /** --same: whether they wrote the same files; missing while one runs. */
+  same?: SameResult;
 };
 
 /**
@@ -561,7 +564,11 @@ export function formatGroup(g: GroupViewLike, opts: { budget?: number; continueH
     ? `running: ${what} on ${oses.join(", ")}; ${pending.map((j) => `${j.os} ${j.status}`).join(", ")}`
     : failed.length
       ? `${badWord(failed)}: ${what} ${badWord(failed) === "failed" ? "fails" : "had an error"} on ${failed.map((j) => j.os).join(", ")}${passed.length ? `; passes on ${passed.map((j) => j.os).join(", ")}` : ""}`
-      : `passed: ${what} on ${oses.join(", ")}`;
+      : g.same?.state === "failed"
+        ? `failed: ${what} wrote different files`
+        : g.same?.state === "error"
+          ? `error: ${what}: ${g.same.head}`
+          : `passed: ${what} on ${oses.join(", ")}`;
   const pad = Math.max(...oses.map((o) => o.length), 1);
   const rows = jobs.map((j) => {
     // The same form as a job's verdict line: "passed on mac-mini in 0.1 s (3 tests passed, 1 skipped)".
@@ -586,11 +593,16 @@ export function formatGroup(g: GroupViewLike, opts: { budget?: number; continueH
     const n = k.split(", ").length;
     return n === ran && ran > 1 ? `fails on every OS (${k})` : n === 1 ? `fails on ${k} only` : `fails on ${k}`;
   };
+  const differ = !failed.length && g.same?.state === "failed" ? g.same : undefined;
+  if (differ) sets.set(differ.head, differ.lines.map((l) => ({ key: l, text: l, oses: [] })));
   const order = [...sets.keys()].sort((a, b) => a.split(",").length - b.split(",").length || a.localeCompare(b));
   const notRunWhy = (os: string) => g.notRunWhy?.[os] ?? "no online worker able to run it";
   const foot = [
+    // An error's is in the first line.
+    ...(g.same && (failed.length || g.same.state === "passed") ? [g.same.head] : []),
     ...[...new Set((g.notRun ?? []).map(notRunWhy))].map((why) => `not run on ${g.notRun!.filter((os) => notRunWhy(os) === why).join(", ")} (${why})`),
     ...(jobs.some((j) => j.artifacts) ? [`artifacts: ${jobs.map((j) => `${j.os} ${j.artifacts!.status === "stored" ? `${j.artifacts!.files} file${j.artifacts!.files === 1 ? "" : "s"}` : j.artifacts!.status}`).join(", ")}; download: maison artifacts ${g.groupId} -o DIR (a folder per OS)`] : []),
+    ...(differ ? [`compare them: maison artifacts ${g.groupId} -o DIR (a folder per OS)`] : []),
     pending.length
       ? (opts.continueHint?.(g.groupId) ?? `group ${g.groupId}: still running`)
       : `group ${g.groupId}; one OS's full log: maison logs <job id>`,
@@ -601,7 +613,7 @@ export function formatGroup(g: GroupViewLike, opts: { budget?: number; continueH
   // Each set of OSes gets an equal share of the room left, so one OS's many failures can't hide another's.
   order.forEach((k, idx) => {
     const ps = sets.get(k)!;
-    const title = `${label(k)}:`;
+    const title = differ ? k : `${label(k)}:`;
     let share = Math.floor(room / (order.length - idx));
     if (share < title.length + 40) return;
     const lines = [title];

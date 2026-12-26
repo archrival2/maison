@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SameFiles } from "./same.js";
 import { Hardware } from "./hardware.js";
 
 /** Version of the worker <-> coordinator wire protocol. Bump on breaking change. */
@@ -444,6 +445,8 @@ export const JobSummary = z.object({
     .optional(),
   /** Files a service job made, each with the seed that made it, so a result can be made again. */
   made: z.array(z.object({ file: z.string().max(300), seed: z.number().optional() })).max(1000).optional(),
+  /** --same: the hashes of the files that the systems of an all-OS run must write alike. */
+  same: SameFiles.optional(),
   /** Asset files the worker had to fetch, and those it already had. */
   assets: z
     .object({
