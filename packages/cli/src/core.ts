@@ -800,6 +800,8 @@ export async function runTask(p: RunParams): Promise<RunOutcome> {
   return r.push.note ? { ...r, text: `${r.text}\n${r.push.note}` } : r;
 }
 
+export const OLD_FOR_SAME = "the coordinator runs an older Maison that can't compare files: update it";
+
 async function pushAndRun(p: RunParams): Promise<RunOutcome> {
   const dir = path.resolve(p.dir);
   const os = p.os;
@@ -881,6 +883,11 @@ async function pushAndRun(p: RunParams): Promise<RunOutcome> {
   let sub = await apiTry<any>("POST", "/api/jobs", body);
   if (!sub.ok && sub.body?.untrusted && p.mayTrust && (await trustRepo(sub.body.untrusted, pushed.top, p.mayTrust))) sub = await apiTry<any>("POST", "/api/jobs", body);
   if (!sub.ok) throw new MaisonError(`the coordinator refused the job: ${sub.error}`);
+  // One from before --same leaves out what it doesn't know, and would say "passed".
+  if (p.same?.length && !sub.data.jobs?.every((j: any) => p.same!.every((g) => j.artifacts?.globs?.includes(g)))) {
+    await cancelJob(sub.data.groupId).catch(() => undefined);
+    throw new MaisonError(OLD_FOR_SAME);
+  }
   p.onSubmitted?.(sub.data.groupId ?? sub.data.jobId);
   if (p.flow) {
     const g = sub.data.done ? sub.data : await waitGroup(sub.data.groupId, p.waitSec ?? DEFAULT_WAIT_SEC);

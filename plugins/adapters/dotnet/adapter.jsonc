@@ -17,7 +17,7 @@
       "run": "{exe:q} --list-sdks",
       "windows": ["%ProgramFiles%\\dotnet\\dotnet.exe", "%USERPROFILE%\\.dotnet\\dotnet.exe", "%LOCALAPPDATA%\\Microsoft\\dotnet\\dotnet.exe"],
       "macos": ["/opt/homebrew/opt/dotnet*/bin/dotnet", "/usr/local/opt/dotnet*/bin/dotnet", "/usr/local/share/dotnet/dotnet", "~/.dotnet/dotnet"],
-      "linux": ["~/.dotnet/dotnet", "~/.local/share/dotnet*/dotnet", "/usr/lib/dotnet/dotnet", "/usr/lib64/dotnet/dotnet", "/usr/share/dotnet/dotnet"]
+      "linux": ["~/.dotnet/dotnet", "~/.local/share/dotnet*/dotnet", "~/.local/share/dotnetup/dotnet/dotnet", "/usr/lib/dotnet/dotnet", "/usr/lib64/dotnet/dotnet", "/usr/share/dotnet/dotnet"]
     }
   },
   "project": "dotnet",

@@ -37,10 +37,11 @@ export class ProbeCache extends KeptResults {
     const { at: _at, ...rest } = v;
     this.keep(`cap:${key}`, rest);
   }
-  /** Forgets the tool probes: kept GPUs, benchmarks and prerequisites stay. */
+  /** Forgets the tool probes and the toolchains' versions: kept GPUs, benchmarks and prerequisites stay. */
   clearTools(): void {
     this.clear("cap:");
     this.clear("run:");
+    this.clear("sh:");
   }
 }
 

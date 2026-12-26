@@ -127,13 +127,17 @@ export function collect(roots: { dir: string; prefix: string }[], globs: string[
 
 type Roots = Parameters<typeof collect>[0];
 
-/** The files that match before the job's steps start: which of them the run writes shows when it was written. */
-export const noteFiles = (roots: Roots, globs: string[]) => new Map(collect(roots, globs).files.map((f) => [f.rel, `${f.mtimeMs} ${f.size}`]));
+/** How a file looks. Its change time (ctime) also moves when a copy keeps the source's own time. */
+const look = (f: TarFile) => `${f.mtimeMs} ${f.size} ${fs.statSync(f.abs, { throwIfNoEntry: false })?.ctimeMs}`;
+
+/** The files that match before the job's steps start: which of them the run writes shows in how they look after it. */
+export const noteFiles = (roots: Roots, globs: string[]) => new Map(collect(roots, globs).files.map((f) => [f.rel, look(f)]));
 
 /** --same: the hashes of the files that match after the job. */
 export async function hashFiles(roots: Roots, globs: string[], before: Map<string, string>): Promise<SameFiles> {
-  const { files } = collect(roots, globs);
+  const { files, skipped } = collect(roots, globs);
   if (files.length > SAME_MAX) return { files: [], over: files.length };
+  if (skipped) throw new Error(`${skipped} of the files or folders could not be read to compare them`);
   const out: SameFiles["files"] = [];
   for (const f of files) {
     const all = crypto.createHash("sha256");
@@ -153,7 +157,7 @@ export async function hashFiles(roots: Roots, globs: string[], before: Map<strin
     }
     if (cr) lf.update("\r");
     const [sha256, asLf] = [all.digest("hex"), lf.digest("hex")];
-    out.push({ path: f.rel, size: f.size, sha256, ...(asLf !== sha256 ? { lf: asLf } : {}), ...(before.get(f.rel) === `${f.mtimeMs} ${f.size}` ? { old: true as const } : {}) });
+    out.push({ path: f.rel, size: f.size, sha256, ...(asLf !== sha256 ? { lf: asLf } : {}), ...(before.get(f.rel) === look(f) ? { old: true as const } : {}) });
   }
   return { files: out };
 }

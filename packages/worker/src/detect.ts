@@ -111,7 +111,7 @@ export async function detectCapabilities(adapters: Adapters = builtinAdapters(),
   const run = keptSh(o.cache, { fresh: o.fresh, oldest });
   const g = await run("git --version");
   const gitVersion = g.code === 0 ? g.out.match(/\d+\.\d+(\.\d+)?([-.][\w.]+)?/)?.[0] : undefined;
-  const caps = await detectAdapters(adapters, run, o);
+  const caps = await detectAdapters(adapters, run, { ...o, now: sh });
   return { caps, gitVersion, ...(oldest.at !== undefined ? { at: oldest.at } : {}) };
 }
 

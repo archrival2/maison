@@ -9,7 +9,7 @@ import path from "node:path";
 import { keysListText, keyCreatedText, keyRevokedText, runsTable } from "@maison/shared";
 import { setVerbose, cliFile, readCliConfig, knowsPool } from "./core.js";
 import { terminalSafe, buildInfo, gpuBenchText, seesGpusOf, sharedBench, hardwareShort, hardwareText, writeSecretJson, readJsonFile, resolveCoordinatorUrl, ensureTrusted, fetchCoordinatorCa, discoverCoordinator, lanAddresses, PinMismatch, type PushResult, budgetLog, logOverview, OVERVIEW_TAIL_LINES, MAX_WAIT_SEC, DEFAULT_WAIT_SEC, LOG_BUDGET, parseJsonc } from "@maison/shared";
-import { agentsText, uncommittedDiff, api, clientConfig, MaisonError, outcomeOf, pushDir, runTask, waitJob, waitGroup, groupOutcome, workersText, cancelJob, getArtifacts, artifactsList, forgetArtifacts } from "./core.js";
+import { agentsText, uncommittedDiff, api, clientConfig, MaisonError, outcomeOf, pushDir, runTask, waitJob, waitGroup, groupOutcome, workersText, cancelJob, OLD_FOR_SAME, getArtifacts, artifactsList, forgetArtifacts } from "./core.js";
 import { serveMcp } from "./mcp.js";
 import { completionScript, SHELLS, type Shell } from "./completion.js";
 import { waitsUntilDone } from "./waitmode.js";
@@ -1083,5 +1083,6 @@ async function scheduleCommand(sub: string, name?: string): Promise<void> {
     };
   }
   const s = await api<any>("PUT", at, def);
+  if (def.job?.same && !s.job?.same) return die(`${s.name} is saved, but without --same: ${OLD_FOR_SAME}`);
   console.log(`${s.name} saved: ${triggers(s)}; on ${source(s)}${s.nextAt ? `; next ${when(s.nextAt)}` : ""}${s.wouldWait ? `\n  (if due now it would wait: ${s.wouldWait})` : ""}`);
 }

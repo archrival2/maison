@@ -3,7 +3,7 @@
 // install. Only version numbers are compared: running dotnet in the project's folder could start an SDK the project
 // brings along, outside the sandbox.
 import { versionMatches } from "./facts.js";
-import { parseJsonc } from "./format.js";
+import { stripJsonc } from "./format.js";
 import type { Capability, Requirements } from "./protocol.js";
 
 export type SdkWant = { version: string; rollForward: string; allowPrerelease: boolean };
@@ -22,13 +22,14 @@ const SAME: Record<string, number> = { patch: 3, latestpatch: 3, feature: 2, lat
 export function sdkWant(globalJson: string): SdkWant | undefined {
   let sdk: any;
   try {
-    sdk = (parseJsonc(globalJson) as any)?.sdk;
+    // .NET allows comments, but calls a file with a comma before } or ] invalid.
+    sdk = JSON.parse(stripJsonc(globalJson, { commas: true }))?.sdk;
   } catch {
     return undefined;
   }
   const { version, rollForward = "patch", allowPrerelease = true, paths } = sdk ?? {};
-  if (typeof version !== "string" || !parts(version) || typeof rollForward !== "string" || !(rollForward.toLowerCase() in SAME) || paths) return undefined;
-  return { version, rollForward, allowPrerelease: allowPrerelease !== false };
+  if (typeof version !== "string" || !parts(version) || typeof rollForward !== "string" || typeof allowPrerelease !== "boolean" || !Object.hasOwn(SAME, rollForward.toLowerCase()) || paths) return undefined;
+  return { version, rollForward, allowPrerelease };
 }
 
 export function sdkFits(version: string, want: SdkWant): boolean {
@@ -37,7 +38,7 @@ export function sdkFits(version: string, want: SdkWant): boolean {
   const same = SAME[want.rollForward.toLowerCase()];
   if (!v || !w || same === undefined) return false;
   if (same === 4) return version === want.version;
-  if (v.pre && !want.allowPrerelease) return false;
+  if (v.pre && !w.pre && !want.allowPrerelease) return false; // (.NET ignores it when a preview is asked for)
   for (let i = 0; i < 4; i++) if (v.n[i] !== w.n[i]) return i >= same && v.n[i]! > w.n[i]!;
   // The same numbers: a preview comes before its release.
   return !v.pre || (!!w.pre && v.pre.localeCompare(w.pre, "en", { numeric: true }) >= 0);

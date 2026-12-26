@@ -4,8 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import path from "node:path";
-import { compareSame, formatGroup } from "../../packages/shared/dist/index.js";
+import { compareSame, formatGroup, jobResult } from "../../packages/shared/dist/index.js";
 import { hashFiles, noteFiles } from "../../packages/worker/dist/artifacts.js";
 import { cliPush, FakeWorker, makeRepo, rmQuiet, runCli, startCoordinator, startRealWorker, tmpDir, waitFor } from "../helpers.mjs";
 
@@ -61,6 +62,11 @@ test("the group's text: its first line says it, the differences come first, and 
   assert.ok(big.length <= 2000, `${big.length} characters`);
   assert.match(big, /300 of 300:\n  - tests\/golden\/deep/);
   assert.match(big, /\(\+\d+ more\)/);
+  const globs = Array.from({ length: 20 }, (_, i) => `${"folder/".repeat(30)}${i}`);
+  const s = systems({ linux: [f("a", "1")], windows: [f("a", "2")] });
+  assert.match(formatGroup({ ...group({ linux: [], macos: [] }), same: compareSame(globs, s, []) }), /a\.txt: different on linux, windows/, "long patterns don't push the files out");
+  const data = jobResult({ groupId: "g-1", done: true, verdict: "failed", jobs: [{ jobId: "j-1", status: "passed" }], same: compareSame(G, s, []) });
+  assert.match(data.error, /^files that differ .*\ntests\/golden\/a\.txt: different on linux, windows$/);
 });
 
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
@@ -70,10 +76,11 @@ test("a machine hashes what matches, says which files the run left alone, and ho
   t.after(() => rmQuiet(dir));
   const write = (name, text) => (fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true }), fs.writeFileSync(path.join(dir, name), text));
   const past = new Date(Date.now() - 60_000);
-  for (const n of ["out/left.txt", "out/again.txt"]) write(n, "one\n"), fs.utimesSync(path.join(dir, n), past, past);
+  for (const n of ["out/left.txt", "out/again.txt", "out/kept.txt"]) write(n, "one\n"), fs.utimesSync(path.join(dir, n), past, past);
   const roots = [{ dir, prefix: "" }];
   const before = noteFiles(roots, ["out/**"]);
   write("out/again.txt", "one\n"); // the same bytes, written by the run
+  write("out/kept.txt", "two\n"), fs.utimesSync(path.join(dir, "out/kept.txt"), past, past); // copied over, with its source's time kept
   write("out/deep/new.txt", "a\r\nb\rc\r\n");
   // The \r is the last byte of one read, the \n the first of the next; and a file that ends in a lone \r.
   const big = "x".repeat(1024 * 1024 - 1);
@@ -86,10 +93,14 @@ test("a machine hashes what matches, says which files the run left alone, and ho
     { path: "out/again.txt", size: undefined, sha256: sha("one\n") },
     { path: "out/cut.txt", size: undefined, sha256: sha(`${big}\r\ny\r`), lf: sha(`${big}\ny\r`) },
     { path: "out/deep/new.txt", size: undefined, sha256: sha("a\r\nb\rc\r\n"), lf: sha("a\nb\rc\n") },
+    { path: "out/kept.txt", size: undefined, sha256: sha("two\n") },
     { path: "out/left.txt", size: undefined, sha256: sha("one\n"), old: true },
   ]);
   for (let i = 0; i < 1001; i++) write(`many/${i}`, "");
   assert.deepEqual(await hashFiles(roots, ["many/*"], new Map()), { files: [], over: 1001 });
+  // A folder it won't read (a link in the place of the results folder): not "nothing there".
+  fs.symlinkSync(path.join(dir, "out"), path.join(dir, "link"), "junction");
+  await assert.rejects(hashFiles([{ dir: path.join(dir, "link"), prefix: "results/" }], ["**"], new Map()), /could not be read to compare/);
 });
 
 const post = async (url, body) => (await fetch(`${url}/api/jobs`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json();
@@ -201,4 +212,24 @@ test("maison run --all-os --same: a real machine's files against another system'
   const add = await runCli(["schedule", "add", "g", "--webhook", "--repo", "game", "--command", "make", "--all-os", "--same", "out/*.txt"], { url: co.url });
   assert.equal(add.code, 0, add.out);
   assert.deepEqual((await get(co.url, "/api/schedules/g")).job.same, ["out/*.txt"]);
+
+  // A coordinator from before --same leaves out what it doesn't know: that must not read as "the same".
+  const old = http.createServer(async (req, res) => {
+    const parts = [];
+    for await (const b of req) parts.push(b);
+    let body = Buffer.concat(parts);
+    if (/^\/api\/(jobs|schedules\/\w+)$/.test(req.url) && body.length) body = Buffer.from(JSON.stringify(JSON.parse(body), (k, v) => (k === "same" ? undefined : v)));
+    const { host, "content-length": _, "transfer-encoding": __, connection, ...headers } = req.headers;
+    const r = await fetch(co.url + req.url, { method: req.method, headers, ...(body.length ? { body } : {}) });
+    res.writeHead(r.status, { "content-type": r.headers.get("content-type") ?? "text/plain" }).end(Buffer.from(await r.arrayBuffer()));
+  });
+  await new Promise((r) => old.listen(0, "127.0.0.1", r));
+  t.after(() => old.close());
+  const url = `http://127.0.0.1:${old.address().port}`;
+  const said = /the coordinator runs an older Maison that can't compare files: update it/;
+  for (const args of [["run", "--type", "shell", "--all-os", "--wait", "50", "--command", "node w.js hi", "--same", "out/*.txt"], ["schedule", "add", "h", "--webhook", "--repo", "game", "--command", "make", "--all-os", "--same", "out/*.txt"]]) {
+    const r = await runCli(args, { url, cwd: repo.dir, merge: true });
+    assert.equal(r.code, 2, r.out);
+    assert.match(r.out, said);
+  }
 });

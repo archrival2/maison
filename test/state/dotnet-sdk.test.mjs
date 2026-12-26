@@ -25,12 +25,15 @@ test("a preview comes before its release, and a project can refuse previews", ()
   assert.equal(fits("11.0.100-preview.3", "10.0.400", "latestMajor", false), false);
   assert.equal(fits("11.0.100-preview.10", "11.0.100-preview.9", "latestPatch"), true, "numbers, not text");
   assert.equal(fits("11.0.100", "11.0.100-rc.2", "latestPatch"), true);
+  assert.equal(fits("11.0.100-preview.3", "11.0.100-preview.3", "patch", false), true, ".NET ignores allowPrerelease when a preview is asked for");
 });
 
 test("what a global.json asks for; undefined when the choice is .NET's", () => {
-  assert.deepEqual(sdkWant('\ufeff// ours\n{ "sdk": { "version": "10.0.400", /* new */ "rollForward": "latestFeature" }, }'), { version: "10.0.400", rollForward: "latestFeature", allowPrerelease: true });
+  assert.deepEqual(sdkWant('\ufeff// ours\n{ "sdk": { "version": "10.0.400", /* new */ "rollForward": "latestFeature" } }'), { version: "10.0.400", rollForward: "latestFeature", allowPrerelease: true });
   assert.deepEqual(sdkWant('{"sdk":{"version":"10.0.400","allowPrerelease":false}}'), { version: "10.0.400", rollForward: "patch", allowPrerelease: false });
   assert.equal(sdkText({ version: "10.0.400", rollForward: "latestFeature", allowPrerelease: true }), "10.0.400, latestFeature");
+  // .NET calls these invalid, and takes its newest SDK.
+  for (const t of ['{"sdk":{"version":"10.0.400",}}', '{"sdk":{"version":"10.0.400","allowPrerelease":"no"}}', '{"sdk":{"version":"10.0.400","rollForward":"constructor"}}']) assert.equal(sdkWant(t), undefined, t);
   for (const t of ["", "{", "{}", "null", "[]", '{"sdk":{}}', '{"sdk":{"version":10}}', '{"sdk":{"version":"ten"}}', '{"sdk":{"version":"10.0.400","rollForward":"soon"}}', '{"sdk":{"version":"10.0.400","paths":[".dotnet"]}}'])
     assert.equal(sdkWant(t), undefined, t);
 });

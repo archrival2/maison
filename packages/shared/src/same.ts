@@ -12,9 +12,9 @@ export const SameFiles = z.object({
       z.object({
         path: z.string().max(5000),
         size: z.number(),
-        sha256: z.string().max(64),
+        sha256: z.string().max(1000), // (longer than a hash when a secret that looks like a piece of it was taken out)
         /** The hash with \r\n as \n, when it is another one: only to say what a difference is. */
-        lf: z.string().max(64).optional(),
+        lf: z.string().max(1000).optional(),
         /** Not written by this run. */
         old: z.literal(true).optional(),
       }),
@@ -35,7 +35,8 @@ const ENDED: Record<string, string> = { failed: "failed", error: "had an error",
 
 /** What the comparison says; undefined while a system still runs. Anything incomplete is never "passed". */
 export function compareSame(globs: string[], systems: SameSystem[], notRun: string[]): SameResult | undefined {
-  const what = globs.join(", ");
+  const names = globs.join(", ");
+  const what = names.length > 200 ? `${names.slice(0, 200)}...` : names;
   const error = (head: string): SameResult => ({ state: "error", head, lines: [] });
   const ended = systems.filter((s) => s.status !== "passed");
   if (ended.some((s) => !ENDED[s.status])) return undefined;

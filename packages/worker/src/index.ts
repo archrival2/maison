@@ -383,7 +383,8 @@ const defs = loadDefinitions(definitionDirs(cfg.definitions));
 for (const pr of defs.problems) log(`definitions: ${pr}`);
 // A restart with the same toolchains doesn't ask them again; a rescan or rebench does.
 const probeCache = new ProbeCache(keptFile(paths));
-const { caps, gitVersion } = await detectCapabilities(defs.adapters, { cache: probeCache, tools: cfg.tools, findTools: cfg.findTools });
+const detectNow = () => detectCapabilities(defs.adapters, { cache: probeCache, tools: cfg.tools, findTools: cfg.findTools });
+const { caps, gitVersion } = await detectNow();
 if (!gitVersion) {
   console.error("git is required on workers");
   process.exit(1);
@@ -445,10 +446,11 @@ const toolStamp = (p: string) => {
   }
 };
 // What makes the worker probe again when it changes on disk: each install's program, and each tool's PATH folders
-// (a dotnet global tool installed later changes ~/.dotnet/tools, not dotnet).
+// (a dotnet global tool installed later changes ~/.dotnet/tools, not dotnet), and each .NET install's folder of SDKs.
 const stampsNow = () =>
   new Map([
     ...tools.map((t) => [t.path, toolStamp(t.path)] as [string, string]),
+    ...caps.flatMap((c) => c.installs ?? []).map((i) => path.join(i.root, "sdk")).map((p) => [p, toolStamp(p)] as [string, string]),
     ...[...defs.tools.values()].flatMap((d) => d.paths.flatMap((p) => globPaths(p, process.env, undefined, "dir"))).map((p) => [p, toolStamp(p)] as [string, string]),
   ]);
 let toolStamps = stampsNow();
@@ -469,9 +471,10 @@ const reprobeTick = async () => {
   reprobing = true;
   try {
     const before = tools.map((t) => t.name).join(", ");
-    const now = await probeAll();
+    const [now, { caps: chains }] = await Promise.all([probeAll(), detectNow()]);
     if (running.size) return; // a job arrived meanwhile: next time
     tools = now;
+    caps.splice(0, caps.length, ...chains, ...caps.filter((c) => c.type === "agent"));
     toolStamps = stampsNow();
     toolsChanged = false;
     log(`${later.checks.splice(0).length ? "the rest of the tools are checked" : "tools changed on disk"}: were ${before || "none"}; now ${tools.map((t) => t.name).join(", ") || "none"}; registering again`);

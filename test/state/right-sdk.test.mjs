@@ -55,7 +55,7 @@ test("a job on a machine whose fitting SDK isn't on PATH runs with it, whatever 
   fakeDotnet(path.join(top, "on path"), ["11.0.101"]);
   const ten = fakeDotnet(path.join(top, "ten"), ["10.0.405"]);
   const co = await startCoordinator();
-  const w = startRealWorker(co.url, { workerId: "sdk-w", config: { findTools: false, tools: { dotnet: [{ path: ten }] } }, env: { PATH: `${path.join(top, "on path")}${path.delimiter}${process.env.PATH}` } });
+  const w = startRealWorker(co.url, { workerId: "sdk-w", config: { findTools: false, tools: { dotnet: [{ path: ten }] } }, env: { MAISON_TOOL_CHECK_MS: "300", PATH: `${path.join(top, "on path")}${path.delimiter}${process.env.PATH}` } });
   const start = "require('child_process').spawnSync('dotnet', ['x'], { stdio: 'inherit', shell: process.platform === 'win32' })";
   const pinned = makeRepo({ "global.json": globalJson("10.0.400"), "src/run.cjs": start });
   const free = makeRepo({ "src/run.cjs": start });
@@ -79,6 +79,10 @@ test("a job on a machine whose fitting SDK isn't on PATH runs with it, whatever 
     assert.match((await run(free, { type: "dotnet", action: "build", requirements: { version: "10.0" } })).said[0], /\(--version 10\.0\)$/);
     // A PATH or DOTNET_ROOT that the job gives itself is what it gets.
     assert.deepEqual((await run(pinned, { type: "shell", action: "run", command: "dotnet x", env: { DOTNET_ROOT: "/mine" } })).ran, ["RAN 11.0.101 DOTNET_ROOT=/mine."]);
+    // An SDK installed while the worker runs: seen without a restart.
+    fakeDotnet(path.join(top, "ten"), ["10.0.405", "12.0.100"]);
+    fs.mkdirSync(path.join(top, "ten", "sdk", "12.0.100"));
+    await waitFor(() => co.c.workers.get("sdk-w")?.info.capabilities.some((c) => c.installs?.some((i) => i.versions.includes("12.0.100"))), { timeoutMs: 20_000 * SLOW, what: "the new SDK" });
   } finally {
     await w.stop();
     await co.close();
@@ -131,6 +135,14 @@ test("a .NET job goes to a machine with an SDK that the nearest global.json acce
   // The client can't say what global.json asks for.
   assert.equal((await post({ ...build, requirements: { sdk: { version: "1.0.100" } } })).http, 400);
 
+  // Just refused a job (no slot after all), it is left alone for a moment: the command still waits for it.
+  const it = co.c.workers.get("ten");
+  it.backoffUntil = Date.now() + 60_000;
+  const held = await post({ bundleId, type: "shell", action: "run", command: "dotnet run" });
+  assert.equal(co.c.getJob(held.jobId).status, "queued");
+  co.c.cancelJob(held.jobId);
+  it.backoffUntil = undefined;
+
   // The machine with the SDK takes no jobs now: a command goes on at once, a plain .NET job waits for it.
   const command = { bundleId, type: "shell", action: "run", command: "dotnet run" };
   for (const placement of ["on-request", "paused", undefined]) {
@@ -152,9 +164,11 @@ test("no machine has the SDK: refused with what is asked and what each has; an a
   const { bundleId } = await cliPush(co.url, twelve.dir);
   const j = await post({ bundleId, type: "dotnet", action: "build" });
   assert.equal(j.noMatchingWorker, true);
-  const has = "ten has 10.0.405; old has 11.0.101";
+  const has = "ten has 10.0.405; old has 11.0.101; after installing one, run maison worker rescan all";
+  // Its own dotnet: whatever that is, the job's sender chose it.
+  for (const env of [{ PATH: "/opt/twelve" }, { dotnet_root: "/opt/twelve" }]) assert.notEqual((await post({ bundleId, type: "dotnet", action: "build", env })).noMatchingWorker, true, JSON.stringify(env));
   for (const x of ["no registered worker satisfies the type/action/requirements: no machine has the .NET SDK that global.json asks for (12.0.100, latestFeature). ", "plain has 10.0.116, 11.0.101", ...has.split("; ")]) assert.ok(j.waitingBecause.includes(x), j.waitingBecause);
-  assert.match((await post({ bundleId, type: "dotnet", action: "build", requirements: { workerId: "old" } })).waitingBecause, /: old doesn't have the \.NET SDK that global\.json asks for \(12\.0\.100, latestFeature\)\. old has 11\.0\.101$/);
+  assert.match((await post({ bundleId, type: "dotnet", action: "build", requirements: { workerId: "old" } })).waitingBecause, /: old doesn't have the \.NET SDK that global\.json asks for \(12\.0\.100, latestFeature\)\. old has 11\.0\.101; after/);
   assert.match((await post({ bundleId, type: "dotnet", action: "build", allOs: true })).error, /no machine has the \.NET SDK that global\.json asks for \(12\.0\.100/);
   const cli = await runCli(["run", "--type", "dotnet", "--action", "build"], { url: co.url, cwd: twelve.dir });
   assert.equal(cli.code, 2, cli.out + cli.err);

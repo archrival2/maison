@@ -571,7 +571,8 @@ async function detectOne(d: NonNullable<AdapterDef["detect"]["versions"]>, sh: S
   return ms.map((m) => ({ version: (m.groups?.version ?? m[1] ?? m[0]).trim(), root: m.groups?.root })).filter((f) => f.version);
 }
 
-export type InstallsConfig = { tools?: Record<string, { path: string }[]>; findTools?: boolean };
+/** `now` runs a command without a kept answer: an SDK can be added beside another, and the program looks the same. */
+export type InstallsConfig = { tools?: Record<string, { path: string }[]>; findTools?: boolean; now?: Sh };
 
 /** Every install of a toolchain, once each: PATH's, worker.json's, then the usual folders', newest first. */
 async function findInstalls(a: AdapterDef, onPath: Found[], sh: Sh, o: InstallsConfig): Promise<ToolchainInstall[]> {
@@ -592,8 +593,9 @@ export async function detectAdapters(adapters: Adapters, sh: Sh, o: InstallsConf
   const caps = await Promise.all(
     [...adapters.values()].map(async (a): Promise<Capability | undefined> => {
       if (!a.detect.versions) return undefined; // a tool's installs (toolAdapterCaps)
-      const found = await detectOne(a.detect.versions, sh);
-      const installs = a.detect.installs && (await findInstalls(a, found, sh, o));
+      const ask = (a.detect.installs && o.now) || sh;
+      const found = await detectOne(a.detect.versions, ask);
+      const installs = a.detect.installs && (await findInstalls(a, found, ask, o));
       if (!found.length && !installs?.length) return undefined;
       const versions = found.map((f) => f.version);
       const tools: Record<string, string> = {};

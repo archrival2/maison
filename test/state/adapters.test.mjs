@@ -3,6 +3,7 @@
 // with the reason; JUnit XML reports are read like TRX.
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
+import { ProbeCache } from "../../packages/worker/dist/tools.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -79,6 +80,16 @@ test("a machine reports every .NET install: PATH's first, then worker.json's, th
   assert.equal(facts.dotnet, undefined);
   assert.deepEqual(shared.sdksOf(cap).slice(0, 4), ["10.0.116", "11.0.101", "8.0.100", "10.0.405"], "what the pages show");
   assert.equal(await caps("maison-no-such-program --list-sdks", { findTools: false }), undefined, "none at all");
+
+  // Another SDK added beside: the program looks the same, and the answer isn't yesterday's.
+  const cache = new ProbeCache(path.join(top, "kept.json"));
+  const o = { tools, findTools: false, cache };
+  const versions = async () => (await caps(list, o)).installs.map((i) => i.versions.join());
+  assert.deepEqual(await versions(), ["10.0.116,11.0.101", "8.0.100"]);
+  const was = fs.statSync(own);
+  fakeDotnet(dir("own"), ["8.0.200"]);
+  fs.utimesSync(own, was.atime, was.mtime);
+  assert.deepEqual(await versions(), ["10.0.116,11.0.101", "8.0.200"]);
 });
 
 test("a new adapter file works without a code change: detected, recognised, planned, given its caches", async () => {

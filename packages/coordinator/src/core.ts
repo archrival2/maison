@@ -2440,11 +2440,11 @@ export class Coordinator {
     // machine could run; the refusal says to pin it).
     if (w.info.placement === "on-request" && job.requirements?.workerId !== w.info.workerId) return false;
     // A command that runs dotnet: a machine with an SDK the project accepts, while one takes jobs. The command may
-    // bring its own SDK, so without such a machine any will do.
+    // bring its own SDK, so without such a machine any will do. (Infinity: one that just turned a job away counts, it is back in seconds.)
     const sdk = job.requirements?.sdk;
     const fits = (x: LiveWorker) => !!pickInstall(installsOf(x.info.capabilities.find((c) => c.type === "dotnet")), { want: sdk });
     if (sdk && !fits(w))
-      return ![...this.workers.values()].some((o) => o !== w && this.takesJobs(o) && fits(o) && o.info.placement !== "on-request" && this.canRun(job, o) && !this.notNow(job as Job, o));
+      return ![...this.workers.values()].some((o) => o !== w && this.takesJobs(o, Infinity) && fits(o) && o.info.placement !== "on-request" && this.canRun(job, o) && !this.notNow(job as Job, o));
     return true;
   }
 
@@ -2510,7 +2510,7 @@ export class Coordinator {
     const asks = `the .NET SDK that global.json asks for`;
     if (short) return `${asks}: ${sdkText(sdk)}`;
     const each = have.filter((h) => h.cap).map((h) => `${h.id} has ${sdksOf(h.cap!).join(", ")}`);
-    return `${asks} (${sdkText(sdk)}${version ? `; --version ${version}` : ""})${each.length ? `. ${each.join("; ")}` : ""}`;
+    return `${asks} (${sdkText(sdk)}${version ? `; --version ${version}` : ""})${each.length ? `. ${each.join("; ")}` : ""}; after installing one, run maison worker rescan all`;
   }
 
   unmetHint(req: Job["requirements"] | undefined): string {

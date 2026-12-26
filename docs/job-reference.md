@@ -196,6 +196,7 @@ the hashes. The patterns are those of `--artifacts`. Give the option more than o
 | More than 1,000 files match on a system | error |
 | A machine has a Maison older than 0.3.1 | error, with the machine to update |
 
+- Links aren't compared, only files.
 - A file counts if the run wrote it on at least one system, also when it wrote the same bytes again. Other files that
   match are left out, and the result says how many. They can be left over from an earlier run, or be part of the
   project.
@@ -266,7 +267,8 @@ fields:
 ## .NET SDKs
 
 When a worker starts, it looks for .NET on PATH and in the usual folders: `~/.dotnet`, and the ones that Homebrew, Linux
-packages and Microsoft's installers use. To add an install somewhere else, name it in `worker.json`:
+packages and Microsoft's installers use. It notices a new SDK in those installs within a few minutes. After adding a new
+install, run `maison worker rescan ID`. To add an install somewhere else, name it in `worker.json`:
 
 ```json
 "tools": { "dotnet": [{ "path": "/opt/dotnet-10/dotnet" }] }
@@ -276,8 +278,8 @@ The nearest `global.json` counts, from the job's folder up to the top of the pro
 `allowPrerelease` mean what they mean to .NET.
 
 - A `dotnet` job without a command of its own, such as `dotnet/test`, runs only where an SDK fits.
-- A job whose command runs `dotnet` prefers a machine where one fits. If none of those takes jobs at the moment, it
-  goes to another machine.
+- A job whose command runs `dotnet` waits for a machine where one fits, also when others are free. If those machines
+  are all offline, paused or on request only, it goes to another one.
 - With `--version`, a `dotnet` job needs an SDK of that version. If there is a `global.json` too, one SDK must meet
   both.
 - A project without a `global.json` uses the .NET on PATH, as before.

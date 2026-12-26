@@ -123,7 +123,9 @@ export async function withRepoItems(c: Coordinator, input: SubmitInput): Promise
   // A trusted name's push: its first commit, from the store, before resolveSubmit decides on the sandbox.
   const pushed = input.bundleId ? c.getBundle(input.bundleId) : input.ref && input.repoName ? c.findBundleByRef(sanitizeRepoName(input.repoName), input.ref) : undefined;
   if (pushed) await ensureRoot(c, pushed.repo_name, pushed.head_sha);
-  if (pushed && !input.plugin && (input.type === "dotnet" || namesDotnet(input.command) || namesDotnet(input.agent?.test))) {
+  // A job with its own PATH or DOTNET_ROOT brings its .NET: no machine can be judged for it.
+  const own = Object.keys(input.env ?? {}).some((k) => /^(PATH|DOTNET_ROOT)$/i.test(k));
+  if (pushed && !own && !input.plugin && (input.type === "dotnet" || namesDotnet(input.command) || namesDotnet(input.agent?.test))) {
     const sdk = await projectSdk(c, pushed.repo_name, pushed.head_sha, input.cwd);
     if (sdk) sdkOf.set(input, sdk);
   }
