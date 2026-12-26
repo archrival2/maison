@@ -21,6 +21,11 @@ function tree(files) {
   return dir;
 }
 
+test("jobs of one machine share NuGet's locks, though each has its own temp folder", () => {
+  // Without it, two restores at once write the same package over each other in the shared cache.
+  assert.equal(jobEnv("/c", job()).NUGET_SCRATCH, path.join("/c", "nuget", "scratch"));
+});
+
 test("dotnet on Microsoft.Testing.Platform: global.json found above cwd; no MSBuild switches or TRX flags the test apps reject", () => {
   const mtp = JSON.stringify({ sdk: { version: "10.0.100" }, test: { runner: "Microsoft.Testing.Platform" } });
   const root = tree({ "global.json": mtp, "tests/A.Tests/A.Tests.csproj": '<PackageReference Include="xunit.v3" />' });

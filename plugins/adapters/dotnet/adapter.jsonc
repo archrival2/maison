@@ -59,6 +59,9 @@
     "DOTNET_CLI_HOME": "{cache}/dotnet-home",
     "NUGET_PACKAGES": "{cache}/nuget/packages",
     "NUGET_HTTP_CACHE_PATH": "{cache}/nuget/http-cache",
+    // Where NuGet keeps its locks; by default in the temp folder, and each job has its own. Without one place for all,
+    // two restores at once break the packages in the shared cache.
+    "NUGET_SCRATCH": "{cache}/nuget/scratch",
     "NUGET_PLUGINS_CACHE_PATH": "{cache}/nuget/plugins-cache",
     "MSBUILDDISABLENODEREUSE": { "value": "1", "unless": "nodeReuse" },
     "DOTNET_CLI_USE_MSBUILD_SERVER": "0",
