@@ -5,6 +5,8 @@ semantic versioning, with 0.x versions until 1.0.
 
 ## 0.3.1 (not released yet)
 
+It fixes one problem:
+
 - On a job's page, the log stays where you scrolled it. Before, it went back to the top each time the page refreshed. At
   the end of a running job's log, it now follows the newest line.
 
