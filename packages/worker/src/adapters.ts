@@ -7,7 +7,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { emptyStandIn, builtinDefinitionsDir, expand, fill, loadDefinitions, type AdapterDef, type AdapterStep, type Capability, type JobSpec, type ToolInstall, type TplVars, readInside, realInside } from "@maison/shared";
+import { emptyStandIn, builtinDefinitionsDir, expand, fill, globPaths, type ToolchainInstall, loadDefinitions, type AdapterDef, type AdapterStep, type Capability, type JobSpec, type ToolInstall, type TplVars, readInside, realInside } from "@maison/shared";
+
+import { realKey } from "./tools.js";
 
 const isWin = process.platform === "win32";
 
@@ -554,8 +556,10 @@ export function adapterEnv(adapters: Adapters, cacheDir: string, job: Pick<JobSp
 
 type Sh = (cmd: string, timeoutMs?: number) => Promise<{ code: number; out: string }>;
 
-async function detectOne(d: NonNullable<AdapterDef["detect"]["versions"]>, sh: Sh): Promise<string[]> {
-  const r = await sh((isWin && d.windows) || d.run, d.timeoutSec * 1000);
+type Found = { version: string; root?: string };
+
+async function detectOne(d: NonNullable<AdapterDef["detect"]["versions"]>, sh: Sh, run = (isWin && d.windows) || d.run): Promise<Found[]> {
+  const r = await sh(run, d.timeoutSec * 1000);
   if (r.code !== 0) return [];
   let re: RegExp;
   try {
@@ -564,23 +568,41 @@ async function detectOne(d: NonNullable<AdapterDef["detect"]["versions"]>, sh: S
     return [];
   }
   const ms = d.all ? [...r.out.matchAll(re)] : [r.out.match(re)].filter((m): m is RegExpMatchArray => !!m);
-  return ms.map((m) => (m.groups?.version ?? m[1] ?? m[0]).trim()).filter(Boolean);
+  return ms.map((m) => ({ version: (m.groups?.version ?? m[1] ?? m[0]).trim(), root: m.groups?.root })).filter((f) => f.version);
+}
+
+export type InstallsConfig = { tools?: Record<string, { path: string }[]>; findTools?: boolean };
+
+/** Every install of a toolchain, once each: PATH's, worker.json's, then the usual folders', newest first. */
+async function findInstalls(a: AdapterDef, onPath: Found[], sh: Sh, o: InstallsConfig): Promise<ToolchainInstall[]> {
+  const d = a.detect.installs!;
+  const install = (f: Found[]): ToolchainInstall => ({ root: f[0].root ?? "", versions: f.map((x) => x.version) });
+  const ask = async (exes: string[]) => (await Promise.all(exes.map((exe) => detectOne(a.detect.versions!, sh, fill(d.run, { exe, "exe:q": q(exe) }))))).filter((f) => f[0]?.root).map(install);
+  const own = await ask((o.tools?.[a.name] ?? []).map((t) => t.path).filter((p) => fs.existsSync(p)));
+  const usual = o.findTools === false ? [] : await ask(d[isWin ? "windows" : process.platform === "darwin" ? "macos" : "linux"].flatMap((p) => globPaths(p)));
+  const newest = (i: ToolchainInstall) => [...i.versions].sort((x, y) => y.localeCompare(x, "en", { numeric: true }))[0];
+  usual.sort((x, y) => newest(y).localeCompare(newest(x), "en", { numeric: true }));
+  const seen = new Set<string>();
+  const all = [...(onPath.length ? [{ ...install(onPath), onPath: true as const }] : []), ...own, ...usual];
+  return all.filter((i) => !seen.has(realKey(i.root)) && seen.add(realKey(i.root))).slice(0, 50);
 }
 
 /** The worker's capabilities: one per adapter whose toolchain answers, then shell. */
-export async function detectAdapters(adapters: Adapters, sh: Sh): Promise<Capability[]> {
+export async function detectAdapters(adapters: Adapters, sh: Sh, o: InstallsConfig = {}): Promise<Capability[]> {
   const caps = await Promise.all(
     [...adapters.values()].map(async (a): Promise<Capability | undefined> => {
       if (!a.detect.versions) return undefined; // a tool's installs (toolAdapterCaps)
-      const versions = await detectOne(a.detect.versions, sh);
-      if (!versions.length) return undefined;
+      const found = await detectOne(a.detect.versions, sh);
+      const installs = a.detect.installs && (await findInstalls(a, found, sh, o));
+      if (!found.length && !installs?.length) return undefined;
+      const versions = found.map((f) => f.version);
       const tools: Record<string, string> = {};
       for (const [k, t] of Object.entries(a.detect.tools)) {
-        const v = (await detectOne(t, sh))[0];
+        const v = (await detectOne(t, sh))[0]?.version;
         if (v) tools[k] = v;
       }
       const actions = Object.entries(a.actions).filter(([, x]) => !x.needs || [x.needs].flat().some((n) => tools[n])).map(([k]) => k);
-      return { type: a.name, versions: a.detect.versions!.all ? versions : [versions[0]], actions: [...actions, "run"], tools };
+      return { type: a.name, versions: a.detect.versions!.all ? versions : versions.slice(0, 1), ...(installs ? { installs } : {}), actions: [...actions, "run"], tools };
     }),
   );
   return [...caps.filter((c): c is Capability => !!c), { type: "shell", versions: [isWin ? "cmd" : "sh"], actions: ["run"], tools: {} }];

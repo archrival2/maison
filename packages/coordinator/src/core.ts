@@ -47,7 +47,7 @@ import {
   type Loaded,
   type PluginDef,
   Redactor,
-  exitCodeText, seesGpusOf, guestCan, MAX_LOG_LINES, verdictOf, versionMatches } from "@maison/shared";
+  exitCodeText, seesGpusOf, guestCan, MAX_LOG_LINES, verdictOf, versionMatches, sdksOf } from "@maison/shared";
 import { askedCaps, buildKey, checkParams, usedCaps, evenSizes, ParamError, pieceSize, pluginTitle, resolveOn, stagePlugin, usesGpu as pluginUsesGpu, type PluginSpec, type Resolved } from "./plugins.js";
 import { Stages, bestPieces } from "./stages.js";
 import { AgentFlows } from "./flows.js";
@@ -1045,7 +1045,7 @@ export class Coordinator {
       facts: factsOf(i),
       capabilities: i.capabilities.map((c) => ({
         type: c.type,
-        versions: c.versions,
+        versions: sdksOf(c),
         actions: c.actions,
         ...(Object.keys(c.tools).length ? { tools: c.tools } : {}),
       })),
@@ -1102,7 +1102,7 @@ export class Coordinator {
           benchNote: i.bench?.stale ? "reused idle score (machine busy at start)" : i.bench?.loaded ? "measured under load" : "measured idle",
           ...(i.hardware ? { hardware: i.hardware } : {}),
           ...(i.gpuBench ? { gpuBench: i.gpuBench } : {}),
-          capabilities: i.capabilities.map((c) => ({ type: c.type, versions: c.versions })),
+          capabilities: i.capabilities.map((c) => ({ type: c.type, versions: sdksOf(c) })),
           labels: i.labels,
           version: i.commit ?? i.agentVersion,
           upToDate: !!i.commit && i.commit === bi.commit,

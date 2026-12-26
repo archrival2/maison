@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { emptyStandIn, type Capability, type OsFamily } from "@maison/shared";
-import { builtinAdapters, detectAdapters, type Adapters } from "./adapters.js";
+import { builtinAdapters, detectAdapters, type Adapters, type InstallsConfig } from "./adapters.js";
 import { fileStamp, KEPT_HOURS, keyOf, type KeptResults } from "@maison/shared/kept";
 
 export function sh(cmd: string, timeoutMs = 15_000): Promise<{ code: number; out: string }> {
@@ -106,12 +106,12 @@ export function keptSh(cache: KeptResults | undefined, o: { fresh?: boolean; old
  * git's version, and a capability per build adapter whose toolchain answers, then shell. With a cache, each
  * answer from the last day is used while PATH and the program look the same; `at` is the oldest one used.
  */
-export async function detectCapabilities(adapters: Adapters = builtinAdapters(), o: { cache?: KeptResults; fresh?: boolean } = {}): Promise<{ caps: Capability[]; gitVersion?: string; at?: number }> {
+export async function detectCapabilities(adapters: Adapters = builtinAdapters(), o: { cache?: KeptResults; fresh?: boolean } & InstallsConfig = {}): Promise<{ caps: Capability[]; gitVersion?: string; at?: number }> {
   const oldest: { at?: number } = {};
   const run = keptSh(o.cache, { fresh: o.fresh, oldest });
   const g = await run("git --version");
   const gitVersion = g.code === 0 ? g.out.match(/\d+\.\d+(\.\d+)?([-.][\w.]+)?/)?.[0] : undefined;
-  const caps = await detectAdapters(adapters, run);
+  const caps = await detectAdapters(adapters, run, o);
   return { caps, gitVersion, ...(oldest.at !== undefined ? { at: oldest.at } : {}) };
 }
 

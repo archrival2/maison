@@ -664,6 +664,16 @@ export const AdapterDef = z
           .strict()
           .optional()
           .describe("Instead of versions: the toolchain is a tool's installs (worker.json tools, PATH and the usual folders), each counted once its probe passed; their versions are the type's and the steps get {tool.NAME.path}"),
+        installs: z
+          .object({
+            run: z.string().max(500).describe("Lists one install's versions, as versions.run does for the one on PATH; {exe:q} is its program. versions.match reads it: its group 'root' is the install's folder"),
+            windows: z.array(z.string()).default([]).describe("Programs to try on Windows; * matches within one folder name, %VAR% is expanded"),
+            macos: z.array(z.string()).default([]).describe("Programs to try on macOS; * matches within one folder name, $VAR and ~ are expanded"),
+            linux: z.array(z.string()).default([]).describe("Programs to try on Linux; * matches within one folder name, $VAR and ~ are expanded"),
+          })
+          .strict()
+          .optional()
+          .describe("Installs besides the one on PATH (worker.json's tools.NAME are tried first); a job that asks for a version gets the one that has it"),
         tools: z.record(z.string(), Detect).default({}).describe("Related programs whose versions are reported too (e.g. pnpm); an action can need one"),
       })
       .strict(),

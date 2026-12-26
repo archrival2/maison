@@ -183,7 +183,7 @@ export function onPath(name: string, env: NodeJS.ProcessEnv = process.env): stri
 
 const osKey = (): "windows" | "macos" | "linux" => (process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux");
 
-function realKey(p: string): string {
+export function realKey(p: string): string {
   let r = p;
   try {
     r = fs.realpathSync(p);

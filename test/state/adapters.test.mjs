@@ -39,6 +39,58 @@ const ZIG = {
   caches: ["zig"],
 };
 
+/** A stand-in dotnet in DIR whose SDKs are VERSIONS, installed in ROOT; a script, so every system can start it. */
+function fakeDotnet(dir, versions, root = dir) {
+  fs.mkdirSync(path.join(root, "sdk"), { recursive: true });
+  const win = process.platform === "win32";
+  const lines = versions.map((v) => (win ? `@echo ${v} [${path.join(root, "sdk")}]` : `echo '${v} [${path.join(root, "sdk")}]'`));
+  write(dir, { [win ? "dotnet.cmd" : "dotnet"]: (win ? "@echo off\r\n" : "#!/bin/sh\n") + lines.join(win ? "\r\n" : "\n") + (win ? "\r\n" : "\n") });
+  fs.chmodSync(path.join(dir, win ? "dotnet.cmd" : "dotnet"), 0o755);
+  return path.join(dir, win ? "dotnet.cmd" : "dotnet");
+}
+
+test("a machine reports every .NET install: PATH's first, then worker.json's, then the usual folders, newest first", async () => {
+  const top = fs.realpathSync(tmpDir("bm-sdks-"));
+  const dir = (n) => path.join(top, n);
+  const onPath = fakeDotnet(dir("path"), ["10.0.116", "11.0.101"]);
+  fakeDotnet(dir("usual a"), ["9.0.300"]);
+  fakeDotnet(dir("usual b"), ["10.0.405"]);
+  // As Homebrew's: the program in one folder says its SDKs are in another.
+  fakeDotnet(dir("usual c"), ["10.0.400"], dir("libexec"));
+  fakeDotnet(dir("libexec"), ["10.0.400"]);
+  const own = fakeDotnet(dir("own"), ["8.0.100"]);
+  fs.mkdirSync(dir("usual d"));
+  fs.symlinkSync(dir("path"), dir("usual e"), "junction"); // PATH's again, by another way
+  write(dir("usual f"), { [path.basename(own)]: process.platform === "win32" ? "@exit /b 1\r\n" : "#!/bin/sh\nexit 1\n" });
+  fs.chmodSync(path.join(dir("usual f"), path.basename(own)), 0o755);
+
+  const dotnet = shared.loadDefinitions([shared.builtinDefinitionsDir()]).adapters.get("dotnet");
+  const usual = [path.join(top, "usual *", path.basename(own))];
+  const only = (run) => new Map([["dotnet", { ...dotnet, detect: { ...dotnet.detect, versions: { ...dotnet.detect.versions, run }, installs: { ...dotnet.detect.installs, windows: usual, macos: usual, linux: usual } } }]]);
+  const caps = async (run, o) => (await detectCapabilities(only(run), o)).caps.find((c) => c.type === "dotnet");
+  const list = `"${onPath}" --list-sdks`;
+  const tools = { dotnet: [{ path: own }, { path: path.join(top, "gone", "dotnet") }] };
+
+  const cap = await caps(list, { tools });
+  assert.deepEqual(cap.versions, ["10.0.116", "11.0.101"], "versions stay PATH's");
+  assert.deepEqual(cap.installs, [
+    { root: dir("path"), versions: ["10.0.116", "11.0.101"], onPath: true },
+    { root: dir("own"), versions: ["8.0.100"] },
+    { root: dir("usual b"), versions: ["10.0.405"] },
+    { root: dir("libexec"), versions: ["10.0.400"] },
+    { root: dir("usual a"), versions: ["9.0.300"] },
+  ]);
+  assert.deepEqual((await caps(list, { tools, findTools: false })).installs.map((i) => i.root), [dir("path"), dir("own")]);
+
+  // Nothing on PATH: still a .NET machine, but no fact and no version that a job gets without asking.
+  const off = await caps("maison-no-such-program --list-sdks");
+  assert.deepEqual([off.versions, off.installs[0]], [[], { root: dir("path"), versions: ["10.0.116", "11.0.101"] }]);
+  const facts = shared.factsOf({ os: { family: "linux", arch: "x64" }, cpuCores: 1, memTotalMB: 1, labels: [], capabilities: [off] });
+  assert.equal(facts.dotnet, undefined);
+  assert.deepEqual(shared.sdksOf(cap).slice(0, 4), ["10.0.116", "11.0.101", "8.0.100", "10.0.405"], "what the pages show");
+  assert.equal(await caps("maison-no-such-program --list-sdks", { findTools: false }), undefined, "none at all");
+});
+
 test("a new adapter file works without a code change: detected, recognised, planned, given its caches", async () => {
   const defsDir = write(tmpDir("bm-adapters-"), { "zig/adapter.jsonc": `// owner-added\n${JSON.stringify(ZIG)}` });
   const defs = shared.loadDefinitions([shared.builtinDefinitionsDir(), defsDir]);

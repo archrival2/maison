@@ -58,7 +58,7 @@ import { cacheVars, reportDirs as adapterReportDirs, toolAdapterCaps, toolAdapte
 import { AssetCache } from "./assets.js";
 import { watchPresence } from "./presence.js";
 import { STREAM_MIN_BYTES, streamedInputs } from "./plugin.js";
-import { defRegex, expand, lengthDef, realInside, safeRelative, skippedPath } from "@maison/shared";
+import { defRegex, expand, lengthDef, realInside, safeRelative, skippedPath, sdksOf } from "@maison/shared";
 import { StreamProxy } from "./stream.js";
 import { ProbeCache, probeTools, programArgs, watchServices, type Later, type ToolsConfig } from "./tools.js";
 import { endJob, endLeftGroups, sawPrograms, useJobObjects } from "./own-programs.js";
@@ -294,7 +294,7 @@ if (cmd === "detect") {
   const own = (loadConfigFile(configFile, "worker").data ?? {}) as Partial<WorkerConfig>;
   const fresh = process.argv.includes("--fresh");
   const cache = new KeptResults(keptFile(paths));
-  const { caps, gitVersion, at } = await detectCapabilities(loadDefinitions(definitionDirs(own.definitions)).adapters, { cache, fresh });
+  const { caps, gitVersion, at } = await detectCapabilities(loadDefinitions(definitionDirs(own.definitions)).adapters, { cache, fresh, tools: own.tools, findTools: own.findTools });
   const cpuKey = `bench:${keyOf(os.cpus()[0]?.model, os.cpus().length, os.release(), os.totalmem())}`;
   const kb = await keptOr(cache, cpuKey, { fresh, keepIf: (b: { busyBefore: number }) => b.busyBefore < 0.25 }, async () => ({ busyBefore: await cpuBusy(1000), ...(await benchmark()) }));
   console.log(JSON.stringify({ os: `${osFamily()} ${await osVersion()} ${os.arch()}`, gitVersion, caps, bench: kb.v }, null, 2));
@@ -382,7 +382,7 @@ const defs = loadDefinitions(definitionDirs(cfg.definitions));
 for (const pr of defs.problems) log(`definitions: ${pr}`);
 // A restart with the same toolchains doesn't ask them again; a rescan or rebench does.
 const probeCache = new ProbeCache(keptFile(paths));
-const { caps, gitVersion } = await detectCapabilities(defs.adapters, { cache: probeCache });
+const { caps, gitVersion } = await detectCapabilities(defs.adapters, { cache: probeCache, tools: cfg.tools, findTools: cfg.findTools });
 if (!gitVersion) {
   console.error("git is required on workers");
   process.exit(1);
@@ -393,7 +393,7 @@ const fakeBench = Number(process.env.MAISON_FAKE_BENCH);
 let bench: BenchState = fakeBench
   ? { score: fakeBench, single: fakeBench, multi: fakeBench, threads: 1, measuredAt: new Date().toISOString(), busy: 0, load1: 0, loaded: false, stale: false }
   : await measure(benchFile, { preferPersisted: true, keep: cfg.placement === "on-request" || cfg.placement === "paused" });
-log(`capabilities: ${caps.map((c) => `${c.type}[${c.versions.join(",")}]`).join(" ")}; git ${gitVersion}; ${fmtBench(bench)}`);
+log(`capabilities: ${caps.map((c) => `${c.type}[${sdksOf(c).join(",")}]`).join(" ")}; git ${gitVersion}; ${fmtBench(bench)}`);
 fs.mkdirSync(workspacesDir, { recursive: true });
 
 const probed = await runProbes(Array.isArray(cfg.probes) ? cfg.probes : []);

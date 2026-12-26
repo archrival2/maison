@@ -94,7 +94,8 @@ export function factsOf(i: Pick<WorkerInfo, "os" | "cpuCores" | "memTotalMB" | "
     cores: String(i.cpuCores),
     memorymb: String(i.memTotalMB),
   };
-  for (const c of i.capabilities) f[c.type.toLowerCase()] = c.versions.length ? c.versions.join(" ") : "true";
+  // Installed only outside PATH: no fact, since a job that asks for nothing doesn't get it.
+  for (const c of i.capabilities) if (c.versions.length || !c.installs) f[c.type.toLowerCase()] = c.versions.length ? c.versions.join(" ") : "true";
   for (const c of i.capabilities) for (const [t, v] of Object.entries(c.tools ?? {})) f[t.toLowerCase()] ??= v;
   for (const l of i.labels ?? []) f[l.toLowerCase()] ??= "true";
   // Hardware: cpu.*, virt.*, disk.* (a probe in the worker's config may still say otherwise).

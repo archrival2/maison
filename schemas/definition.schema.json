@@ -1835,6 +1835,45 @@
               ],
               "additionalProperties": false
             },
+            "installs": {
+              "description": "Installs besides the one on PATH (worker.json's tools.NAME are tried first); a job that asks for a version gets the one that has it",
+              "type": "object",
+              "properties": {
+                "run": {
+                  "type": "string",
+                  "maxLength": 500,
+                  "description": "Lists one install's versions, as versions.run does for the one on PATH; {exe:q} is its program. versions.match reads it: its group 'root' is the install's folder"
+                },
+                "windows": {
+                  "default": [],
+                  "description": "Programs to try on Windows; * matches within one folder name, %VAR% is expanded",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "macos": {
+                  "default": [],
+                  "description": "Programs to try on macOS; * matches within one folder name, $VAR and ~ are expanded",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "linux": {
+                  "default": [],
+                  "description": "Programs to try on Linux; * matches within one folder name, $VAR and ~ are expanded",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "run"
+              ],
+              "additionalProperties": false
+            },
             "tools": {
               "default": {},
               "description": "Related programs whose versions are reported too (e.g. pnpm); an action can need one",

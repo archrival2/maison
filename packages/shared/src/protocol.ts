@@ -9,11 +9,17 @@ export type OsFamily = z.infer<typeof OsFamily>;
 /** One file of an asset manifest, as the coordinator stores it and a worker fetches it. */
 export type AssetEntry = { path: string; sha256: string; size: number; mode?: number };
 
+/** One place a toolchain is installed; `onPath`: the one a job gets when it asks for nothing. */
+export const ToolchainInstall = z.object({ root: z.string(), versions: z.array(z.string()), onPath: z.literal(true).optional() });
+export type ToolchainInstall = z.infer<typeof ToolchainInstall>;
+
 export const Capability = z.object({
   /** Toolchain type, e.g. "dotnet", "node", "go", "rust", "python", "shell". */
   type: z.string(),
-  /** Detected versions, e.g. dotnet SDKs ["8.0.404","10.0.100"]. */
+  /** Detected versions, e.g. dotnet SDKs ["8.0.404","10.0.100"]; empty when it is installed only outside PATH. */
   versions: z.array(z.string()).default([]),
+  /** Every install, PATH's first (adapters with detect.installs; older workers send none). */
+  installs: z.array(ToolchainInstall).max(50).optional(),
   /** Actions this worker can run for this type, e.g. ["build","test"]. */
   actions: z.array(z.string()).default([]),
   /** Extra detected tools, e.g. { pnpm: "9.1.0" }. */

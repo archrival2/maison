@@ -4,6 +4,7 @@
 // brings along, outside the sandbox.
 import { versionMatches } from "./facts.js";
 import { parseJsonc } from "./format.js";
+import type { Capability } from "./protocol.js";
 
 export type SdkWant = { version: string; rollForward: string; allowPrerelease: boolean };
 
@@ -44,6 +45,9 @@ export function sdkFits(version: string, want: SdkWant): boolean {
 
 /** "10.0.400, latestFeature" */
 export const sdkText = (w: SdkWant) => `${w.version}, ${w.rollForward}`;
+
+/** Every version a toolchain has on a machine, PATH's first: what is shown of it. */
+export const sdksOf = (c: Pick<Capability, "versions" | "installs">) => [...new Set([...c.versions, ...(c.installs ?? []).flatMap((i) => i.versions)])];
 
 /** The first install with one SDK that the project accepts and that `version` (--version) names. */
 export function pickInstall<T extends { versions: string[] }>(installs: T[], o: { want?: SdkWant; version?: string }): T | undefined {

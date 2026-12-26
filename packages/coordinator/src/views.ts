@@ -6,7 +6,7 @@ import { rowToJob, type Job, type JobRow } from "./db.js";
 import { groupState, jobTimings, type Coordinator } from "./core.js";
 import { bestPieces } from "./stages.js";
 import { agentOffers } from "./agents.js";
-import { buildInfo, shardLength, shardLabel } from "@maison/shared";
+import { buildInfo, shardLength, shardLabel, sdksOf } from "@maison/shared";
 
 export type EntryState = "waiting" | "running" | "passed" | "failed" | "cancelled";
 export type FirstError = { text: string; detail?: string; where?: string; more?: number };
@@ -336,7 +336,7 @@ export class Views {
       gpus: (w.gpu ?? []).map((g) => ({ name: g.name, busy: Math.round(g.utilPct), usedMB: g.memUsedMB, totalMB: g.memTotalMB, integrated: !!(g as { integrated?: boolean }).integrated })),
       ...(w.info.hardware ? { hardware: w.info.hardware } : {}),
       tools: (w.info.tools ?? []).map((t) => ({ tool: t.tool, version: t.version, caps: Object.entries(t.caps ?? {}).filter(([, x]) => x.ok).map(([k]) => k) })),
-      capabilities: w.info.capabilities.map((x) => ({ type: x.type, versions: x.versions })),
+      capabilities: w.info.capabilities.map((x) => ({ type: x.type, versions: sdksOf(x) })),
       rank: { place: speeds.indexOf(w.info.benchScore) + 1, of: speeds.length },
       agents: offers.filter((o) => o.offered.some((x) => x.worker === id)).map((o) => o.agent),
       agentsOff: offers.flatMap((o) => o.notOffered.filter((x) => x.worker === id).map((x) => ({ agent: o.agent, why: x.why }))),

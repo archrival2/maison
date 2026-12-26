@@ -10,7 +10,15 @@
   // Hosts a sandboxed job may reach: the package registries.
   "network": ["api.nuget.org", "*.nuget.org"],
   "detect": {
-    "versions": { "run": "dotnet --list-sdks", "match": "^(\\d+\\.\\d+\\.\\d+[\\w.-]*)\\s", "all": true }
+    // "10.0.405 [/usr/share/dotnet/sdk]"
+    "versions": { "run": "dotnet --list-sdks", "match": "^(?<version>\\d+\\.\\d+\\.\\d+[\\w.-]*)\\s(?:\\[(?<root>.+)[\\\\/]sdk\\])?", "all": true },
+    // One machine often has several: the system's, Homebrew's, and Microsoft's dotnet-install script's.
+    "installs": {
+      "run": "{exe:q} --list-sdks",
+      "windows": ["%ProgramFiles%\\dotnet\\dotnet.exe", "%USERPROFILE%\\.dotnet\\dotnet.exe", "%LOCALAPPDATA%\\Microsoft\\dotnet\\dotnet.exe"],
+      "macos": ["/opt/homebrew/opt/dotnet*/bin/dotnet", "/usr/local/opt/dotnet*/bin/dotnet", "/usr/local/share/dotnet/dotnet", "~/.dotnet/dotnet"],
+      "linux": ["~/.dotnet/dotnet", "~/.local/share/dotnet*/dotnet", "/usr/lib/dotnet/dotnet", "/usr/lib64/dotnet/dotnet", "/usr/share/dotnet/dotnet"]
+    }
   },
   "project": "dotnet",
   "infer": {
