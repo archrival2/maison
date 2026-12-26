@@ -20,6 +20,8 @@ It also fixes these problems:
 - The result of an `--all-os` run left out a failure with a very short name, and only said "+1 more".
 - On a job's page, the log stays where you scrolled it. Before, it went back to the top each time the page refreshed. At
   the end of a running job's log, it now follows the newest line.
+- `--shards` with a filter, such as `--filter-not-trait`, failed for .NET tests on Microsoft.Testing.Platform if a test
+  project had no tests left. So did `--shards` together with `--ignore-exit-code`.
 
 ## 0.3.0 (2026-12-25)
 

@@ -41,7 +41,7 @@
           "run": [
             {
               "if": "mtp",
-              "then": ["dotnet test", { "if": "trxReport", "then": ["--report-trx"] }, "--results-directory {resultsDir:q}", { "if": "only", "then": ["{only} --ignore-exit-code 8"] }],
+              "then": ["dotnet test", { "if": "trxReport", "then": ["--report-trx"] }, "--results-directory {resultsDir:q}", { "if": "only", "then": ["{only}"] }],
               "else": [
                 "dotnet test -nologo",
                 { "if": "nodeReuse", "then": [], "else": ["-nodeReuse:false"] },
@@ -71,6 +71,9 @@
     // two restores at once break the packages in the shared cache.
     "NUGET_SCRATCH": "{cache}/nuget/scratch",
     "NUGET_PLUGINS_CACHE_PATH": "{cache}/nuget/plugins-cache",
+    // Microsoft.Testing.Platform's "zero tests ran": of a split suite, a test project may have none of a piece's classes,
+    // or none after the job's own filter. Not as --ignore-exit-code: the job may give that too, and twice is refused.
+    "TESTINGPLATFORM_EXITCODE_IGNORE": { "value": "8", "if": "split" },
     "MSBUILDDISABLENODEREUSE": { "value": "1", "unless": "nodeReuse" },
     "DOTNET_CLI_USE_MSBUILD_SERVER": "0",
     // Every push is a new snapshot commit. Stamped into each assembly (InformationalVersion "+sha", SourceLink), it
@@ -79,8 +82,7 @@
     "EnableSourceLink": { "value": "false", "notFor": ["publish", "pack"] }
   },
   // --shards N: list the tests, split by class (a test's name without its method), run each piece's classes:
-  // VSTest with --filter, Microsoft.Testing.Platform (xunit.v3) with --filter-class per class (and exit code 8, "zero
-  // tests ran", ignored: a test project with none of the piece's classes runs nothing).
+  // VSTest with --filter, Microsoft.Testing.Platform (xunit.v3) with --filter-class per class.
   "shard": {
     "unit": "class",
     "list": {

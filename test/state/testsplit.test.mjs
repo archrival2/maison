@@ -8,7 +8,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { FakeWorker, makeRepo, ROOT, startCoordinator, TEST_DEFINITIONS, startRealWorker, tmpDir, waitFor, rmQuiet, runCli } from "../helpers.mjs";
 import { formatGroup, formatShards, loadDefinitions, builtinDefinitionsDir } from "../../packages/shared/dist/index.js";
 import { planAdapter, nodeTestSplit } from "../../packages/worker/dist/adapters.js";
-import { runSteps } from "../../packages/worker/dist/runner.js";
+import { jobEnv, runSteps } from "../../packages/worker/dist/runner.js";
 import { cutByTime, TestSplits } from "../../packages/coordinator/dist/testsplit.js";
 import { migrate } from "../../packages/coordinator/dist/db.js";
 import { Db as Database } from "../../packages/coordinator/dist/sqlite.js";
@@ -60,7 +60,14 @@ test("every language's test action can be split: list steps, a piece's filter, o
   const mdir = tmpDir("bm-mtp-");
   fs.writeFileSync(path.join(mdir, "global.json"), JSON.stringify({ test: { runner: "Microsoft.Testing.Platform" } }));
   const mtp = planAdapter(adapters.get("dotnet"), { action: "test", args: [], shard: { index: 0, count: 2, items: ["Ns.A", "Ns.B+C"], tests: true } }, mdir, mdir, base);
-  assert.match(mtp.at(-1).cmd, /--filter-class .?Ns\.A.? --filter-class .?Ns\.B\+C.? --ignore-exit-code 8$/, "Microsoft.Testing.Platform (xunit.v3): one --filter-class per class");
+  assert.match(mtp.at(-1).cmd, /--filter-class .?Ns\.A.? --filter-class .?Ns\.B\+C.?$/, "Microsoft.Testing.Platform (xunit.v3): one --filter-class per class");
+  // Microsoft.Testing.Platform's "zero tests ran" (8) from a project with none of the piece's classes, or none after the
+  // job's own filter while listing. A variable: the job may give --ignore-exit-code too, which is refused twice.
+  const ignored = (shard) => jobEnv("/c", { jobId: "j-1", type: "dotnet", action: "test", args: [], ...(shard ? { shard } : {}) }).TESTINGPLATFORM_EXITCODE_IGNORE;
+  assert.equal(ignored({ index: 0, count: 2, list: true }), "8");
+  assert.equal(ignored({ index: 0, count: 2, items: ["Ns.A"], tests: true }), "8");
+  assert.equal(ignored(), undefined, "a whole run without tests still fails");
+  assert.equal(ignored({ index: 0, count: 2, start: 1, end: 5 }), undefined, "nor a sweep's piece");
   const times = new RegExp(adapters.get("dotnet").shard.times);
   const t = "  Passed Ns.Sub.ClassA.Method_one(x: 1) [1 s 12 ms]".match(times).groups;
   assert.deepEqual([t.unit, t.dur], ["Ns.Sub.ClassA", "1 s 12 ms"]);

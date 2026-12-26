@@ -110,7 +110,7 @@ dependencies here.
 Two things apply to its values:
 
 - `{cache}` is the worker's cache folder, kept between jobs and trimmed by the disk caps.
-- A value can be `{"value": "...", "unless": "nodeReuse", "notFor": ["publish"]}`.
+- A value can be `{"value": "...", "unless": "nodeReuse", "notFor": ["publish"]}`, also with `if`.
 
 **`results`**: test report formats read from the job's results folder: `trx`, `junit`. Point the test command at
 `{resultsDir:q}`. The console output is read as well, so failures from runners that write no report are still
@@ -146,6 +146,7 @@ written during the job count, since a warm workspace keeps the reports of earlie
 | `tool.<name>` | a `detect.tools` entry this worker has (its version) |
 | `tool.<tool>.path`, `tool.<tool>.<cap>.path` | with `detect.tool`: the program of the install that runs the job |
 | `cache` | (in `env` only) the worker's cache folder |
+| `split` | (in `env` only) set in the jobs of a test suite split with `--shards` |
 
 ## Checking a new adapter
 
