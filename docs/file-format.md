@@ -624,7 +624,7 @@ named in `definitions`. An adapter goes on each worker that should offer it, and
 with no type. A repository can't bring one. The adapter's `name` is the job type (`--type`). It has these fields:
 
 - `detect`: a shell command for the versions (none means not installed), and optional related tools such as pnpm
-  and pytest;
+  and pytest. The dotnet adapter also lists the folders to look for more installs in;
 - `infer`: markers that make `maison run` with no type pick it, lowest `priority` first;
 - `prepare` and `actions`: shell commands as pieces, with `{var}`, `{var:q}` and `if` pieces as in plugins;
 - `env`: variables for every build job, with `{cache}` the worker's cache folder;

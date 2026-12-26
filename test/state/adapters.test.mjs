@@ -119,6 +119,7 @@ test("a new adapter file works without a code change: detected, recognised, plan
 test("broken adapters are refused with the reason; the built-in ones load clean", () => {
   const bad = (o) => shared.parseDefinition(JSON.stringify({ ...ZIG, ...o }), "x/adapter.jsonc").problem;
   assert.match(bad({ name: "shell" }), /"shell" is built in/);
+  assert.match(bad({ detect: { ...ZIG.detect, installs: { run: "{exe:q} version" } } }), /detect\.installs works only in the dotnet adapter/);
   assert.match(bad({ project: "cobol" }), /no built-in helper "cobol"/);
   assert.match(bad({ actions: { run: { steps: [{ name: "run", run: ["x"] }] } } }), /actions\.run/);
   assert.match(bad({ actions: { fmt: { needs: "zigfmt", steps: [{ name: "fmt", run: ["x"] }] } } }), /needs: no detect\.tools entry zigfmt/);

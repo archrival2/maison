@@ -66,6 +66,15 @@ maison run --needs "gpu.vram>=16000" # where a graphics card has 16 GB or more
 `maison worker list` shows your machines, and `maison worker list --hardware` what is in them.
 [Facts and needs](job-reference.md#facts-and-needs) has everything you can ask for.
 
+## A .NET project with a `global.json`
+
+If your project's `global.json` asks for an SDK, Maison follows it. It sends the job to a machine with an SDK that the
+file accepts, and runs the job with that SDK, even if another one comes first on that machine. You don't have to change
+PATH. The job's log names the SDK's folder when it isn't the usual one.
+
+If no machine has such an SDK, Maison tells you what the file asks for and what each machine has.
+[.NET SDKs](job-reference.md#net-sdks) has the details.
+
 ## Run on every system at once
 
 `maison run --all-os` runs the job on Linux, macOS and Windows, wherever you have a machine for it. You get one result.

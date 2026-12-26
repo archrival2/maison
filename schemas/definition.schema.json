@@ -1836,7 +1836,7 @@
               "additionalProperties": false
             },
             "installs": {
-              "description": "Installs besides the one on PATH (worker.json's tools.NAME are tried first); a job that asks for a version gets the one that has it",
+              "description": "The dotnet adapter only: installs besides the one on PATH (worker.json's tools.dotnet are tried first)",
               "type": "object",
               "properties": {
                 "run": {
