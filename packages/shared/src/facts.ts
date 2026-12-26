@@ -109,6 +109,13 @@ export function factsOf(i: Pick<WorkerInfo, "os" | "cpuCores" | "memTotalMB" | "
   return f;
 }
 
+/** "8" / "8.0" / "8.0.*" match "8.0.404"; leading "v" ignored. */
+export function versionMatches(version: string, wanted: string): boolean {
+  const v = version.replace(/^v/, "");
+  const p = wanted.replace(/^v/, "").replace(/\.?\*$/, "").replace(/\.$/, "");
+  return !p || v === p || v.startsWith(p + ".") || v.startsWith(p + "-");
+}
+
 /** Numeric comparison of dotted versions ("16.2" vs "16.10"); undefined when either has no leading number. */
 export function compareVersions(a: string, b: string): number | undefined {
   const pa = a.match(/^v?(\d+(?:\.\d+)*)/)?.[1];

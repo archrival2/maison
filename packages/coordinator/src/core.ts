@@ -47,7 +47,7 @@ import {
   type Loaded,
   type PluginDef,
   Redactor,
-  exitCodeText, seesGpusOf, guestCan, MAX_LOG_LINES, verdictOf } from "@maison/shared";
+  exitCodeText, seesGpusOf, guestCan, MAX_LOG_LINES, verdictOf, versionMatches } from "@maison/shared";
 import { askedCaps, buildKey, checkParams, usedCaps, evenSizes, ParamError, pieceSize, pluginTitle, resolveOn, stagePlugin, usesGpu as pluginUsesGpu, type PluginSpec, type Resolved } from "./plugins.js";
 import { Stages, bestPieces } from "./stages.js";
 import { AgentFlows } from "./flows.js";
@@ -193,13 +193,6 @@ const MAX_UNSTARTED = 5;
 const REJECT_BACKOFF_MS = 3000;
 
 const isTerminal = (s: JobStatus) => TERMINAL_STATUSES.includes(s);
-
-/** "8" / "8.0" / "8.0.*" match "8.0.404"; leading "v" ignored. */
-export function versionMatches(version: string, wanted: string): boolean {
-  const v = version.replace(/^v/, "");
-  const p = wanted.replace(/^v/, "").replace(/\.?\*$/, "").replace(/\.$/, "");
-  return !p || v === p || v.startsWith(p + ".") || v.startsWith(p + "-");
-}
 
 interface Option {
   w: LiveWorker;
