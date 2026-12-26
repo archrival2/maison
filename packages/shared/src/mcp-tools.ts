@@ -55,6 +55,12 @@ export const SubmitInput = z.object({
     .max(20)
     .optional()
     .describe('Files to keep after the job, passed or failed, as globs from the repo top: "**/bin/Release/**", "**/publish/**", "*.trx" (a name without "/" matches at any depth; test results are under "results/"). Download with maison artifacts JOB.'),
+  same: z
+    .array(z.string().min(1).max(300))
+    .min(1)
+    .max(20)
+    .optional()
+    .describe('With allOs: files that every OS must write the same, as globs like those of artifacts ("out/*.txt"). The run fails when they differ. The files are kept as well'),
   keepOnFailure: z
     .boolean()
     .optional()
@@ -194,6 +200,7 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
           .array(z.string().describe('A glob from the repository top, e.g. "**/publish/**" or "*.trx" (a name without "/" matches at any depth)'))
           .optional()
           .describe("Files to keep after the job, passed or failed (build outputs, test results); the result says when they are stored. Get them with `list_artifacts` or `fetch_artifacts`."),
+        same: z.array(z.string()).optional().describe('With allOs: files that every OS must write the same, as globs like those of artifacts, e.g. ["out/*.txt"]. The run fails when they differ and says which; the files are kept as well.'),
         keepOnFailure: z.boolean().optional().describe("Use a fresh checkout and, if the job fails, keep it on that machine for a day; the result says where."),
         sandbox: z.boolean().optional().describe("Run sandboxed: the job can write only its own folders, can't read the machine's keys or credentials, and reaches only its package registries. Use it for code you don't trust (macOS and Linux machines)."),
         timeout: z.number().int().min(10).max(48 * 3600).optional().describe("Stop the job (each piece of a split one) after this many seconds and fail it on its timeout (10-172800). Default per action."),

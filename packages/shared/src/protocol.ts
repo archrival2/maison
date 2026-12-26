@@ -282,6 +282,8 @@ export const JobSpec = z.object({
   clean: z.boolean().optional(),
   /** Globs of files to upload after the job, passed or failed, e.g. ["**\/bin/Release/**", "*.trx"]. */
   artifacts: z.array(z.string()).optional(),
+  /** --same: globs of the files to hash after the job, for the coordinator to compare between the systems. */
+  same: z.array(z.string()).optional(),
   /** Upload nothing when the matches total more than this (uncompressed). */
   artifactMaxMB: z.number().optional(),
   /**

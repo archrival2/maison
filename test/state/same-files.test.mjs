@@ -2,7 +2,12 @@
 // files' hashes with the result, the coordinator compares them, and the group's one verdict says what it found.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { compareSame, formatGroup } from "../../packages/shared/dist/index.js";
+import { hashFiles, noteFiles } from "../../packages/worker/dist/artifacts.js";
+import { cliPush, FakeWorker, makeRepo, rmQuiet, runCli, startCoordinator, startRealWorker, tmpDir, waitFor } from "../helpers.mjs";
 
 const G = ["tests/golden/*.txt"];
 const f = (path, sha256 = "a", o = {}) => ({ path: `tests/golden/${path}.txt`, size: 1, sha256, ...o });
@@ -47,7 +52,7 @@ test("the group's text: its first line says it, the differences come first, and 
   const text = formatGroup(group({ linux: [f("a", "1")], macos: [f("a", "1")], windows: [f("a", "2")] }));
   assert.match(text, /^failed: game shell\/run wrote different files\n/);
   assert.match(text, /\nfiles that differ \(tests\/golden\/\*\.txt\), 1 of 1:\n  - tests\/golden\/a\.txt: linux and macos agree; windows differs\n/);
-  assert.match(text, /\ncompare them: maison artifacts g-1 -o DIR \(a folder per OS\)\n/);
+  assert.match(formatGroup({ ...group({ linux: [], macos: [] }), same: { state: "failed", head: "h:", lines: ["a: b"] } }), /\nh:\n  - a: b\n/, "a short line is shown too");
   assert.match(formatGroup(group({ linux: [], macos: [] })), /^error: game shell\/run: no file matches tests\/golden\/\*\.txt on any system\n/);
   assert.match(formatGroup(group({ linux: [f("a")], macos: [f("a")] })), /^passed: game shell\/run on linux, macos\n[^]*\nsame files on linux, macos: 1 file matches/);
   assert.match(formatGroup(group({ linux: "failed", macos: [f("a")] })), /^failed: [^]*\nfiles not compared: linux failed\n/);
@@ -56,4 +61,144 @@ test("the group's text: its first line says it, the differences come first, and 
   assert.ok(big.length <= 2000, `${big.length} characters`);
   assert.match(big, /300 of 300:\n  - tests\/golden\/deep/);
   assert.match(big, /\(\+\d+ more\)/);
+});
+
+const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
+
+test("a machine hashes what matches, says which files the run left alone, and how a file reads with \\n line ends", async (t) => {
+  const dir = tmpDir("bm-same-");
+  t.after(() => rmQuiet(dir));
+  const write = (name, text) => (fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true }), fs.writeFileSync(path.join(dir, name), text));
+  const past = new Date(Date.now() - 60_000);
+  for (const n of ["out/left.txt", "out/again.txt"]) write(n, "one\n"), fs.utimesSync(path.join(dir, n), past, past);
+  const roots = [{ dir, prefix: "" }];
+  const before = noteFiles(roots, ["out/**"]);
+  write("out/again.txt", "one\n"); // the same bytes, written by the run
+  write("out/deep/new.txt", "a\r\nb\rc\r\n");
+  // The \r is the last byte of one read, the \n the first of the next; and a file that ends in a lone \r.
+  const big = "x".repeat(1024 * 1024 - 1);
+  write("out/cut.txt", `${big}\r\ny\r`);
+  write("other.txt", "no");
+  if (process.platform !== "win32") fs.symlinkSync(path.join(dir, "other.txt"), path.join(dir, "out", "link.txt"));
+  const { files, over } = await hashFiles(roots, ["out/**"], before);
+  assert.equal(over, undefined);
+  assert.deepEqual(files.map((x) => ({ ...x, size: undefined })), [
+    { path: "out/again.txt", size: undefined, sha256: sha("one\n") },
+    { path: "out/cut.txt", size: undefined, sha256: sha(`${big}\r\ny\r`), lf: sha(`${big}\ny\r`) },
+    { path: "out/deep/new.txt", size: undefined, sha256: sha("a\r\nb\rc\r\n"), lf: sha("a\nb\rc\n") },
+    { path: "out/left.txt", size: undefined, sha256: sha("one\n"), old: true },
+  ]);
+  for (let i = 0; i < 1001; i++) write(`many/${i}`, "");
+  assert.deepEqual(await hashFiles(roots, ["many/*"], new Map()), { files: [], over: 1001 });
+});
+
+const post = async (url, body) => (await fetch(`${url}/api/jobs`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+const get = async (url, p) => (await fetch(url + p)).json();
+const shell = [{ type: "shell", versions: ["sh"], actions: ["run"], tools: {} }];
+/** A machine of this OS whose job passes and reports `files` (undefined: an older Maison), once `until` lets it. */
+const machine = (co, os, files, until = Promise.resolve(), capabilities = shell) =>
+  new FakeWorker(co.url, `${os}-w`, {
+    features: ["artifacts", "jobAck"],
+    info: { os: { family: os, version: "t", arch: "x64" }, capabilities },
+    onJob: async (job, w) => {
+      w.running.add(job.jobId);
+      w.send({ type: "job_started", jobId: job.jobId });
+      await until;
+      w.running.delete(job.jobId);
+      const same = typeof files === "function" ? files(job) : files;
+      w.send({ type: "job_done", jobId: job.jobId, status: "passed", exitCode: 0, durationMs: 5, summary: { failures: [], errors: [], steps: [], ...(same ? { same: { files: same } } : {}) } });
+    },
+  });
+const run = { type: "shell", action: "run", command: "make", allOs: true, same: G };
+
+test("the run's verdict is the comparison's, everywhere it is shown, and doesn't change when machines come and go", async (t) => {
+  const co = await startCoordinator();
+  const repo = makeRepo();
+  const all = [];
+  t.after(async () => { for (const w of all) w.close?.(); await co.close(); rmQuiet(repo.dir); });
+  const on = async (...ws) => { all.push(...ws); for (const w of ws) await w.connect(); };
+  const { bundleId } = await cliPush(co.url, repo.dir, "--repo", "game");
+  let mac = [f("a", "1")];
+  let go;
+  let wait = Promise.resolve();
+  await on(machine(co, "linux", () => [f("a", "1")]), machine(co, "macos", () => mac, { then: (r) => wait.then(r) }));
+  const done = async (body = run) => get(co.url, `/api/groups/${(await post(co.url, { ...body, bundleId })).groupId}?wait=20`);
+
+  assert.match((await post(co.url, { ...run, allOs: undefined, bundleId })).error, /same compares the systems of an all-OS run: add allOs \(--all-os\)/);
+
+  const ok = await done({ ...run, artifacts: ["log.txt"] });
+  assert.equal(ok.verdict, "passed");
+  assert.match(ok.text, /\nsame files on linux, macos: 1 file matches/);
+  assert.deepEqual(ok.jobs[0].artifacts.globs, ["log.txt", ...G], "the files are kept as well");
+
+  mac = [f("a", "2")];
+  wait = new Promise((r) => (go = r));
+  const { groupId } = await post(co.url, { ...run, bundleId });
+  await waitFor(async () => (await get(co.url, `/api/groups/${groupId}`)).jobs.some((j) => j.status === "passed"));
+  const half = await get(co.url, `/api/groups/${groupId}`);
+  assert.equal(half.verdict, "running");
+  assert.equal(half.same, undefined);
+  go();
+  const bad = await get(co.url, `/api/groups/${groupId}?wait=20`);
+  assert.equal(bad.verdict, "failed");
+  assert.match(bad.text, /^failed: game .* wrote different files\n/);
+  const failed = (await get(co.url, "/api/entries?state=failed")).entries;
+  assert.deepEqual(failed.map((e) => [e.id, e.state]), [[groupId, "failed"]]);
+  assert.deepEqual(failed[0].error, { text: "files that differ (tests/golden/*.txt), 1 of 1:", detail: "tests/golden/a.txt: different on linux, macos" });
+
+  // A schedule's run is as good as its files are the same.
+  await fetch(`${co.url}/api/schedules/golden`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ when: { webhook: true }, source: { repo: "game" }, job: run }) });
+  await fetch(`${co.url}/api/schedules/golden/run`, { method: "POST" });
+  await waitFor(async () => (await get(co.url, "/api/schedules/golden/runs")).runs[0]?.result === "failed", { what: "the schedule's failed run" });
+
+  // Windows joins after the run: what passed on the two systems there were stays passed. Then it can't run the job.
+  mac = [f("a", "1")];
+  const win = machine(co, "windows", undefined);
+  await on(win);
+  assert.equal((await get(co.url, `/api/groups/${ok.groupId}`)).verdict, "passed");
+  assert.equal((await get(co.url, `/api/groups/${ok.groupId}`)).notRun, undefined);
+  const older = await done();
+  assert.equal(older.verdict, "error");
+  assert.match(older.text, /^error: [^\n]*: windows-w runs an older Maison that can't compare files: update it\n/);
+  await win.close();
+  await on(machine(co, "windows", undefined, undefined, []));
+  const left = await done();
+  assert.equal(left.verdict, "error");
+  assert.match(left.text, /same on linux and macos; not compared on windows, where no machine could run it/);
+  await on(machine(co, "windows", [f("a", "1")]));
+  assert.equal((await get(co.url, `/api/groups/${left.groupId}`)).verdict, "error", "it wasn't there for that run");
+});
+
+test("maison run --all-os --same: a real machine's files against another system's, in the exit code and the text", { timeout: 180_000 }, async (t) => {
+  const co = await startCoordinator();
+  const repo = makeRepo({ "w.js": "const fs=require('fs');fs.mkdirSync('out',{recursive:true});fs.writeFileSync('out/a.txt',process.argv[2]);fs.writeFileSync('out/a.log','x')", "out/sent.txt": "sent\n" });
+  const mine = { win32: "windows", darwin: "macos" }[process.platform] ?? "linux";
+  const other = mine === "linux" ? "windows" : "linux";
+  let files;
+  const w = startRealWorker(co.url);
+  const fake = machine(co, other, () => files);
+  t.after(async () => { fake.close?.(); await w.stop(); await co.close(); rmQuiet(repo.dir); });
+  await fake.connect();
+  await waitFor(() => co.c.workers.get("real-worker")?.status === "online", { timeoutMs: 60_000, what: "the worker" });
+  const same = (...args) => runCli(["run", "--type", "shell", "--all-os", "--wait", "50", ...args], { url: co.url, cwd: repo.dir });
+  files = [{ path: "out/a.txt", size: 2, sha256: sha("hi") }];
+  const ok = await same("--command", "node w.js hi", "--same", "out/*.txt", "--same", "out/*.log,none/*");
+  assert.equal(ok.code, 1, ok.out); // the .log is on one of them only
+  assert.match(ok.out, new RegExp(`out/a\\.log: not on ${other}`));
+  const passed = await same("--command", "node w.js hi", "--same", "out/*.txt");
+  assert.equal(passed.code, 0, passed.out);
+  assert.match(passed.out, /same files on [a-z]+, [a-z]+: 1 file matches out\/\*\.txt; 1 that this run didn't write left out/);
+  const bad = await same("--command", "node w.js ho", "--same", "out/*.txt");
+  assert.equal(bad.code, 1, bad.out);
+  assert.match(bad.out, /out\/a\.txt: different on [a-z]+, [a-z]+\n/);
+  files = [];
+  const none = await same("--command", "node w.js hi", "--same", "nothing/*");
+  assert.equal(none.code, 2, none.out);
+  assert.match(none.out, /no file matches nothing\/\* on any system/);
+  const alone = await runCli(["run", "--type", "shell", "--command", "true", "--same", "out/*"], { url: co.url, cwd: repo.dir, merge: true });
+  assert.equal(alone.code, 2);
+  assert.match(alone.out, /--same compares the systems of an all-OS run: add --all-os/);
+  const add = await runCli(["schedule", "add", "g", "--webhook", "--repo", "game", "--command", "make", "--all-os", "--same", "out/*.txt"], { url: co.url });
+  assert.equal(add.code, 0, add.out);
+  assert.deepEqual((await get(co.url, "/api/schedules/g")).job.same, ["out/*.txt"]);
 });

@@ -679,6 +679,8 @@ export type RunParams = {
   allOs?: boolean;
   /** Globs of files to keep after the job (download with maison artifacts). */
   artifacts?: string[];
+  /** With allOs: globs of files that every system must write the same. */
+  same?: string[];
   keepOnFailure?: boolean;
   /** Run sandboxed. */
   sandbox?: boolean;
@@ -804,6 +806,7 @@ async function pushAndRun(p: RunParams): Promise<RunOutcome> {
   const labels = [...(p.labels ?? [])];
   const needs = (p.needs ?? []).map((n) => n.trim()).filter(Boolean);
   if (p.allOs && p.worker) throw new MaisonError("--all-os runs on the best worker of each OS; it can't be combined with --worker");
+  if (p.same?.length && !p.allOs) throw new MaisonError("--same compares the systems of an all-OS run: add --all-os");
   let over: ReturnType<typeof parseOver> | undefined;
   if (p.over) {
     if (p.allOs) throw new MaisonError("a sweep (over) is split across the pool; it can't be combined with --all-os");
@@ -870,6 +873,7 @@ async function pushAndRun(p: RunParams): Promise<RunOutcome> {
     body.shards = { tests: p.shards };
   }
   if (p.artifacts?.length) body.artifacts = p.artifacts;
+  if (p.same?.length) body.same = p.same;
   if (p.keepOnFailure) body.keepOnFailure = true;
   if (p.sandbox) body.sandbox = true;
   if (p.flow) body.flow = p.flow;

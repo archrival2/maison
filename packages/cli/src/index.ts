@@ -146,6 +146,8 @@ function checkArgsWith(args: string[], vals: string[], bools: string[], optional
 const flag = (n: string) => parsed.flags.has(n) || parsed.values.has(n);
 const opt = (n: string) => parsed.values.get(n)?.at(-1);
 const opts = (n: string) => parsed.values.get(n) ?? [];
+/** An option of globs, given more than once or with commas. */
+const globs = (n: string) => opts(n).flatMap((a) => a.split(",")).map((a) => a.trim()).filter(Boolean);
 
 /** An error: "maison CMD: what happened and what to do", and with --verbose the HTTP request behind it. */
 function die(msg: string, code = 2, detail?: string): never {
@@ -261,7 +263,8 @@ async function run() {
     secrets: opts("--secret").flatMap((s) => s.split(",")).filter(Boolean),
     needs: opts("--needs").flatMap((n) => n.split(",")),
     allOs: flag("--all-os"),
-    artifacts: opts("--artifacts").flatMap((a) => a.split(",")).map((a) => a.trim()).filter(Boolean),
+    artifacts: globs("--artifacts"),
+    same: globs("--same"),
     keepOnFailure: flag("--keep-on-failure"),
     sandbox: flag("--sandbox"),
     timeoutSec: posIntOpt("--timeout"),
@@ -647,7 +650,7 @@ async function main() {
         cwd: opt("--cwd"),
         timeoutSec: opt("--timeout") ? Number(opt("--timeout")) : undefined,
         ...(flag("--clean") ? { clean: true } : {}),
-        ...(opts("--artifacts").length ? { artifacts: opts("--artifacts").flatMap((a) => a.split(",")).map((a) => a.trim()).filter(Boolean) } : {}),
+        ...(opts("--artifacts").length ? { artifacts: globs("--artifacts") } : {}),
         ...(flag("--keep-on-failure") ? { keepOnFailure: true } : {}),
         ...(flag("--sandbox") ? { sandbox: true } : {}),
       };
@@ -1063,6 +1066,7 @@ async function scheduleCommand(sub: string, name?: string): Promise<void> {
       ? { plugin: opt("--plugin") }
       : { type: "shell", action: "run", command: opt("--command") ?? die("needs --command CMD or --plugin P, or the whole schedule in --file FILE", 2) };
     if (flag("--all-os")) job.allOs = true;
+    if (opts("--same").length) job.same = globs("--same");
     if (opt("--timeout")) job.timeoutSec = Number(opt("--timeout"));
     const req: any = {};
     if (opt("--os")) req.os = opt("--os");

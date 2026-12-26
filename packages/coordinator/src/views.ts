@@ -3,7 +3,7 @@
 // are put together on the page (static/words.js); this file only says what happened.
 import fs from "node:fs";
 import { rowToJob, type Job, type JobRow } from "./db.js";
-import { groupState, jobTimings, type Coordinator } from "./core.js";
+import { groupState, jobTimings, sameOf, type Coordinator } from "./core.js";
 import { bestPieces } from "./stages.js";
 import { agentOffers } from "./agents.js";
 import { buildInfo, shardLength, shardLabel, sdksOf } from "@maison/shared";
@@ -174,7 +174,9 @@ export class Views {
       if (bad && counted.every((j) => j.status === "passed" || j.status === "timeout" || j.status === "cancelled")) e.timedOut = true;
       const ended = flow && all[0].agent?.flow?.kind === "pipeline" ? c.flows.outcome(key, all) : undefined; // a pipeline says itself why it hasn't passed
       const err = ended ? { text: ended.slice(0, 600) } : bad && firstError(bad, () => (this.c.db.prepare("SELECT line FROM (SELECT seq, line FROM logs WHERE job_id=? ORDER BY seq DESC LIMIT 80) ORDER BY seq").all(bad.id) as { line: string }[]).map((x) => x.line));
+      const same = !bad && !flow ? sameOf(all) : undefined;
       if (err) e.error = err;
+      else if (same) e.error = { text: same.head, ...(same.lines.length ? { detail: [...same.lines.slice(0, 10), ...(same.lines.length > 10 ? [`(+${same.lines.length - 10} more)`] : [])].join("\n") } : {}) };
     }
     if (state === "waiting") e.why = plainWait(c, all.find((j) => j.status === "queued")!);
     if (["running", "waiting"].includes(state) && !group) {
@@ -189,10 +191,10 @@ export class Views {
   /** Newest first, a page at a time: `before` is the last entry's `at` from the page before. */
   entries(o: { limit: number; before?: number; since?: number; project?: string; machine?: string; state?: string }, made?: Map<string, Entry>): { entries: Entry[]; more: boolean } {
     const out: Entry[] = [];
-    // Only what can be in the state asked for is worked out. An agent's run says itself how it ended, and one of several
+    // Only what can be in the state asked for is worked out. An agent's run and one with --same say themselves how they ended, and one of several
     // steps (a plugin's too) can be between two of them, with no job of it open.
     const can = {
-      failed: "status IN ('failed','error','timeout') OR agent_json IS NOT NULL",
+      failed: "status IN ('failed','error','timeout') OR agent_json IS NOT NULL OR same_json IS NOT NULL",
       cancelled: "status='cancelled' OR agent_json IS NOT NULL",
       waiting: "status='queued'",
       running: "status IN ('queued','running') OR (group_id IS NOT NULL AND (agent_json IS NOT NULL OR plugin_json IS NOT NULL))",

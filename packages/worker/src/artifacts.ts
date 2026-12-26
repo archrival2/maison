@@ -2,10 +2,11 @@
 // its results folder under "results/") are packed (tar + zstd) and uploaded to the coordinator. Over the cap,
 // nothing is uploaded and the coordinator is told why. Runs after the verdict was sent.
 import fs from "node:fs";
+import crypto from "node:crypto";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { compressor, contentOf, globToRegExp, tarStream, type Redactor, type TarFile } from "@maison/shared";
+import { compressor, contentOf, globToRegExp, SAME_MAX, tarStream, type Redactor, type SameFiles, type TarFile } from "@maison/shared";
 
 export { globToRegExp } from "@maison/shared";
 
@@ -122,6 +123,39 @@ export function collect(roots: { dir: string; prefix: string }[], globs: string[
   }
   files.sort((a, b) => a.rel.localeCompare(b.rel));
   return { files, bytes, skipped, ...(notes.length ? { notes } : {}) };
+}
+
+type Roots = Parameters<typeof collect>[0];
+
+/** The files that match before the job's steps start: which of them the run writes shows when it was written. */
+export const noteFiles = (roots: Roots, globs: string[]) => new Map(collect(roots, globs).files.map((f) => [f.rel, `${f.mtimeMs} ${f.size}`]));
+
+/** --same: the hashes of the files that match after the job. */
+export async function hashFiles(roots: Roots, globs: string[], before: Map<string, string>): Promise<SameFiles> {
+  const { files } = collect(roots, globs);
+  if (files.length > SAME_MAX) return { files: [], over: files.length };
+  const out: SameFiles["files"] = [];
+  for (const f of files) {
+    const all = crypto.createHash("sha256");
+    const lf = crypto.createHash("sha256");
+    let cr = false; // the last piece ended in a \r: whether it goes depends on the next one
+    try {
+      for await (const b of contentOf(f, 1024 * 1024) as AsyncIterable<Buffer>) {
+        all.update(b);
+        if (cr && b[0] !== 10) lf.update("\r");
+        cr = b.at(-1) === 13;
+        let from = 0;
+        for (let at; (at = b.indexOf("\r\n", from)) >= 0; from = at + 1) lf.update(b.subarray(from, at));
+        lf.update(b.subarray(from, cr ? -1 : undefined));
+      }
+    } catch (e: any) {
+      throw new Error(`could not read ${f.rel} to compare it: ${e.message}`);
+    }
+    if (cr) lf.update("\r");
+    const [sha256, asLf] = [all.digest("hex"), lf.digest("hex")];
+    out.push({ path: f.rel, size: f.size, sha256, ...(asLf !== sha256 ? { lf: asLf } : {}), ...(before.get(f.rel) === `${f.mtimeMs} ${f.size}` ? { old: true as const } : {}) });
+  }
+  return { files: out };
 }
 
 export const fmtMB = (b: number) => `${(b / 1024 / 1024).toFixed(b < 10 * 1024 * 1024 ? 1 : 0)} MB`;

@@ -602,7 +602,6 @@ export function formatGroup(g: GroupViewLike, opts: { budget?: number; continueH
     ...(g.same && (failed.length || g.same.state === "passed") ? [g.same.head] : []),
     ...[...new Set((g.notRun ?? []).map(notRunWhy))].map((why) => `not run on ${g.notRun!.filter((os) => notRunWhy(os) === why).join(", ")} (${why})`),
     ...(jobs.some((j) => j.artifacts) ? [`artifacts: ${jobs.map((j) => `${j.os} ${j.artifacts!.status === "stored" ? `${j.artifacts!.files} file${j.artifacts!.files === 1 ? "" : "s"}` : j.artifacts!.status}`).join(", ")}; download: maison artifacts ${g.groupId} -o DIR (a folder per OS)`] : []),
-    ...(differ ? [`compare them: maison artifacts ${g.groupId} -o DIR (a folder per OS)`] : []),
     pending.length
       ? (opts.continueHint?.(g.groupId) ?? `group ${g.groupId}: still running`)
       : `group ${g.groupId}; one OS's full log: maison logs <job id>`,
@@ -622,8 +621,9 @@ export function formatGroup(g: GroupViewLike, opts: { budget?: number; continueH
     for (const p of ps) {
       const left = ps.length - shown - 1;
       const reserve = left ? 16 : 0; // for "(+N more)"
-      const line = clip(`  - ${p.text}`, Math.min(240, share - reserve - 1));
-      if (line.length < 30 || share - line.length - 1 - reserve < 0) break;
+      const full = `  - ${p.text}`;
+      const line = clip(full, Math.min(240, share - reserve - 1));
+      if ((line !== full && line.length < 30) || share - line.length - 1 - reserve < 0) break;
       lines.push(line);
       share -= line.length + 1;
       shown++;

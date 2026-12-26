@@ -47,7 +47,7 @@ import {
   type Loaded,
   type PluginDef,
   Redactor,
-  exitCodeText, seesGpusOf, guestCan, MAX_LOG_LINES, verdictOf, sdksOf, pickInstall, sdkText, type JobRequirements } from "@maison/shared";
+  exitCodeText, seesGpusOf, guestCan, MAX_LOG_LINES, verdictOf, compareSame, sdksOf, pickInstall, sdkText, type JobRequirements } from "@maison/shared";
 import { askedCaps, buildKey, checkParams, usedCaps, evenSizes, ParamError, pieceSize, pluginTitle, resolveOn, stagePlugin, usesGpu as pluginUsesGpu, type PluginSpec, type Resolved } from "./plugins.js";
 import { Stages, bestPieces } from "./stages.js";
 import { AgentFlows } from "./flows.js";
@@ -135,6 +135,8 @@ export interface SubmitParams {
   groupId?: string;
   /** Globs of files to keep after the job. */
   artifacts?: string[];
+  /** An all-OS run whose systems must write the same files. */
+  same?: Job["same"];
   /** Run in a fresh checkout and keep it a day if the job fails. */
   keepOnFailure?: boolean;
   /** This job's piece of a sharded group. */
@@ -1252,8 +1254,8 @@ export class Coordinator {
     const now = Date.now();
     this.db
       .prepare(
-        `INSERT INTO jobs (id, repo_name, source_json, type, action, command, args_json, cwd, env_json, requirements_json, timeout_sec, clean, group_id, artifact_globs, keep_on_failure, shard_json, plugin_json, dup_of, origin, agent_json, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?)`,
+        `INSERT INTO jobs (id, repo_name, source_json, type, action, command, args_json, cwd, env_json, requirements_json, timeout_sec, clean, group_id, artifact_globs, same_json, keep_on_failure, shard_json, plugin_json, dup_of, origin, agent_json, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?)`,
       )
       .run(
         id,
@@ -1270,6 +1272,7 @@ export class Coordinator {
         p.clean ? 1 : null,
         p.groupId ?? null,
         p.artifacts?.length ? JSON.stringify(p.artifacts) : null,
+        p.same ? JSON.stringify(p.same) : null,
         p.keepOnFailure ? 1 : null,
         p.shard ? JSON.stringify(p.shard) : null,
         p.plugin ? JSON.stringify(p.plugin) : null,
@@ -2606,7 +2609,9 @@ export class Coordinator {
     const skipped = [...families].filter(([, ok]) => !ok).map(([f]) => f).sort();
     if (!run.length) throw new ApiError(409, `no online worker can run this job on any OS${skipped.length ? ` (registered: ${skipped.join(", ")}, none online and able)` : ""}${((l) => (l ? `: no machine has ${l}` : this.unmetHint(p.requirements)))(this.sdkLack(p as Job))}`);
     const groupId = "g-" + crypto.randomBytes(5).toString("hex");
-    const jobs = this.submitJobs(run.map((os) => ({ ...p, groupId, requirements: { ...p.requirements, os: os as any } })));
+    // Who couldn't run it is kept: a machine that joins later doesn't change the answer.
+    const same = p.same && { same: { ...p.same, notRun: skipped } };
+    const jobs = this.submitJobs(run.map((os) => ({ ...p, ...same, groupId, requirements: { ...p.requirements, os: os as any } })));
     log.info(`group ${groupId}: ${jobs.map((j) => `${j.id} (${j.requirements?.os})`).join(", ")}${skipped.length ? `; no online worker for ${skipped.join(", ")}` : ""}`);
     return { groupId, jobs, skipped };
   }
@@ -3365,6 +3370,7 @@ export class Coordinator {
       timeoutSec: job.timeoutSec,
       ...(job.requirements?.version ? { version: job.requirements.version } : {}),
       ...(job.clean ? { clean: true } : {}),
+      ...(job.same ? { same: job.same.globs } : {}),
       ...(job.artifacts?.length ? { artifacts: job.artifacts, artifactMaxMB: this.artifactCapMB(job), attempt: (job.attempts ?? 0) + 1 } : {}),
       ...(job.keepOnFailure ? { keepOnFailure: true } : {}),
       ...(job.shard ? { shard: job.shard } : {}),
@@ -3789,9 +3795,12 @@ export function groupState(c: Coordinator, jobs: Job[]): "running" | "passed" | 
   const pieces = jobs.filter((j) => !step(j));
   const st = [...(jobs.some((j) => j.shard || j.plugin?.stage) ? bestPieces(pieces) : pieces), ...jobs.filter(step)].map((j) => j.status);
   if (st.some((s) => !isTerminal(s)) || c.stages.due(groupId, jobs)) return "running";
-  if (st.every((s) => s === "passed")) return "passed";
+  if (st.every((s) => s === "passed")) return sameOf(jobs)?.state ?? "passed";
   return st.includes("failed") ? "failed" : st.some((s) => s !== "passed" && s !== "cancelled") ? "error" : "cancelled";
 }
+
+/** --same: what comparing the systems' files says; undefined without it, or while one runs. */
+export const sameOf = (jobs: Job[]) => jobs[0].same && compareSame(jobs[0].same.globs, jobs.map((j) => ({ os: j.requirements.os!, worker: j.workerId, status: j.status, same: j.summary?.same })), jobs[0].same.notRun);
 
 /** An all-OS group as the API returns it: each job's view with its OS, whether all are done, and the combined text. */
 export function groupView(c: Coordinator, groupId: string) {
@@ -3812,10 +3821,11 @@ function viewOf(c: Coordinator, groupId: string, jobs: Job[]) {
     return { ...(jobView(c, j) as any), os, ...(odd !== undefined ? { caseSensitive: odd } : {}) };
   });
   const have = new Set(views.map((v) => v.os));
-  const notRun = [...new Set([...c.workers.values()].map((w) => w.info.os.family))].filter((f) => f !== "other" && !have.has(f)).sort();
+  const notRun = jobs[0].same?.notRun ?? [...new Set([...c.workers.values()].map((w) => w.info.os.family))].filter((f) => f !== "other" && !have.has(f)).sort();
   const done = views.every((v) => !["queued", "running"].includes(v.status));
   const why = Object.fromEntries(notRun.flatMap((os) => ((l) => (l ? [[os, `no machine there has ${l}`]] : []))(c.sdkLack(jobs[0], os, true))));
-  const g = { groupId, jobs: views, ...(notRun.length ? { notRun, ...(Object.keys(why).length ? { notRunWhy: why } : {}) } : {}) };
+  const same = sameOf(jobs);
+  const g = { groupId, jobs: views, ...(same ? { same } : {}), ...(notRun.length ? { notRun, ...(Object.keys(why).length ? { notRunWhy: why } : {}) } : {}) };
   return { ...g, kind: "all-os" as const, done, text: formatGroup(g) };
 }
 

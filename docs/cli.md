@@ -88,6 +88,7 @@ Options:
 - `--worker W`: run on this worker only
 - `--needs FACT`: a fact the worker must have, such as docker, linux or node=24. Give it more than once, or as a list.
 - `--all-os`: run once on each OS, on the best worker of each
+- `--same GLOB`: with --all-os: files that every system must write the same, such as 'out/*.txt'
 - `--shards N`: split the test suite, or a sweep, into N pieces
 - `--over NAME=VALUES`: a sweep: NAME=1..200 or NAME=a,b,c. {NAME} in --command is the value
 - `--wait SEC`: wait up to SEC seconds for it to finish. At a terminal it waits until the job ends, and Ctrl-C stops waiting. Elsewhere the default is 25, and the most is 50.
@@ -983,6 +984,7 @@ Advanced options:
 - `--branch B`: the branch for --url. The default is main.
 - `--token-secret S`: the secret holding a token for --url
 - `--all-os`: run the command once on each OS
+- `--same GLOB`: with --all-os: files that every system must write the same
 - `--os OS`: run on this OS. One of: `macos`, `linux`, `windows`.
 - `--needs FACT`: a fact the worker must have, such as docker, linux or node=24. Give it more than once, or as a list.
 - `--worker W`: run on this worker only

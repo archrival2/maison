@@ -36,7 +36,7 @@ import {
   globPaths,
   workerPathInside,
   workerPathOf, askToPair, checkedPool, pollPairing, redeemCode, type PairingKept, type AgentName } from "@maison/shared";
-import { uploadArtifacts } from "./artifacts.js";
+import { hashFiles, noteFiles, uploadArtifacts } from "./artifacts.js";
 import { isolateJob } from "./isolate.js";
 import { sandboxKind } from "./sandbox.js";
 import { probeAgents } from "./agent.js";
@@ -1418,6 +1418,9 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
   let final: W2C;
   let prepMs: number | undefined;
   let checkout: string | undefined;
+  // A render's output is its frames folder; other jobs keep files from the checkout and the results.
+  const keptRoots = () => (job.plugin ? [{ dir: outDir, prefix: "" }] : [...(checkout ? [{ dir: checkout, prefix: "" }] : []), { dir: resultsDir, prefix: "results/" }]);
+  let sameBefore: ReturnType<typeof noteFiles> | undefined;
   let sceneDir: string | undefined;
   /** Folders of input files this job uses, a plugin's own among them. */
   const heldInputs: string[] = [];
@@ -1654,6 +1657,7 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
       // Once the handle exists (output comes only after it does).
       setImmediate(() => handle?.cancel(why));
     };
+    if (job.same) sameBefore = noteFiles(keptRoots(), job.same);
     const h = shotArgv
       ? helperShotHandle({
           job,
@@ -1749,6 +1753,15 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
   clearTimeout(deadline);
   // Before the workspace is another job's, and before the result: nothing after it is in the job's log.
   await endJob(job.jobId, (l) => emit("system", l)).catch((e) => log(`${job.jobId}: what it left running: ${e.message}`));
+  if (job.same && sameBefore && final.type === "job_done" && final.status === "passed") {
+    try {
+      final = { ...final, summary: { ...final.summary, same: await hashFiles(keptRoots(), job.same, sameBefore) } };
+    } catch (e: any) {
+      ok = false;
+      emit("system", `error: ${e.message}`);
+      final = { ...final, status: "error", summary: { ...final.summary, errors: [e.message, ...(final.summary.errors ?? [])] } };
+    }
+  }
   flush();
   // A job that ran out of space says so, not a generic error.
   if (final.type === "job_done" && final.status !== "passed" && final.status !== "cancelled") {
@@ -1789,9 +1802,7 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
         // Tests: hold off, to see the verdict arrive while artifacts are still "uploading".
         const delay = Number(process.env.MAISON_ARTIFACT_DELAY_MS) || 0;
         if (delay) await new Promise((r) => setTimeout(r, delay));
-        // A render's output is its frames folder; other jobs keep files from the checkout and the results.
-        const roots = job.plugin ? [{ dir: outDir, prefix: "" }] : [...(checkout ? [{ dir: checkout, prefix: "" }] : []), { dir: resultsDir, prefix: "results/" }];
-        const r = await uploadArtifacts({ jobId: job.jobId, tmp: sandboxDir, globs: job.artifacts!, roots, maxMB: job.artifactMaxMB ?? 500, post: (b) => postArtifacts(job.jobId, b, job.attempt), log: (l) => log(`${job.jobId} ${l}`), redact: new Redactor(secretValues.map((v) => Buffer.from(v).toString("latin1"))) });
+        const r = await uploadArtifacts({ jobId: job.jobId, tmp: sandboxDir, globs: job.artifacts!, roots: keptRoots(), maxMB: job.artifactMaxMB ?? 500, post: (b) => postArtifacts(job.jobId, b, job.attempt), log: (l) => log(`${job.jobId} ${l}`), redact: new Redactor(secretValues.map((v) => Buffer.from(v).toString("latin1"))) });
         log(`${job.jobId} artifacts: ${r.status}: ${r.message}`);
       } catch (e: any) {
         log(`${job.jobId} artifacts failed: ${e.message}`);

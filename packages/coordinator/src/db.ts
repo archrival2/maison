@@ -43,6 +43,8 @@ export interface JobRow {
   artifact_globs: string | null;
   /** What happened to the artifacts (JSON ArtifactRecord); null while none were reported. */
   artifacts: string | null;
+  /** --same (JSON Job.same). */
+  same_json: string | null;
   keep_on_failure: number | null;
   /** This job's piece of a sharded group (JSON Shard); render_json is unused. */
   shard_json: string | null;
@@ -85,6 +87,8 @@ export interface Job {
   groupId?: string;
   artifacts?: string[];
   artifactRecord?: import("./artifacts.js").ArtifactRecord;
+  /** An all-OS run whose systems must write the same files: which files, and the systems that couldn't run it. */
+  same?: { globs: string[]; notRun: string[] };
   keepOnFailure?: boolean;
   shard?: Shard;
   plugin?: PluginSpec;
@@ -122,6 +126,7 @@ export function rowToJob(r: JobRow): Job {
     ...(r.group_id ? { groupId: r.group_id } : {}),
     ...(r.artifact_globs ? { artifacts: JSON.parse(r.artifact_globs) } : {}),
     ...(r.artifacts ? { artifactRecord: JSON.parse(r.artifacts) } : {}),
+    ...(r.same_json ? { same: JSON.parse(r.same_json) } : {}),
     ...(r.keep_on_failure ? { keepOnFailure: true } : {}),
     ...(r.shard_json ? { shard: JSON.parse(r.shard_json) } : {}),
     ...(r.plugin_json ? { plugin: JSON.parse(r.plugin_json) } : {}),
@@ -479,6 +484,11 @@ const MIGRATIONS: { version: number; name: string; up: (db: Db) => void }[] = [
         set.run(JSON.stringify({ ...def, job: { ...job, plugin: recipe, ...(recipeFrom ? { pluginFrom: recipeFrom } : {}) } }), r.name);
       }
     },
+  },
+  {
+    version: 28,
+    name: "jobs.same_json",
+    up: (db) => addColumn(db, "jobs", "same_json", "TEXT"),
   },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)!.version;

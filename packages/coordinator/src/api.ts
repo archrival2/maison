@@ -159,6 +159,10 @@ export async function withRepoItems(c: Coordinator, input: SubmitInput): Promise
 
 export function resolveSubmit(c: Coordinator, input: SubmitInput, by?: Sender): SubmitParams {
   const sdk = sdkOf.get(input);
+  if (input.same) {
+    if (!input.allOs) throw new ApiError(400, "same compares the systems of an all-OS run: add allOs (--all-os)");
+    input = { ...input, artifacts: [...new Set([...(input.artifacts ?? []), ...input.same])] };
+  }
   const unsafe = unsafeEnvNames(input.env);
   if (unsafe.length) throw new ApiError(400, `env can't set ${unsafe.join(", ")}: variables that load code into the shell or sandbox that starts the job, or Maison's own, are refused (names are letters, digits and _)`);
   // An agent job: type agent, its mode the action, on a machine where that agent is installed and signed in.
@@ -339,6 +343,7 @@ export function resolveSubmit(c: Coordinator, input: SubmitInput, by?: Sender): 
     timeoutSec: input.timeoutSec,
     clean: input.clean,
     ...(input.artifacts?.length ? { artifacts: input.artifacts } : {}),
+    ...(input.same ? { same: { globs: input.same, notRun: [] } } : {}),
     ...(input.keepOnFailure ? { keepOnFailure: true } : {}),
     // An agent's diff and its answer come back as artifacts.
     ...(input.agent ? { artifacts: [...new Set([...(input.artifacts ?? []), ...(input.agent.mode === "patch" ? ["maison-patch.diff"] : []), "maison-agent.json"])] } : {}),

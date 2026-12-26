@@ -10,7 +10,7 @@ export const SameFiles = z.object({
   files: z
     .array(
       z.object({
-        path: z.string().max(1000),
+        path: z.string().max(5000),
         size: z.number(),
         sha256: z.string().max(64),
         /** The hash with \r\n as \n, when it is another one: only to say what a difference is. */
