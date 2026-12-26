@@ -179,6 +179,30 @@ Before comparing, Maison normalizes failures: paths relative to the checkout, fo
 returns or timings. So the same failure on several OSes is listed once, under all of them. The group id, `g-...`,
 works with `maison job` and the MCP `job` tool like a job id. In the API, `allOs` asks for such a run.
 
+## How the same files are compared
+
+With `--all-os --same GLOB`, each worker hashes the files that match after the last step, and the coordinator compares
+the hashes. The patterns are those of `--artifacts`. Give the option more than once, or put commas between the patterns.
+
+| What happened | The run ends as |
+| --- | --- |
+| The same names and bytes on every system | passed |
+| A file differs, or is missing on a system | failed, with the files and systems |
+| The job failed on a system | failed, and nothing is compared |
+| No file matches on any system | error |
+| Files match, but the run wrote none of them | error, because they are the files you sent |
+| A system of your pool had no machine that could run it | error, with the systems that were the same |
+| Only one system could run it | error |
+| More than 1,000 files match on a system | error |
+| A machine has a Maison older than 0.3.1 | error, with the machine to update |
+
+- A file counts if the run wrote it on at least one system, also when it wrote the same bytes again. Other files that
+  match are left out, and the result says how many. They can be left over from an earlier run, or be part of the
+  project.
+- A command that skips files that are up to date doesn't write them. Use `--clean` with it, or let it delete them first.
+- Different line endings count as a difference, and the result says when they are the only one. They usually come from a
+  program that writes the system's own line ending.
+
 ## Kept files
 
 Globs match from the top of the repository. `**` is any number of folders, and `*` and `?` stay within one name. The

@@ -81,6 +81,26 @@ If no machine has such an SDK, Maison tells you what the file asks for and what 
 A test that fails on two systems is listed once, with both names. [Test your code on Windows, macOS and
 Linux](how-to/test-on-three-systems.md) shows it from start to finish.
 
+## Check that every system writes the same files
+
+If your program must give the same result everywhere, such as reference files, a save game or a generated map, name the
+files with `--same`:
+
+```bash
+maison run --all-os --command "node scripts/make-maps.js" --same 'maps/*.json'
+```
+
+The run passes only if every system wrote the same files, byte for byte. Otherwise it says which ones differ, and where:
+
+```
+files that differ (maps/*.json), 2 of 40:
+  - maps/desert.json: linux and macos agree; windows differs
+  - maps/forest.json: windows differs only in its line endings
+```
+
+The files are kept, so `maison artifacts` gets each system's copy. The reference lists
+[what the run says in each case](job-reference.md#how-the-same-files-are-compared).
+
 ## Split a slow test suite
 
 ```bash

@@ -18,8 +18,10 @@ This runs the tests of `my-app` at 02:00, once on each system:
 maison schedule add nightly --cron @nightly --repo my-app --command "npm ci && npm test" --all-os
 ```
 
-It uses the code you last sent to the pool. The time is that of the machine that runs the pool. Besides `@nightly` there
-are `@hourly`, `@daily`, `@weekly` and `@monthly`, and you can write any other time in cron's five fields:
+It uses the code you last sent to the pool. If every system must also write the same files, add `--same GLOB`, as in
+[the guide to jobs](jobs.md#check-that-every-system-writes-the-same-files). The time is that of the machine that runs
+the pool. Besides `@nightly` there are `@hourly`, `@daily`, `@weekly` and `@monthly`, and you can write any other time
+in cron's five fields:
 
 ```bash
 maison schedule add weekday-build --cron "30 7 * * 1-5" --repo my-app --command "npm run build"

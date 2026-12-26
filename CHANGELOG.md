@@ -10,11 +10,14 @@ New in this version:
 - A .NET project gets the SDK that its `global.json` asks for. Maison now finds every .NET install on a machine. It
   sends the job to a machine with an SDK that fits, and runs it with that one even if another comes first on PATH. If no
   machine has one, it says what each machine has.
+- `maison run --all-os --same GLOB` passes only if every system wrote the same files. It names the files that differ,
+  and says when only the line endings do. AI apps and schedules can use it too.
 
 It also fixes these problems:
 
 - Two .NET jobs on one machine could damage each other's NuGet packages when they restored at the same time. Restores
   then failed with "Could not find file" or a missing `.nuspec`. Jobs now share NuGet's locks.
+- The result of an `--all-os` run left out a failure with a very short name, and only said "+1 more".
 - On a job's page, the log stays where you scrolled it. Before, it went back to the top each time the page refreshed. At
   the end of a running job's log, it now follows the newest line.
 
