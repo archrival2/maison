@@ -57,7 +57,7 @@ export function q(a: string): string {
 // ---------------- project helpers ----------------
 
 /** The nearest folder from `dir` up to `root` (inclusive) that has one of `names`. */
-function findUp(dir: string, root: string, names: string[]): string | undefined {
+export function findUp(dir: string, root: string, names: string[]): string | undefined {
   let d = path.resolve(dir);
   const top = path.resolve(root);
   for (;;) {

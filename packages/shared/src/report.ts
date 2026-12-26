@@ -502,6 +502,8 @@ export type GroupViewLike = {
   artifacts?: boolean;
   /** OS families with registered workers that couldn't run it (none online and able). */
   notRun?: string[];
+  /** Why, by OS, when it is known. */
+  notRunWhy?: Record<string, string>;
 };
 
 /**
@@ -585,8 +587,9 @@ export function formatGroup(g: GroupViewLike, opts: { budget?: number; continueH
     return n === ran && ran > 1 ? `fails on every OS (${k})` : n === 1 ? `fails on ${k} only` : `fails on ${k}`;
   };
   const order = [...sets.keys()].sort((a, b) => a.split(",").length - b.split(",").length || a.localeCompare(b));
+  const notRunWhy = (os: string) => g.notRunWhy?.[os] ?? "no online worker able to run it";
   const foot = [
-    ...(g.notRun?.length ? [`not run on ${g.notRun.join(", ")} (no online worker able to run it)`] : []),
+    ...[...new Set((g.notRun ?? []).map(notRunWhy))].map((why) => `not run on ${g.notRun!.filter((os) => notRunWhy(os) === why).join(", ")} (${why})`),
     ...(jobs.some((j) => j.artifacts) ? [`artifacts: ${jobs.map((j) => `${j.os} ${j.artifacts!.status === "stored" ? `${j.artifacts!.files} file${j.artifacts!.files === 1 ? "" : "s"}` : j.artifacts!.status}`).join(", ")}; download: maison artifacts ${g.groupId} -o DIR (a folder per OS)`] : []),
     pending.length
       ? (opts.continueHint?.(g.groupId) ?? `group ${g.groupId}: still running`)

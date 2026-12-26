@@ -47,7 +47,7 @@ import {
   type Loaded,
   type PluginDef,
   Redactor,
-  exitCodeText, seesGpusOf, guestCan, MAX_LOG_LINES, verdictOf, versionMatches, sdksOf } from "@maison/shared";
+  exitCodeText, seesGpusOf, guestCan, MAX_LOG_LINES, verdictOf, sdksOf, pickInstall, sdkText, type JobRequirements } from "@maison/shared";
 import { askedCaps, buildKey, checkParams, usedCaps, evenSizes, ParamError, pieceSize, pluginTitle, resolveOn, stagePlugin, usesGpu as pluginUsesGpu, type PluginSpec, type Resolved } from "./plugins.js";
 import { Stages, bestPieces } from "./stages.js";
 import { AgentFlows } from "./flows.js";
@@ -128,7 +128,7 @@ export interface SubmitParams {
   args?: string[];
   cwd?: string;
   env?: Record<string, string>;
-  requirements?: Requirements;
+  requirements?: JobRequirements;
   timeoutSec?: number;
   clean?: boolean;
   /** All-OS group the job belongs to. */
@@ -227,6 +227,20 @@ function aiError(e: any): string {
 
 const keyOf = (r: Pick<JobRow, "type" | "action" | "command" | "args_json" | "cwd">) =>
   jobKey({ type: r.type, action: r.action, command: r.command, args: JSON.parse(r.args_json || "[]"), cwd: r.cwd });
+
+type Cap = WorkerInfo["capabilities"][number];
+
+/** A toolchain's installs on a machine; an older worker tells only the versions on PATH. */
+const installsOf = (cap: Cap | undefined) => cap?.installs ?? (cap ? [{ versions: cap.versions }] : []);
+
+/** Whether a machine's toolchain has the version a job needs: --version's, and for a .NET job the project's own. */
+function hasVersion(job: Pick<EligibleJob, "type" | "command" | "requirements">, cap: Cap | undefined): boolean {
+  const { version, sdk } = job.requirements ?? {};
+  const want = job.type === "dotnet" ? sdk : undefined;
+  if (version || (want && !job.command)) return !!pickInstall(installsOf(cap), { want: job.command ? undefined : want, version });
+  // Installed only outside PATH: for the jobs that need a version it has.
+  return !cap?.installs || cap.versions.length > 0 || (!!want && !!pickInstall(cap.installs, { want }));
+}
 
 type EligibleJob = Pick<Job, "type" | "action" | "command" | "requirements" | "artifacts" | "keepOnFailure"> & Partial<Pick<Job, "id" | "shard" | "plugin" | "source" | "args">>;
 
@@ -2422,6 +2436,12 @@ export class Coordinator {
     // A worker that takes work only on request: jobs pinned to it, nothing else (not even a job no other
     // machine could run; the refusal says to pin it).
     if (w.info.placement === "on-request" && job.requirements?.workerId !== w.info.workerId) return false;
+    // A command that runs dotnet: a machine with an SDK the project accepts, while one takes jobs. The command may
+    // bring its own SDK, so without such a machine any will do.
+    const sdk = job.requirements?.sdk;
+    const fits = (x: LiveWorker) => !!pickInstall(installsOf(x.info.capabilities.find((c) => c.type === "dotnet")), { want: sdk });
+    if (sdk && !fits(w))
+      return ![...this.workers.values()].some((o) => o !== w && this.takesJobs(o) && fits(o) && o.info.placement !== "on-request" && this.canRun(job, o) && !this.notNow(job as Job, o));
     return true;
   }
 
@@ -2470,7 +2490,24 @@ export class Coordinator {
       const needs = this.defs.adapters?.get(job.type)?.actions[job.action]?.needs;
       return `: no worker can ${job.type}/${job.action} (${job.type} can ${can}${needs ? `; ${job.action} needs ${[needs].flat().join(" or ")}` : ""})`;
     }
-    return "";
+    const { os, workerId } = job.requirements ?? {};
+    const lack = this.sdkLack(job, os);
+    return lack ? `: ${workerId ? `${workerId} doesn't have` : `no ${os ? `${os} ` : ""}machine has`} ${lack}` : "";
+  }
+
+  /**
+   * "the .NET SDK that global.json asks for (...). a has 11.0.101", when no machine the job may go to (of one OS) has it.
+   * `short`: without what each has.
+   */
+  sdkLack(job: Pick<Job, "type" | "command" | "requirements">, os?: string, short = false): string | undefined {
+    const { sdk, version, workerId } = job.requirements ?? {};
+    if (!sdk || job.type !== "dotnet" || job.command) return undefined;
+    const have = [...this.workers.values()].filter((w) => (!os || w.info.os.family === os) && (!workerId || w.info.workerId === workerId)).map((w) => ({ id: w.info.workerId, cap: w.info.capabilities.find((c) => c.type === "dotnet") }));
+    if (have.some((h) => hasVersion(job, h.cap))) return undefined;
+    const asks = `the .NET SDK that global.json asks for`;
+    if (short) return `${asks}: ${sdkText(sdk)}`;
+    const each = have.filter((h) => h.cap).map((h) => `${h.id} has ${sdksOf(h.cap!).join(", ")}`);
+    return `${asks} (${sdkText(sdk)}${version ? `; --version ${version}` : ""})${each.length ? `. ${each.join("; ")}` : ""}`;
   }
 
   unmetHint(req: Job["requirements"] | undefined): string {
@@ -2504,7 +2541,7 @@ export class Coordinator {
     return `${gb(free)} free in its work folder; it needs ${gb(need)} plus its ${gb(margin)} margin`;
   }
 
-  private meetsRequirements(job: Pick<Job, "requirements" | "artifacts" | "keepOnFailure">, w: LiveWorker, cap: WorkerInfo["capabilities"][number] | undefined): boolean {
+  private meetsRequirements(job: EligibleJob, w: LiveWorker, cap: WorkerInfo["capabilities"][number] | undefined): boolean {
     const i = w.info;
     const req = job.requirements ?? {};
     // Artifacts and keepOnFailure need a worker that knows them (older ones would silently ignore them).
@@ -2515,7 +2552,7 @@ export class Coordinator {
     if (req.minMemoryMB && i.memTotalMB < req.minMemoryMB) return false;
     if (this.diskShort(job, w)) return false;
     if (req.labels?.some((l) => !i.labels.includes(l))) return false;
-    if (req.version && !cap?.versions.some((v) => versionMatches(v, req.version!))) return false;
+    if (!hasVersion(job, cap)) return false;
     if (req.needs?.length) {
       const facts = factsOf(i);
       if (!req.needs.every((n) => meets(facts, parseNeed(n), i.tools))) return false;
@@ -2567,7 +2604,7 @@ export class Coordinator {
     }
     const run = [...families].filter(([, ok]) => ok).map(([f]) => f).sort();
     const skipped = [...families].filter(([, ok]) => !ok).map(([f]) => f).sort();
-    if (!run.length) throw new ApiError(409, `no online worker can run this job on any OS${skipped.length ? ` (registered: ${skipped.join(", ")}, none online and able)` : ""}${this.unmetHint(p.requirements)}`);
+    if (!run.length) throw new ApiError(409, `no online worker can run this job on any OS${skipped.length ? ` (registered: ${skipped.join(", ")}, none online and able)` : ""}${((l) => (l ? `: no machine has ${l}` : this.unmetHint(p.requirements)))(this.sdkLack(p as Job))}`);
     const groupId = "g-" + crypto.randomBytes(5).toString("hex");
     const jobs = this.submitJobs(run.map((os) => ({ ...p, groupId, requirements: { ...p.requirements, os: os as any } })));
     log.info(`group ${groupId}: ${jobs.map((j) => `${j.id} (${j.requirements?.os})`).join(", ")}${skipped.length ? `; no online worker for ${skipped.join(", ")}` : ""}`);
@@ -3326,6 +3363,7 @@ export class Coordinator {
       cwd: job.cwd,
       env: job.env,
       timeoutSec: job.timeoutSec,
+      ...(job.requirements?.version ? { version: job.requirements.version } : {}),
       ...(job.clean ? { clean: true } : {}),
       ...(job.artifacts?.length ? { artifacts: job.artifacts, artifactMaxMB: this.artifactCapMB(job), attempt: (job.attempts ?? 0) + 1 } : {}),
       ...(job.keepOnFailure ? { keepOnFailure: true } : {}),
@@ -3776,7 +3814,8 @@ function viewOf(c: Coordinator, groupId: string, jobs: Job[]) {
   const have = new Set(views.map((v) => v.os));
   const notRun = [...new Set([...c.workers.values()].map((w) => w.info.os.family))].filter((f) => f !== "other" && !have.has(f)).sort();
   const done = views.every((v) => !["queued", "running"].includes(v.status));
-  const g = { groupId, jobs: views, ...(notRun.length ? { notRun } : {}) };
+  const why = Object.fromEntries(notRun.flatMap((os) => ((l) => (l ? [[os, `no machine there has ${l}`]] : []))(c.sdkLack(jobs[0], os, true))));
+  const g = { groupId, jobs: views, ...(notRun.length ? { notRun, ...(Object.keys(why).length ? { notRunWhy: why } : {}) } : {}) };
   return { ...g, kind: "all-os" as const, done, text: formatGroup(g) };
 }
 

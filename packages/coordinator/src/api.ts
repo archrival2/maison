@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { unsafeEnvNames, factsOf, fill, globToRegExp, parseFrames, parseNeed, Requirements, safeRelative, sanitizeRepoName, type SourceSpec, normWorkerPath, workerPathInside, workerPathOf } from "@maison/shared";
+import { type JobRequirements, namesDotnet, type SdkWant, sdkWant, unsafeEnvNames, factsOf, fill, globToRegExp, parseFrames, parseNeed, Requirements, safeRelative, sanitizeRepoName, type SourceSpec, normWorkerPath, workerPathInside, workerPathOf } from "@maison/shared";
 import { sandboxReason, withSandbox } from "./sandbox.js";
 import { ensureRoot, repoTrust, trustEntries } from "./trust.js";
 import { agentOffers, AgentLimitError, checkAgentTask, routeAgents } from "./agents.js";
@@ -98,6 +98,23 @@ export function competeAgents(c: Coordinator, input: SubmitInput): string[] {
 /** At most this many repository files become a plugin's items (each its own unit of work). */
 const MAX_REPO_ITEMS = 20_000;
 
+/** What each submission's global.json asks for, from withRepoItems (which can wait for git) to resolveSubmit (which can't). */
+const sdkOf = new WeakMap<SubmitInput, SdkWant>();
+
+/** What the nearest global.json asks for, from the job's folder up to the top of the project, at a pushed commit. */
+async function projectSdk(c: Coordinator, repo: string, sha: string, cwd = ""): Promise<SdkWant | undefined> {
+  const parts = cwd.split(/[\\/]+/).filter((x) => x && x !== ".");
+  if (parts.includes("..")) return undefined;
+  const files = parts.map((_, i) => [...parts.slice(0, parts.length - i), "global.json"].join("/")).concat("global.json");
+  const ls = await c.store.git(repo, ["ls-tree", "-l", "-z", sha, "--", ...files]);
+  if (ls.code !== 0) return undefined;
+  const found = new Map(ls.out.split("\0").flatMap((l) => (([, blob, size, file]) => (file ? [[file, { blob, size: Number(size) }] as const] : []))(/^\S+ blob (\S+) +(\d+)\t(.*)$/s.exec(l) ?? [])));
+  const nearest = found.get(files.find((f) => found.has(f)) ?? "");
+  if (!nearest || nearest.size > 1024 * 1024) return undefined;
+  const text = await c.store.git(repo, ["cat-file", "blob", nearest.blob]);
+  return text.code === 0 ? sdkWant(text.out) : undefined;
+}
+
 /**
  * A plugin that splits by the repository's files (split.repoFiles), sent with a pushed snapshot and no items:
  * the items become the files matching its globs at that commit. Refused when none match.
@@ -106,6 +123,10 @@ export async function withRepoItems(c: Coordinator, input: SubmitInput): Promise
   // A trusted name's push: its first commit, from the store, before resolveSubmit decides on the sandbox.
   const pushed = input.bundleId ? c.getBundle(input.bundleId) : input.ref && input.repoName ? c.findBundleByRef(sanitizeRepoName(input.repoName), input.ref) : undefined;
   if (pushed) await ensureRoot(c, pushed.repo_name, pushed.head_sha);
+  if (pushed && !input.plugin && (input.type === "dotnet" || namesDotnet(input.command) || namesDotnet(input.agent?.test))) {
+    const sdk = await projectSdk(c, pushed.repo_name, pushed.head_sha, input.cwd);
+    if (sdk) sdkOf.set(input, sdk);
+  }
   const s = input.shards;
   if (!input.plugin || (s && (s.items || s.frames || s.files || s.tests || s.time !== undefined))) return input;
   const def = c.pluginOf({ name: input.plugin, ...(input.pluginFrom ? { from: input.pluginFrom } : {}) });
@@ -137,6 +158,7 @@ export async function withRepoItems(c: Coordinator, input: SubmitInput): Promise
 }
 
 export function resolveSubmit(c: Coordinator, input: SubmitInput, by?: Sender): SubmitParams {
+  const sdk = sdkOf.get(input);
   const unsafe = unsafeEnvNames(input.env);
   if (unsafe.length) throw new ApiError(400, `env can't set ${unsafe.join(", ")}: variables that load code into the shell or sandbox that starts the job, or Maison's own, are refused (names are letters, digits and _)`);
   // An agent job: type agent, its mode the action, on a machine where that agent is installed and signed in.
@@ -283,7 +305,7 @@ export function resolveSubmit(c: Coordinator, input: SubmitInput, by?: Sender): 
     input = { ...input, requirements: { ...input.requirements, workerId: pin } };
   }
   // The free space it needs: its input files, plus its outputs (as big as the inputs unless the plugin says).
-  let requirements = input.requirements;
+  let requirements: JobRequirements | undefined = sdk ? { ...input.requirements, sdk } : input.requirements;
   if (input.assets && requirements?.minDiskMB === undefined) {
     const bytes = c.assets.manifest(input.assets)!.reduce((a, f) => a + f.size, 0);
     const factor = c.pluginOf({ name: input.plugin!, ...(from ? { from } : {}) })?.outputSize ?? 1;

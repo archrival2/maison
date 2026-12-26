@@ -1,7 +1,7 @@
 import { Db } from "./sqlite.js";
 import fs from "node:fs";
 import path from "node:path";
-import type { JobSpec, JobStatus, JobSummary, Requirements, Shard, SourceSpec, WorkerInfo } from "@maison/shared";
+import type { JobSpec, JobStatus, JobSummary, JobRequirements, Shard, SourceSpec, WorkerInfo } from "@maison/shared";
 import type { PluginSpec } from "./plugins.js";
 
 export interface JobRow {
@@ -66,7 +66,7 @@ export interface Job {
   args: string[];
   cwd?: string;
   env: Record<string, string>;
-  requirements: Requirements;
+  requirements: JobRequirements;
   timeoutSec: number;
   status: JobStatus;
   workerId?: string;

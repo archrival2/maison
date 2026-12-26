@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { makeRepo, ROOT, tmpDir } from "../helpers.mjs";
+import { fakeDotnet, makeRepo, ROOT, tmpDir } from "../helpers.mjs";
 
 const shared = await import(pathToFileURL(path.join(ROOT, "packages/shared/dist/index.js")).href);
 const { planSteps, jobEnv } = await import(pathToFileURL(path.join(ROOT, "packages/worker/dist/runner.js")).href);
@@ -38,16 +38,6 @@ const ZIG = {
   env: { ZIG_GLOBAL_CACHE_DIR: "{cache}/zig", ZIG_DEBUG: { value: "1", notFor: ["build"] } },
   caches: ["zig"],
 };
-
-/** A stand-in dotnet in DIR whose SDKs are VERSIONS, installed in ROOT; a script, so every system can start it. */
-function fakeDotnet(dir, versions, root = dir) {
-  fs.mkdirSync(path.join(root, "sdk"), { recursive: true });
-  const win = process.platform === "win32";
-  const lines = versions.map((v) => (win ? `@echo ${v} [${path.join(root, "sdk")}]` : `echo '${v} [${path.join(root, "sdk")}]'`));
-  write(dir, { [win ? "dotnet.cmd" : "dotnet"]: (win ? "@echo off\r\n" : "#!/bin/sh\n") + lines.join(win ? "\r\n" : "\n") + (win ? "\r\n" : "\n") });
-  fs.chmodSync(path.join(dir, win ? "dotnet.cmd" : "dotnet"), 0o755);
-  return path.join(dir, win ? "dotnet.cmd" : "dotnet");
-}
 
 test("a machine reports every .NET install: PATH's first, then worker.json's, then the usual folders, newest first", async () => {
   const top = fs.realpathSync(tmpDir("bm-sdks-"));

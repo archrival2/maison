@@ -40,6 +40,7 @@ import { uploadArtifacts } from "./artifacts.js";
 import { isolateJob } from "./isolate.js";
 import { sandboxKind } from "./sandbox.js";
 import { probeAgents } from "./agent.js";
+import { chooseInstall, withInstall } from "./toolchains.js";
 import { builtinFacts, detectCapabilities, diskFreeMB, osFamily, osVersion, runProbes, type Probe } from "./detect.js";
 import { benchmark, cpuBusy, measure, LOADED_THRESHOLD, type BenchState } from "./bench.js";
 import { HardwareState, measureDisk, readHardware } from "./hardware.js";
@@ -1522,6 +1523,11 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
     if (!fs.existsSync(cwd)) throw new Error(`cwd ${job.cwd} does not exist in the repo`);
     if (!realInside(checkout!, cwd)) throw new Error("cwd escapes the repo");
     const nodeReuse = !!lease && cfg.dotnetNodeReuse !== false;
+    // A PATH or DOTNET_ROOT that the job sets itself stays.
+    const sdk = job.plugin || Object.keys(job.env).some((k) => /^(PATH|DOTNET_ROOT)$/i.test(k))
+      ? undefined
+      : chooseInstall(caps.find((c) => c.type === "dotnet")?.installs ?? [], { dir: cwd, root: checkout!, ...(job.type === "dotnet" ? { dotnetJob: true, version: job.version } : {}) });
+    if (sdk) emit("system", `using .NET from ${sdk.install.root} (${sdk.why})`);
     let steps: Step[];
     let shotArgv: string[] | undefined;
     if (job.plugin && plugin && !job.plugin.stage && defs.tools.get(plugin.tool)?.helper) {
@@ -1585,7 +1591,7 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
     else steps = planSteps(job, cwd, resultsDir, checkout!, { nodeReuse, adapters: defs.adapters, tools: caps.find((c) => c.type === job.type)?.tools, vars: { ...cacheVars(job.sandbox ? sandboxCache : paths.cache), ...toolAdapterVars(defs.adapters.get(job.type), tools), ...(job.sandbox && sbKind === "seatbelt" ? { seatbelt: true } : {}) } });
     if (job.sandbox || job.type === "agent") fs.mkdirSync(sandboxDir);
     iso = job.sandbox || job.type === "agent"
-      ? await isolateJob({ job, steps, cwd, checkout: checkout!, jobDir, scratch: sandboxDir, tmp: jobTmp.dir, resultsDir, cache: sandboxCache, kind: sbKind, agents: agentProbe.agents, hidden: [configFile, paths.config], readable: [process.execPath, ...((d) => (d ? [d] : []))((defs.adapters.get(job.type) as { dir?: string } | undefined)?.dir), ...sharedUsed(job, cfg.sharedFolders)], private: [paths.home, paths.work], repos: paths.repos, homeExtra: cfg.sandboxReadable, emit })
+      ? await isolateJob({ job, steps, cwd, checkout: checkout!, jobDir, scratch: sandboxDir, tmp: jobTmp.dir, resultsDir, cache: sandboxCache, kind: sbKind, agents: agentProbe.agents, hidden: [configFile, paths.config], readable: [process.execPath, ...(sdk ? [sdk.install.root] : []), ...((d) => (d ? [d] : []))((defs.adapters.get(job.type) as { dir?: string } | undefined)?.dir), ...sharedUsed(job, cfg.sharedFolders)], private: [paths.home, paths.work], repos: paths.repos, homeExtra: cfg.sandboxReadable, emit })
       : undefined;
     if (iso) {
       steps = iso.steps;
@@ -1632,7 +1638,8 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
           frameProgress();
         }
       : undefined;
-    const env = { ...(job.plugin ? toolEnv(plugin ? defs.tools.get(plugin.tool) : undefined, pluginEnv(job, cfg.jobEnv?.pass), job.plugin.install.path) : jobEnv(iso ? sandboxCache : paths.cache, job, { nodeReuse, pass: cfg.jobEnv?.pass, adapters: defs.adapters })), ...job.secrets, ...tmpEnv(jobTmp.dir), ...iso?.env };
+    const ownEnv = { ...(job.plugin ? toolEnv(plugin ? defs.tools.get(plugin.tool) : undefined, pluginEnv(job, cfg.jobEnv?.pass), job.plugin.install.path) : jobEnv(iso ? sandboxCache : paths.cache, job, { nodeReuse, pass: cfg.jobEnv?.pass, adapters: defs.adapters })), ...job.secrets, ...tmpEnv(jobTmp.dir), ...iso?.env };
+    const env = sdk ? withInstall(ownEnv, sdk.install) : ownEnv;
     const svc = job.plugin && plugin ? defs.tools.get(plugin.tool)?.service : undefined;
     const progress = (done: number, total: number) =>
       coordinatorFeatures.has("jobProgress") && ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ type: "job_progress", jobId: job.jobId, step: plugin!.name, done, total } satisfies W2C));

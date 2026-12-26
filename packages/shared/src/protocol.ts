@@ -275,6 +275,8 @@ export const JobSpec = z.object({
   cwd: z.string().optional(),
   env: z.record(z.string(), z.string()).default({}),
   timeoutSec: z.number().int(),
+  /** The toolchain version it asked for (--version), for a machine with several installs. */
+  version: z.string().optional(),
   /** Start from a clean checkout: no build outputs or installed packages kept from earlier jobs. */
   clean: z.boolean().optional(),
   /** Globs of files to upload after the job, passed or failed, e.g. ["**\/bin/Release/**", "*.trx"]. */

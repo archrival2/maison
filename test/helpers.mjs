@@ -381,6 +381,21 @@ export function startRealWorker(url, { workerId = "real-worker", maxJobs = 1, en
   };
 }
 
+/** A stand-in dotnet in DIR: it lists VERSIONS as installed in ROOT, and says which one ran for anything else. */
+export function fakeDotnet(dir, versions, root = dir) {
+  const win = process.platform === "win32";
+  const exe = path.join(dir, win ? "dotnet.cmd" : "dotnet");
+  fs.mkdirSync(path.join(root, "sdk"), { recursive: true });
+  fs.mkdirSync(dir, { recursive: true });
+  const sdks = path.join(root, "sdk");
+  const ran = `RAN ${versions.join(",")} DOTNET_ROOT=`;
+  const text = win
+    ? ["@echo off", 'if not "%~1"=="--list-sdks" goto run', ...versions.map((v) => `echo ${v} [${sdks}]`), "exit /b 0", ":run", `echo ${ran}%DOTNET_ROOT%.`, ""].join("\r\n")
+    : ["#!/bin/sh", 'if [ "$1" = "--list-sdks" ]; then', ...versions.map((v) => `echo '${v} [${sdks}]'`), "exit 0; fi", `echo "${ran}$DOTNET_ROOT."`, ""].join("\n");
+  fs.writeFileSync(exe, text, { mode: 0o755 });
+  return exe;
+}
+
 export const shellJob = (source, command = "echo hi", over = {}) => ({ repoName: "t", source, type: "shell", action: "run", command, ...over });
 
 export async function waitJobs(c, ids, timeoutMs = 60_000) {
