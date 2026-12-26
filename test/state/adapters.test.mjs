@@ -3,11 +3,12 @@
 // with the reason; JUnit XML reports are read like TRX.
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
+import { ProbeCache } from "../../packages/worker/dist/tools.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { makeRepo, ROOT, tmpDir } from "../helpers.mjs";
+import { fakeDotnet, makeRepo, ROOT, tmpDir } from "../helpers.mjs";
 
 const shared = await import(pathToFileURL(path.join(ROOT, "packages/shared/dist/index.js")).href);
 const { planSteps, jobEnv } = await import(pathToFileURL(path.join(ROOT, "packages/worker/dist/runner.js")).href);
@@ -38,6 +39,58 @@ const ZIG = {
   env: { ZIG_GLOBAL_CACHE_DIR: "{cache}/zig", ZIG_DEBUG: { value: "1", notFor: ["build"] } },
   caches: ["zig"],
 };
+
+test("a machine reports every .NET install: PATH's first, then worker.json's, then the usual folders, newest first", async () => {
+  const top = fs.realpathSync(tmpDir("bm-sdks-"));
+  const dir = (n) => path.join(top, n);
+  const onPath = fakeDotnet(dir("path"), ["10.0.116", "11.0.101"]);
+  fakeDotnet(dir("usual a"), ["9.0.300"]);
+  fakeDotnet(dir("usual b"), ["10.0.405"]);
+  // As Homebrew's: the program in one folder says its SDKs are in another.
+  fakeDotnet(dir("usual c"), ["10.0.400"], dir("libexec"));
+  fakeDotnet(dir("libexec"), ["10.0.400"]);
+  const own = fakeDotnet(dir("own"), ["8.0.100"]);
+  fs.mkdirSync(dir("usual d"));
+  fs.symlinkSync(dir("path"), dir("usual e"), "junction"); // PATH's again, by another way
+  write(dir("usual f"), { [path.basename(own)]: process.platform === "win32" ? "@exit /b 1\r\n" : "#!/bin/sh\nexit 1\n" });
+  fs.chmodSync(path.join(dir("usual f"), path.basename(own)), 0o755);
+
+  const dotnet = shared.loadDefinitions([shared.builtinDefinitionsDir()]).adapters.get("dotnet");
+  const usual = [path.join(top, "usual *", path.basename(own))];
+  const only = (run) => new Map([["dotnet", { ...dotnet, detect: { ...dotnet.detect, versions: { ...dotnet.detect.versions, run }, installs: { ...dotnet.detect.installs, windows: usual, macos: usual, linux: usual } } }]]);
+  const caps = async (run, o) => (await detectCapabilities(only(run), o)).caps.find((c) => c.type === "dotnet");
+  const list = `"${onPath}" --list-sdks`;
+  const tools = { dotnet: [{ path: own }, { path: path.join(top, "gone", "dotnet") }] };
+
+  const cap = await caps(list, { tools });
+  assert.deepEqual(cap.versions, ["10.0.116", "11.0.101"], "versions stay PATH's");
+  assert.deepEqual(cap.installs, [
+    { root: dir("path"), versions: ["10.0.116", "11.0.101"], onPath: true },
+    { root: dir("own"), versions: ["8.0.100"] },
+    { root: dir("usual b"), versions: ["10.0.405"] },
+    { root: dir("libexec"), versions: ["10.0.400"] },
+    { root: dir("usual a"), versions: ["9.0.300"] },
+  ]);
+  assert.deepEqual((await caps(list, { tools, findTools: false })).installs.map((i) => i.root), [dir("path"), dir("own")]);
+
+  // Nothing on PATH: still a .NET machine, but no fact and no version that a job gets without asking.
+  const off = await caps("maison-no-such-program --list-sdks");
+  assert.deepEqual([off.versions, off.installs[0]], [[], { root: dir("path"), versions: ["10.0.116", "11.0.101"] }]);
+  const facts = shared.factsOf({ os: { family: "linux", arch: "x64" }, cpuCores: 1, memTotalMB: 1, labels: [], capabilities: [off] });
+  assert.equal(facts.dotnet, undefined);
+  assert.deepEqual(shared.sdksOf(cap).slice(0, 4), ["10.0.116", "11.0.101", "8.0.100", "10.0.405"], "what the pages show");
+  assert.equal(await caps("maison-no-such-program --list-sdks", { findTools: false }), undefined, "none at all");
+
+  // Another SDK added beside: the program looks the same, and the answer isn't yesterday's.
+  const cache = new ProbeCache(path.join(top, "kept.json"));
+  const o = { tools, findTools: false, cache };
+  const versions = async () => (await caps(list, o)).installs.map((i) => i.versions.join());
+  assert.deepEqual(await versions(), ["10.0.116,11.0.101", "8.0.100"]);
+  const was = fs.statSync(own);
+  fakeDotnet(dir("own"), ["8.0.200"]);
+  fs.utimesSync(own, was.atime, was.mtime);
+  assert.deepEqual(await versions(), ["10.0.116,11.0.101", "8.0.200"]);
+});
 
 test("a new adapter file works without a code change: detected, recognised, planned, given its caches", async () => {
   const defsDir = write(tmpDir("bm-adapters-"), { "zig/adapter.jsonc": `// owner-added\n${JSON.stringify(ZIG)}` });
@@ -77,6 +130,7 @@ test("a new adapter file works without a code change: detected, recognised, plan
 test("broken adapters are refused with the reason; the built-in ones load clean", () => {
   const bad = (o) => shared.parseDefinition(JSON.stringify({ ...ZIG, ...o }), "x/adapter.jsonc").problem;
   assert.match(bad({ name: "shell" }), /"shell" is built in/);
+  assert.match(bad({ detect: { ...ZIG.detect, installs: { run: "{exe:q} version" } } }), /detect\.installs works only in the dotnet adapter/);
   assert.match(bad({ project: "cobol" }), /no built-in helper "cobol"/);
   assert.match(bad({ actions: { run: { steps: [{ name: "run", run: ["x"] }] } } }), /actions\.run/);
   assert.match(bad({ actions: { fmt: { needs: "zigfmt", steps: [{ name: "fmt", run: ["x"] }] } } }), /needs: no detect\.tools entry zigfmt/);

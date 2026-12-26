@@ -679,6 +679,8 @@ export type RunParams = {
   allOs?: boolean;
   /** Globs of files to keep after the job (download with maison artifacts). */
   artifacts?: string[];
+  /** With allOs: globs of files that every system must write the same. */
+  same?: string[];
   keepOnFailure?: boolean;
   /** Run sandboxed. */
   sandbox?: boolean;
@@ -798,12 +800,15 @@ export async function runTask(p: RunParams): Promise<RunOutcome> {
   return r.push.note ? { ...r, text: `${r.text}\n${r.push.note}` } : r;
 }
 
+export const OLD_FOR_SAME = "the coordinator runs an older Maison that can't compare files: update it";
+
 async function pushAndRun(p: RunParams): Promise<RunOutcome> {
   const dir = path.resolve(p.dir);
   const os = p.os;
   const labels = [...(p.labels ?? [])];
   const needs = (p.needs ?? []).map((n) => n.trim()).filter(Boolean);
   if (p.allOs && p.worker) throw new MaisonError("--all-os runs on the best worker of each OS; it can't be combined with --worker");
+  if (p.same?.length && !p.allOs) throw new MaisonError("--same compares the systems of an all-OS run: add --all-os");
   let over: ReturnType<typeof parseOver> | undefined;
   if (p.over) {
     if (p.allOs) throw new MaisonError("a sweep (over) is split across the pool; it can't be combined with --all-os");
@@ -870,6 +875,7 @@ async function pushAndRun(p: RunParams): Promise<RunOutcome> {
     body.shards = { tests: p.shards };
   }
   if (p.artifacts?.length) body.artifacts = p.artifacts;
+  if (p.same?.length) body.same = p.same;
   if (p.keepOnFailure) body.keepOnFailure = true;
   if (p.sandbox) body.sandbox = true;
   if (p.flow) body.flow = p.flow;
@@ -877,6 +883,11 @@ async function pushAndRun(p: RunParams): Promise<RunOutcome> {
   let sub = await apiTry<any>("POST", "/api/jobs", body);
   if (!sub.ok && sub.body?.untrusted && p.mayTrust && (await trustRepo(sub.body.untrusted, pushed.top, p.mayTrust))) sub = await apiTry<any>("POST", "/api/jobs", body);
   if (!sub.ok) throw new MaisonError(`the coordinator refused the job: ${sub.error}`);
+  // One from before --same leaves out what it doesn't know, and would say "passed".
+  if (p.same?.length && !sub.data.jobs?.every((j: any) => p.same!.every((g) => j.artifacts?.globs?.includes(g)))) {
+    await cancelJob(sub.data.groupId).catch(() => undefined);
+    throw new MaisonError(OLD_FOR_SAME);
+  }
   p.onSubmitted?.(sub.data.groupId ?? sub.data.jobId);
   if (p.flow) {
     const g = sub.data.done ? sub.data : await waitGroup(sub.data.groupId, p.waitSec ?? DEFAULT_WAIT_SEC);

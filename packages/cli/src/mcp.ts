@@ -156,7 +156,7 @@ export async function serveMcp() {
         const where = await resolveDir(a.path);
         // Relative to the client's workspace root (where.base is a label for the note, not a path).
         const out = a.out === undefined ? undefined : path.isAbsolute(a.out) ? a.out : path.resolve((await resolveDir(".")).dir, a.out);
-        const r = await runTask({ dir: where.dir, type: a.type, action: a.action, command: a.command, args: a.args, over: a.over, shards: a.shards, shardSize: a.shardSize, failFast: a.failFast, out, force: a.force, os: a.os, worker: a.worker, needs: a.needs, allOs: a.allOs, artifacts: a.artifacts, keepOnFailure: a.keepOnFailure, sandbox: a.sandbox, clean: a.clean, secrets: a.secrets, timeoutSec: a.timeout, waitSec: a.wait ?? DEFAULT_WAIT_SEC, hints: HINTS });
+        const r = await runTask({ dir: where.dir, type: a.type, action: a.action, command: a.command, args: a.args, over: a.over, shards: a.shards, shardSize: a.shardSize, failFast: a.failFast, out, force: a.force, os: a.os, worker: a.worker, needs: a.needs, allOs: a.allOs, artifacts: a.artifacts, same: a.same, keepOnFailure: a.keepOnFailure, sandbox: a.sandbox, clean: a.clean, secrets: a.secrets, timeoutSec: a.timeout, waitSec: a.wait ?? DEFAULT_WAIT_SEC, hints: HINTS });
         const p = r.push;
         const note = `(pushed ${p.top} as ${p.repoName} @ ${p.headSha.slice(0, 12)}${p.dirty ? " with uncommitted changes" : ""}; ran ${r.task.type}/${r.task.action}, ${r.task.from}${a.path && !path.isAbsolute(a.path) ? `; "${a.path}" resolved against ${where.base}` : !a.path ? `; path defaulted to ${where.base}` : ""})`;
         return ok(`${r.text}\n${note}`, asResult(r.job));

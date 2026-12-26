@@ -276,6 +276,7 @@ export function jobResult(v: any, next?: string): JobResult {
       repo: str(v.repo),
       task: str(v.task),
       tests: v.tests && typeof v.tests === "object" ? v.tests : undefined,
+      error: v.same && v.same.state !== "passed" ? [v.same.head, ...v.same.lines.slice(0, 20)].join("\n").slice(0, 2000) : undefined,
       jobs: jobs.map((j: any) => drop({ jobId: j.jobId, status: String(j.status), verdict: verdictOf(j.status), os: str(j.os), worker: str(j.worker) })),
       next: verdict === "running" || verdict === "queued" ? next : undefined,
     });

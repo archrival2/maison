@@ -36,10 +36,11 @@ import {
   globPaths,
   workerPathInside,
   workerPathOf, askToPair, checkedPool, pollPairing, redeemCode, type PairingKept, type AgentName } from "@maison/shared";
-import { uploadArtifacts } from "./artifacts.js";
+import { hashFiles, noteFiles, uploadArtifacts } from "./artifacts.js";
 import { isolateJob } from "./isolate.js";
 import { sandboxKind } from "./sandbox.js";
 import { probeAgents } from "./agent.js";
+import { chooseInstall, withInstall } from "./toolchains.js";
 import { builtinFacts, detectCapabilities, diskFreeMB, osFamily, osVersion, runProbes, type Probe } from "./detect.js";
 import { benchmark, cpuBusy, measure, LOADED_THRESHOLD, type BenchState } from "./bench.js";
 import { HardwareState, measureDisk, readHardware } from "./hardware.js";
@@ -58,7 +59,7 @@ import { cacheVars, reportDirs as adapterReportDirs, toolAdapterCaps, toolAdapte
 import { AssetCache } from "./assets.js";
 import { watchPresence } from "./presence.js";
 import { STREAM_MIN_BYTES, streamedInputs } from "./plugin.js";
-import { defRegex, expand, lengthDef, realInside, safeRelative, skippedPath } from "@maison/shared";
+import { defRegex, expand, lengthDef, realInside, safeRelative, skippedPath, sdksOf } from "@maison/shared";
 import { StreamProxy } from "./stream.js";
 import { ProbeCache, probeTools, programArgs, watchServices, type Later, type ToolsConfig } from "./tools.js";
 import { endJob, endLeftGroups, sawPrograms, useJobObjects } from "./own-programs.js";
@@ -294,7 +295,7 @@ if (cmd === "detect") {
   const own = (loadConfigFile(configFile, "worker").data ?? {}) as Partial<WorkerConfig>;
   const fresh = process.argv.includes("--fresh");
   const cache = new KeptResults(keptFile(paths));
-  const { caps, gitVersion, at } = await detectCapabilities(loadDefinitions(definitionDirs(own.definitions)).adapters, { cache, fresh });
+  const { caps, gitVersion, at } = await detectCapabilities(loadDefinitions(definitionDirs(own.definitions)).adapters, { cache, fresh, tools: own.tools, findTools: own.findTools });
   const cpuKey = `bench:${keyOf(os.cpus()[0]?.model, os.cpus().length, os.release(), os.totalmem())}`;
   const kb = await keptOr(cache, cpuKey, { fresh, keepIf: (b: { busyBefore: number }) => b.busyBefore < 0.25 }, async () => ({ busyBefore: await cpuBusy(1000), ...(await benchmark()) }));
   console.log(JSON.stringify({ os: `${osFamily()} ${await osVersion()} ${os.arch()}`, gitVersion, caps, bench: kb.v }, null, 2));
@@ -382,7 +383,8 @@ const defs = loadDefinitions(definitionDirs(cfg.definitions));
 for (const pr of defs.problems) log(`definitions: ${pr}`);
 // A restart with the same toolchains doesn't ask them again; a rescan or rebench does.
 const probeCache = new ProbeCache(keptFile(paths));
-const { caps, gitVersion } = await detectCapabilities(defs.adapters, { cache: probeCache });
+const detectNow = () => detectCapabilities(defs.adapters, { cache: probeCache, tools: cfg.tools, findTools: cfg.findTools });
+const { caps, gitVersion } = await detectNow();
 if (!gitVersion) {
   console.error("git is required on workers");
   process.exit(1);
@@ -393,7 +395,7 @@ const fakeBench = Number(process.env.MAISON_FAKE_BENCH);
 let bench: BenchState = fakeBench
   ? { score: fakeBench, single: fakeBench, multi: fakeBench, threads: 1, measuredAt: new Date().toISOString(), busy: 0, load1: 0, loaded: false, stale: false }
   : await measure(benchFile, { preferPersisted: true, keep: cfg.placement === "on-request" || cfg.placement === "paused" });
-log(`capabilities: ${caps.map((c) => `${c.type}[${c.versions.join(",")}]`).join(" ")}; git ${gitVersion}; ${fmtBench(bench)}`);
+log(`capabilities: ${caps.map((c) => `${c.type}[${sdksOf(c).join(",")}]`).join(" ")}; git ${gitVersion}; ${fmtBench(bench)}`);
 fs.mkdirSync(workspacesDir, { recursive: true });
 
 const probed = await runProbes(Array.isArray(cfg.probes) ? cfg.probes : []);
@@ -444,10 +446,11 @@ const toolStamp = (p: string) => {
   }
 };
 // What makes the worker probe again when it changes on disk: each install's program, and each tool's PATH folders
-// (a dotnet global tool installed later changes ~/.dotnet/tools, not dotnet).
+// (a dotnet global tool installed later changes ~/.dotnet/tools, not dotnet), and each .NET install's folder of SDKs.
 const stampsNow = () =>
   new Map([
     ...tools.map((t) => [t.path, toolStamp(t.path)] as [string, string]),
+    ...caps.flatMap((c) => c.installs ?? []).map((i) => path.join(i.root, "sdk")).map((p) => [p, toolStamp(p)] as [string, string]),
     ...[...defs.tools.values()].flatMap((d) => d.paths.flatMap((p) => globPaths(p, process.env, undefined, "dir"))).map((p) => [p, toolStamp(p)] as [string, string]),
   ]);
 let toolStamps = stampsNow();
@@ -468,9 +471,10 @@ const reprobeTick = async () => {
   reprobing = true;
   try {
     const before = tools.map((t) => t.name).join(", ");
-    const now = await probeAll();
+    const [now, { caps: chains }] = await Promise.all([probeAll(), detectNow()]);
     if (running.size) return; // a job arrived meanwhile: next time
     tools = now;
+    caps.splice(0, caps.length, ...chains, ...caps.filter((c) => c.type === "agent"));
     toolStamps = stampsNow();
     toolsChanged = false;
     log(`${later.checks.splice(0).length ? "the rest of the tools are checked" : "tools changed on disk"}: were ${before || "none"}; now ${tools.map((t) => t.name).join(", ") || "none"}; registering again`);
@@ -1417,6 +1421,9 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
   let final: W2C;
   let prepMs: number | undefined;
   let checkout: string | undefined;
+  // A render's output is its frames folder; other jobs keep files from the checkout and the results.
+  const keptRoots = () => (job.plugin ? [{ dir: outDir, prefix: "" }] : [...(checkout ? [{ dir: checkout, prefix: "" }] : []), { dir: resultsDir, prefix: "results/" }]);
+  let sameBefore: ReturnType<typeof noteFiles> | undefined;
   let sceneDir: string | undefined;
   /** Folders of input files this job uses, a plugin's own among them. */
   const heldInputs: string[] = [];
@@ -1522,6 +1529,11 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
     if (!fs.existsSync(cwd)) throw new Error(`cwd ${job.cwd} does not exist in the repo`);
     if (!realInside(checkout!, cwd)) throw new Error("cwd escapes the repo");
     const nodeReuse = !!lease && cfg.dotnetNodeReuse !== false;
+    // A PATH or DOTNET_ROOT that the job sets itself stays.
+    const sdk = job.plugin || Object.keys(job.env).some((k) => /^(PATH|DOTNET_ROOT)$/i.test(k))
+      ? undefined
+      : chooseInstall(caps.find((c) => c.type === "dotnet")?.installs ?? [], { dir: cwd, root: checkout!, ...(job.type === "dotnet" ? { dotnetJob: true, version: job.version } : {}) });
+    if (sdk) emit("system", `using .NET from ${sdk.install.root} (${sdk.why})`);
     let steps: Step[];
     let shotArgv: string[] | undefined;
     if (job.plugin && plugin && !job.plugin.stage && defs.tools.get(plugin.tool)?.helper) {
@@ -1585,7 +1597,7 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
     else steps = planSteps(job, cwd, resultsDir, checkout!, { nodeReuse, adapters: defs.adapters, tools: caps.find((c) => c.type === job.type)?.tools, vars: { ...cacheVars(job.sandbox ? sandboxCache : paths.cache), ...toolAdapterVars(defs.adapters.get(job.type), tools), ...(job.sandbox && sbKind === "seatbelt" ? { seatbelt: true } : {}) } });
     if (job.sandbox || job.type === "agent") fs.mkdirSync(sandboxDir);
     iso = job.sandbox || job.type === "agent"
-      ? await isolateJob({ job, steps, cwd, checkout: checkout!, jobDir, scratch: sandboxDir, tmp: jobTmp.dir, resultsDir, cache: sandboxCache, kind: sbKind, agents: agentProbe.agents, hidden: [configFile, paths.config], readable: [process.execPath, ...((d) => (d ? [d] : []))((defs.adapters.get(job.type) as { dir?: string } | undefined)?.dir), ...sharedUsed(job, cfg.sharedFolders)], private: [paths.home, paths.work], repos: paths.repos, homeExtra: cfg.sandboxReadable, emit })
+      ? await isolateJob({ job, steps, cwd, checkout: checkout!, jobDir, scratch: sandboxDir, tmp: jobTmp.dir, resultsDir, cache: sandboxCache, kind: sbKind, agents: agentProbe.agents, hidden: [configFile, paths.config], readable: [process.execPath, ...(sdk ? [sdk.install.root] : []), ...((d) => (d ? [d] : []))((defs.adapters.get(job.type) as { dir?: string } | undefined)?.dir), ...sharedUsed(job, cfg.sharedFolders)], private: [paths.home, paths.work], repos: paths.repos, homeExtra: cfg.sandboxReadable, emit })
       : undefined;
     if (iso) {
       steps = iso.steps;
@@ -1632,7 +1644,8 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
           frameProgress();
         }
       : undefined;
-    const env = { ...(job.plugin ? toolEnv(plugin ? defs.tools.get(plugin.tool) : undefined, pluginEnv(job, cfg.jobEnv?.pass), job.plugin.install.path) : jobEnv(iso ? sandboxCache : paths.cache, job, { nodeReuse, pass: cfg.jobEnv?.pass, adapters: defs.adapters })), ...job.secrets, ...tmpEnv(jobTmp.dir), ...iso?.env };
+    const ownEnv = { ...(job.plugin ? toolEnv(plugin ? defs.tools.get(plugin.tool) : undefined, pluginEnv(job, cfg.jobEnv?.pass), job.plugin.install.path) : jobEnv(iso ? sandboxCache : paths.cache, job, { nodeReuse, pass: cfg.jobEnv?.pass, adapters: defs.adapters })), ...job.secrets, ...tmpEnv(jobTmp.dir), ...iso?.env };
+    const env = sdk ? withInstall(ownEnv, sdk.install) : ownEnv;
     const svc = job.plugin && plugin ? defs.tools.get(plugin.tool)?.service : undefined;
     const progress = (done: number, total: number) =>
       coordinatorFeatures.has("jobProgress") && ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ type: "job_progress", jobId: job.jobId, step: plugin!.name, done, total } satisfies W2C));
@@ -1647,6 +1660,7 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
       // Once the handle exists (output comes only after it does).
       setImmediate(() => handle?.cancel(why));
     };
+    if (job.same) sameBefore = noteFiles(keptRoots(), job.same);
     const h = shotArgv
       ? helperShotHandle({
           job,
@@ -1742,6 +1756,15 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
   clearTimeout(deadline);
   // Before the workspace is another job's, and before the result: nothing after it is in the job's log.
   await endJob(job.jobId, (l) => emit("system", l)).catch((e) => log(`${job.jobId}: what it left running: ${e.message}`));
+  if (job.same && sameBefore && final.type === "job_done" && final.status === "passed") {
+    try {
+      final = { ...final, summary: { ...final.summary, same: await hashFiles(keptRoots(), job.same, sameBefore) } };
+    } catch (e: any) {
+      ok = false;
+      emit("system", `error: ${e.message}`);
+      final = { ...final, status: "error", summary: { ...final.summary, errors: [e.message, ...(final.summary.errors ?? [])] } };
+    }
+  }
   flush();
   // A job that ran out of space says so, not a generic error.
   if (final.type === "job_done" && final.status !== "passed" && final.status !== "cancelled") {
@@ -1782,9 +1805,7 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
         // Tests: hold off, to see the verdict arrive while artifacts are still "uploading".
         const delay = Number(process.env.MAISON_ARTIFACT_DELAY_MS) || 0;
         if (delay) await new Promise((r) => setTimeout(r, delay));
-        // A render's output is its frames folder; other jobs keep files from the checkout and the results.
-        const roots = job.plugin ? [{ dir: outDir, prefix: "" }] : [...(checkout ? [{ dir: checkout, prefix: "" }] : []), { dir: resultsDir, prefix: "results/" }];
-        const r = await uploadArtifacts({ jobId: job.jobId, tmp: sandboxDir, globs: job.artifacts!, roots, maxMB: job.artifactMaxMB ?? 500, post: (b) => postArtifacts(job.jobId, b, job.attempt), log: (l) => log(`${job.jobId} ${l}`), redact: new Redactor(secretValues.map((v) => Buffer.from(v).toString("latin1"))) });
+        const r = await uploadArtifacts({ jobId: job.jobId, tmp: sandboxDir, globs: job.artifacts!, roots: keptRoots(), maxMB: job.artifactMaxMB ?? 500, post: (b) => postArtifacts(job.jobId, b, job.attempt), log: (l) => log(`${job.jobId} ${l}`), redact: new Redactor(secretValues.map((v) => Buffer.from(v).toString("latin1"))) });
         log(`${job.jobId} artifacts: ${r.status}: ${r.message}`);
       } catch (e: any) {
         log(`${job.jobId} artifacts failed: ${e.message}`);

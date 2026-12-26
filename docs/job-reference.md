@@ -179,6 +179,31 @@ Before comparing, Maison normalizes failures: paths relative to the checkout, fo
 returns or timings. So the same failure on several OSes is listed once, under all of them. The group id, `g-...`,
 works with `maison job` and the MCP `job` tool like a job id. In the API, `allOs` asks for such a run.
 
+## How the same files are compared
+
+With `--all-os --same GLOB`, each worker hashes the files that match after the last step, and the coordinator compares
+the hashes. The patterns are those of `--artifacts`. Give the option more than once, or put commas between the patterns.
+
+| What happened | The run ends as |
+| --- | --- |
+| The same names and bytes on every system | passed |
+| A file differs, or is missing on a system | failed, with the files and systems |
+| The job failed on a system | failed, and nothing is compared |
+| No file matches on any system | error |
+| Files match, but the run wrote none of them | error, because they are the files you sent |
+| A system of your pool had no machine that could run it | error, with the systems that were the same |
+| Only one system could run it | error |
+| More than 1,000 files match on a system | error |
+| A machine has a Maison older than 0.3.1 | error, with the machine to update |
+
+- Links aren't compared, only files.
+- A file counts if the run wrote it on at least one system, also when it wrote the same bytes again. Other files that
+  match are left out, and the result says how many. They can be left over from an earlier run, or be part of the
+  project.
+- A command that skips files that are up to date doesn't write them. Use `--clean` with it, or let it delete them first.
+- Different line endings count as a difference, and the result says when they are the only one. They usually come from a
+  program that writes the system's own line ending.
+
 ## Kept files
 
 Globs match from the top of the repository. `**` is any number of folders, and `*` and `?` stay within one name. The
@@ -231,13 +256,39 @@ fields:
 
 - `os`: `macos`, `linux` or `windows`;
 - `arch`: such as `arm64` or `x64`;
-- `version`: a toolchain version prefix, such as `"8.0"` for the .NET SDK 8.0.x;
+- `version`: a toolchain version prefix, such as `"8.0"` for the .NET SDK 8.0.x. See [.NET SDKs](#net-sdks);
 - `labels`: labels the worker must all have;
 - `workerId`: one worker only;
 - `minMemoryMB` and `minDiskMB`: memory, and free space in the work folder beyond the worker's own margin;
 - `needs`: facts, as in [facts and needs](#facts-and-needs);
 - `secrets`: names of secrets the job gets as environment variables;
 - `sandbox`: run in the sandbox, on macOS and Linux workers. See [job isolation](sandbox.md).
+
+## .NET SDKs
+
+When a worker starts, it looks for .NET on PATH and in the usual folders: `~/.dotnet`, and the ones that Homebrew, Linux
+packages and Microsoft's installers use. It notices a new SDK in those installs within a few minutes. After adding a new
+install, run `maison worker rescan ID`. To add an install somewhere else, name it in `worker.json`:
+
+```json
+"tools": { "dotnet": [{ "path": "/opt/dotnet-10/dotnet" }] }
+```
+
+The nearest `global.json` counts, from the job's folder up to the top of the project. Its `version`, `rollForward` and
+`allowPrerelease` mean what they mean to .NET.
+
+- A `dotnet` job without a command of its own, such as `dotnet/test`, runs only where an SDK fits.
+- A job whose command runs `dotnet` waits for a machine where one fits, also when others are free. If those machines
+  are all offline, paused or on request only, it goes to another one.
+- With `--version`, a `dotnet` job needs an SDK of that version. If there is a `global.json` too, one SDK must meet
+  both.
+- A project without a `global.json` uses the .NET on PATH, as before.
+
+On the machine, the install that fits goes first on PATH, and `DOTNET_ROOT` points to it. If the .NET on PATH fits,
+nothing changes. A job that sets `PATH` or `DOTNET_ROOT` itself keeps its own.
+
+Maison leaves the choice to .NET if the `global.json` has no SDK version, has `paths`, or can't be read. It does the
+same for a job from a git address when it picks the machine, because it hasn't seen the project's files yet.
 
 ## A job for one worker
 

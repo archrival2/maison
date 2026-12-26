@@ -60,6 +60,10 @@ expression. Its group `version` (or its first group, or the whole match) is a ve
 match counts: `dotnet --list-sdks` lists one SDK per line. Without `match`, the first thing that looks like a
 version counts. A failing command or no match means the toolchain isn't there, and the worker doesn't offer the type.
 
+**`detect.installs`** is for the dotnet adapter only: where to look for .NET besides PATH. `windows`, `macos` and
+`linux` list the programs to try, and `run` is the command that lists one install's versions, with `{exe:q}` for the
+program. `detect.versions.match` reads the answer too, and its group `root` is the install's folder.
+
 **`detect.tool`**, instead of `versions`: the toolchain is a tool definition's installs, found through
 `worker.json` `tools`, PATH and the usual folders. Use it for a toolchain that is usually portable or has long
 versioned names, such as Godot's `Godot_v4.8-stable_win64_console.exe`. `{ "name": "godot", "needs": "headless" }`

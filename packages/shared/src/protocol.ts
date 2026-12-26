@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SameFiles } from "./same.js";
 import { Hardware } from "./hardware.js";
 
 /** Version of the worker <-> coordinator wire protocol. Bump on breaking change. */
@@ -9,11 +10,17 @@ export type OsFamily = z.infer<typeof OsFamily>;
 /** One file of an asset manifest, as the coordinator stores it and a worker fetches it. */
 export type AssetEntry = { path: string; sha256: string; size: number; mode?: number };
 
+/** One place a toolchain is installed; `onPath`: the one a job gets when it asks for nothing. */
+export const ToolchainInstall = z.object({ root: z.string(), versions: z.array(z.string()), onPath: z.literal(true).optional() });
+export type ToolchainInstall = z.infer<typeof ToolchainInstall>;
+
 export const Capability = z.object({
   /** Toolchain type, e.g. "dotnet", "node", "go", "rust", "python", "shell". */
   type: z.string(),
-  /** Detected versions, e.g. dotnet SDKs ["8.0.404","10.0.100"]. */
+  /** Detected versions, e.g. dotnet SDKs ["8.0.404","10.0.100"]; empty when it is installed only outside PATH. */
   versions: z.array(z.string()).default([]),
+  /** Every install, PATH's first (adapters with detect.installs; older workers send none). */
+  installs: z.array(ToolchainInstall).max(50).optional(),
   /** Actions this worker can run for this type, e.g. ["build","test"]. */
   actions: z.array(z.string()).default([]),
   /** Extra detected tools, e.g. { pnpm: "9.1.0" }. */
@@ -269,10 +276,14 @@ export const JobSpec = z.object({
   cwd: z.string().optional(),
   env: z.record(z.string(), z.string()).default({}),
   timeoutSec: z.number().int(),
+  /** The toolchain version it asked for (--version), for a machine with several installs. */
+  version: z.string().optional(),
   /** Start from a clean checkout: no build outputs or installed packages kept from earlier jobs. */
   clean: z.boolean().optional(),
   /** Globs of files to upload after the job, passed or failed, e.g. ["**\/bin/Release/**", "*.trx"]. */
   artifacts: z.array(z.string()).optional(),
+  /** --same: globs of the files to hash after the job, for the coordinator to compare between the systems. */
+  same: z.array(z.string()).optional(),
   /** Upload nothing when the matches total more than this (uncompressed). */
   artifactMaxMB: z.number().optional(),
   /**
@@ -436,6 +447,8 @@ export const JobSummary = z.object({
     .optional(),
   /** Files a service job made, each with the seed that made it, so a result can be made again. */
   made: z.array(z.object({ file: z.string().max(300), seed: z.number().optional() })).max(1000).optional(),
+  /** --same: the hashes of the files that the systems of an all-OS run must write alike. */
+  same: SameFiles.optional(),
   /** Asset files the worker had to fetch, and those it already had. */
   assets: z
     .object({

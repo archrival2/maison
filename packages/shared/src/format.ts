@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 /** Remove comments and trailing commas from JSONC, keeping line numbers (so JSON.parse errors point at the right line). */
-export function stripJsonc(text: string): string {
+export function stripJsonc(text: string, keep: { commas?: boolean } = {}): string {
   let out = "";
   let i = 0;
   const n = text.length;
@@ -43,7 +43,7 @@ export function stripJsonc(text: string): string {
           j = end < 0 ? n : end + 2;
         } else break;
       }
-      out += text[j] === "}" || text[j] === "]" ? " " : ",";
+      out += !keep.commas && (text[j] === "}" || text[j] === "]") ? " " : ",";
       i++;
     } else {
       out += c;

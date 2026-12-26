@@ -94,7 +94,8 @@ export function factsOf(i: Pick<WorkerInfo, "os" | "cpuCores" | "memTotalMB" | "
     cores: String(i.cpuCores),
     memorymb: String(i.memTotalMB),
   };
-  for (const c of i.capabilities) f[c.type.toLowerCase()] = c.versions.length ? c.versions.join(" ") : "true";
+  // Installed only outside PATH: no fact, since a job that asks for nothing doesn't get it.
+  for (const c of i.capabilities) if (c.versions.length || !c.installs) f[c.type.toLowerCase()] = c.versions.length ? c.versions.join(" ") : "true";
   for (const c of i.capabilities) for (const [t, v] of Object.entries(c.tools ?? {})) f[t.toLowerCase()] ??= v;
   for (const l of i.labels ?? []) f[l.toLowerCase()] ??= "true";
   // Hardware: cpu.*, virt.*, disk.* (a probe in the worker's config may still say otherwise).
@@ -107,6 +108,13 @@ export function factsOf(i: Pick<WorkerInfo, "os" | "cpuCores" | "memTotalMB" | "
   for (const t of i.tools ?? [])
     for (const [k, v] of Object.entries(t.provides ?? {})) if (!own.has(k.toLowerCase())) f[k.toLowerCase()] = [...new Set([...(f[k.toLowerCase()] ?? "").split(" ").filter(Boolean), v])].join(" ");
   return f;
+}
+
+/** "8" / "8.0" / "8.0.*" match "8.0.404"; leading "v" ignored. */
+export function versionMatches(version: string, wanted: string): boolean {
+  const v = version.replace(/^v/, "");
+  const p = wanted.replace(/^v/, "").replace(/\.?\*$/, "").replace(/\.$/, "");
+  return !p || v === p || v.startsWith(p + ".") || v.startsWith(p + "-");
 }
 
 /** Numeric comparison of dotted versions ("16.2" vs "16.10"); undefined when either has no leading number. */

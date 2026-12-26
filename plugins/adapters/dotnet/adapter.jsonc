@@ -10,7 +10,15 @@
   // Hosts a sandboxed job may reach: the package registries.
   "network": ["api.nuget.org", "*.nuget.org"],
   "detect": {
-    "versions": { "run": "dotnet --list-sdks", "match": "^(\\d+\\.\\d+\\.\\d+[\\w.-]*)\\s", "all": true }
+    // "10.0.405 [/usr/share/dotnet/sdk]"
+    "versions": { "run": "dotnet --list-sdks", "match": "^(?<version>\\d+\\.\\d+\\.\\d+[\\w.-]*)\\s(?:\\[(?<root>.+)[\\\\/]sdk\\])?", "all": true },
+    // One machine often has several: the system's, Homebrew's, and Microsoft's dotnet-install script's.
+    "installs": {
+      "run": "{exe:q} --list-sdks",
+      "windows": ["%ProgramFiles%\\dotnet\\dotnet.exe", "%USERPROFILE%\\.dotnet\\dotnet.exe", "%LOCALAPPDATA%\\Microsoft\\dotnet\\dotnet.exe"],
+      "macos": ["/opt/homebrew/opt/dotnet*/bin/dotnet", "/usr/local/opt/dotnet*/bin/dotnet", "/usr/local/share/dotnet/dotnet", "~/.dotnet/dotnet"],
+      "linux": ["~/.dotnet/dotnet", "~/.local/share/dotnet*/dotnet", "~/.local/share/dotnetup/dotnet/dotnet", "/usr/lib/dotnet/dotnet", "/usr/lib64/dotnet/dotnet", "/usr/share/dotnet/dotnet"]
+    }
   },
   "project": "dotnet",
   "infer": {
@@ -59,6 +67,9 @@
     "DOTNET_CLI_HOME": "{cache}/dotnet-home",
     "NUGET_PACKAGES": "{cache}/nuget/packages",
     "NUGET_HTTP_CACHE_PATH": "{cache}/nuget/http-cache",
+    // Where NuGet keeps its locks; by default in the temp folder, and each job has its own. Without one place for all,
+    // two restores at once break the packages in the shared cache.
+    "NUGET_SCRATCH": "{cache}/nuget/scratch",
     "NUGET_PLUGINS_CACHE_PATH": "{cache}/nuget/plugins-cache",
     "MSBUILDDISABLENODEREUSE": { "value": "1", "unless": "nodeReuse" },
     "DOTNET_CLI_USE_MSBUILD_SERVER": "0",

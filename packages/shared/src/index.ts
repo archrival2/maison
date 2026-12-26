@@ -42,3 +42,5 @@ export * from "./updater.js";
 export * from "./changes.js";
 export * from "./stand-in.js";
 export * from "./retry.js";
+export * from "./dotnet-sdk.js";
+export * from "./same.js";

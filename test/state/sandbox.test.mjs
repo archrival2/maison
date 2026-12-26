@@ -272,11 +272,14 @@ test("a sandboxed job: own folders only, no secrets, no network but its proxy's 
   plant(".cargo/credentials.toml");
   plant(".cargo/bin/maison-hello", "#!/bin/sh\necho hello from home\n");
   fs.chmodSync(path.join(home, ".cargo/bin/maison-hello"), 0o755);
+  // A .NET install in home that isn't on PATH, and a project that needs it.
+  plant(".dotnet/dotnet", '#!/bin/sh\n[ "$1" = "--list-sdks" ] && echo "97.0.100 [$(dirname "$0")/sdk]" || echo "its own SDK"\n');
+  fs.chmodSync(path.join(home, ".dotnet/dotnet"), 0o755);
   const target = http.createServer((q, s) => s.end("registry ok")).listen(0, "127.0.0.1");
   await new Promise((r) => target.once("listening", r));
   const port = target.address().port;
   const co = await startCoordinator({ core: { sandbox: { allowHosts: [`127.0.0.1:${port}`] } } });
-  const w = startRealWorker(co.url, { workerId: "sb-w", env: { HOME: home, PATH: `${path.join(home, ".cargo", "bin")}${path.delimiter}${process.env.PATH}` } });
+  const w = startRealWorker(co.url, { workerId: "sb-w", config: { tools: { dotnet: [{ path: path.join(home, ".dotnet/dotnet") }] } }, env: { HOME: home, PATH: `${path.join(home, ".cargo", "bin")}${path.delimiter}${process.env.PATH}` } });
   const script = `
 const fs = require("fs"), path = require("path"), http = require("http"), net = require("net");
 const r = {};
@@ -287,8 +290,9 @@ tryIt("home", () => fs.writeFileSync(path.join(process.env.HOME, "escape.txt"), 
 tryIt("ssh", () => fs.readFileSync(path.join(process.env.HOME, ".ssh", "id_test")));
 tryIt("workerConfig", () => fs.readFileSync(process.env.WORKER_CFG));
 for (const f of ["snap/x/secret", "snap/firefox/common/.mozilla/firefox/abc.default/key4.db", ".some-new-app/profile/tokens.json", ".cargo/credentials.toml"]) tryIt("home:" + f, () => fs.readFileSync(path.join(process.env.HOME, f)));
-tryIt("homeList", () => { const l = fs.readdirSync(process.env.HOME).filter((n) => n !== ".cargo"); if (l.length) throw new Error("sees " + l.join(",")); });
+tryIt("homeList", () => { const l = fs.readdirSync(process.env.HOME).filter((n) => n !== ".cargo" && n !== ".dotnet"); if (l.length) throw new Error("sees " + l.join(",")); });
 try { r.homeTool = require("child_process").execFileSync("maison-hello", { encoding: "utf8" }).trim(); } catch (e) { r.homeTool = e.message.split(String.fromCharCode(10))[0]; }
+try { r.sdk = require("child_process").execFileSync("dotnet", ["x"], { encoding: "utf8" }).trim(); } catch (e) { r.sdk = e.message.split(String.fromCharCode(10))[0]; }
 r.bus = ["/run/dbus/system_bus_socket", "/run/user/" + process.getuid() + "/bus", "/run/user/" + process.getuid() + "/systemd/private"].filter((p) => fs.existsSync(p));
 const viaProxy = (host) => new Promise((res) => { const u = new URL(process.env.HTTP_PROXY); http.get({ host: u.hostname, port: u.port, path: "http://" + host + "/x", headers: { host } }, (s) => { let b = ""; s.on("data", (d) => (b += d)).on("end", () => res(s.statusCode + " " + b.trim())); }).on("error", (e) => res(e.code)); });
 const direct = () => new Promise((res) => { const s = net.connect(${port}, "127.0.0.1", () => (s.destroy(), res("CONNECTED"))); s.on("error", (e) => res(e.code)); setTimeout(() => (s.destroy(), res("timeout")), 3000); });
@@ -299,7 +303,7 @@ const direct = () => new Promise((res) => { const s = net.connect(${port}, "127.
   console.log("RESULT " + JSON.stringify(r));
 })();
 `;
-  const repo = makeRepo({ "probe.cjs": script });
+  const repo = makeRepo({ "probe.cjs": script, "global.json": '{"sdk":{"version":"97.0.100"}}' });
   try {
     await waitFor(() => co.c.listWorkers({ onlineOnly: true }).length === 1, { timeoutMs: 20_000 * SLOW, what: "worker" });
     assert.equal(co.c.listWorkers()[0].facts.sandbox, KIND, "the worker proved its sandbox");
@@ -322,6 +326,7 @@ const direct = () => new Promise((res) => { const s = net.connect(${port}, "127.
     for (const f of ["snap/x/secret", "snap/firefox/common/.mozilla/firefox/abc.default/key4.db", ".some-new-app/profile/tokens.json", ".cargo/credentials.toml"]) assert.notEqual(r["home:" + f], "ok", `~/${f} is unreadable`);
     assert.doesNotMatch(String(r.homeList), /^sees /, "listing home shows nothing of the user's (Linux: only what was bound in; macOS: refused)");
     assert.equal(r.homeTool, "hello from home", "a toolchain on PATH in home still runs");
+    assert.equal(r.sdk, "its own SDK", "so does the SDK that the project's global.json asks for");
     assert.deepEqual(r.bus, [], "no session bus, system bus or systemd --user socket");
     assert.equal(r.allowed, "200 registry ok", "an allowed host through the proxy");
     assert.match(r.refused, /^403 /, "another host refused");
