@@ -290,7 +290,7 @@ test("Settings, Backups: set up with a folder and a passphrase, the result, and 
   }
 });
 
-test("a job's page keeps the last 5,000 lines of a long log, and says how many there are", { timeout: 60_000, skip }, async () => {
+test("a job's page keeps the last 5,000 lines of a long log, says how many there are, and follows the newest line until someone scrolls up", { timeout: 60_000, skip }, async () => {
   const co = await startCoordinator();
   const w = new FakeWorker(co.url, "a", { onJob: (job, fw) => fw.running.add(job.jobId) });
   const b = await launchBrowser({ exe: browser });
@@ -306,6 +306,15 @@ test("a job's page keeps the last 5,000 lines of a long log, and says how many t
     assert.equal(await b.eval(`document.querySelectorAll(".log > *").length`), 5000);
     const total = co.c.getLogs(id, 0, 1).totalLines;
     await until(`document.querySelector("main").innerText.includes("Showing the last 5,000 of ${total.toLocaleString("en-US")} lines")`, "how many lines there are");
+    // Scrolled up, with the keyboard on it, it stays there as the page refreshes. At the end it follows the newest line.
+    await b.eval(`(() => { const l = document.querySelector(".log"); l.scrollTop = 900; l.focus(); window.__polls = performance.getEntriesByType("resource").length; })()`);
+    co.c.jobLog("a", id, "stdout", "one more\n");
+    await until(`document.querySelector(".log").lastChild.textContent.startsWith("one more")`, "a line more");
+    await until(`performance.getEntriesByType("resource").length - window.__polls >= 6`, "a few refreshes");
+    assert.deepEqual(await b.eval(`(() => { const l = document.querySelector(".log"); return [l.scrollTop, document.activeElement === l]; })()`), [900, true], "where it was, and still focused");
+    await b.eval(`(() => { const l = document.querySelector(".log"); l.scrollTop = l.scrollHeight; })()`);
+    co.c.jobLog("a", id, "stdout", "the last\n");
+    await until(`(() => { const l = document.querySelector(".log"); return l.lastChild.textContent.startsWith("the last") && l.scrollHeight - l.scrollTop - l.clientHeight < 2; })()`, "the newest line in view");
   } finally {
     await b.close();
     await w.close();

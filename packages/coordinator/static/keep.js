@@ -143,6 +143,8 @@ function patchNode(o, n) {
     }
     return;
   }
+  // The page fills this one itself (a job's log). Taking out what is in it would lose its scroll position and focus.
+  if (n.hasAttribute("data-own")) return;
   // style set through the property (el.style.width = ...) is an attribute too, compared above.
   patchChildren(o, [...n.childNodes]);
 }
