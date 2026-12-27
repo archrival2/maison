@@ -1,6 +1,6 @@
 {
   "name": "@maison/worker",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -10,7 +10,7 @@
     "maison-helper": "dist/helper/index.js"
   },
   "dependencies": {
-    "@maison/shared": "0.3.0",
+    "@maison/shared": "0.3.1",
     "ws": "^8.23.2"
   },
   "devDependencies": {

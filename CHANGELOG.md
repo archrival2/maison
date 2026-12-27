@@ -3,7 +3,7 @@
 This page is for anyone updating Maison. It lists what changed in each version, newest first. Versions follow
 semantic versioning, with 0.x versions until 1.0.
 
-## 0.3.1 (not released yet)
+## 0.3.1 (2026-12-27)
 
 New in this version:
 
