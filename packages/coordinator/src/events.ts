@@ -214,12 +214,12 @@ export class EventHub {
       if (this.c.db.prepare("SELECT 1 FROM jobs WHERE group_id=? AND status IN ('queued','running') LIMIT 1").get(j.groupId)) return;
       const state = groupState(this.c, this.c.groupJobs(j.groupId));
       if (state === "running") return;
-      const g = groupView(this.c, j.groupId) as { text?: string } | undefined;
+      const g = groupView(this.c, j.groupId) as { text?: string; headline?: string } | undefined;
       if (!g) return;
       this.groupsSent.add(j.groupId);
       if (this.groupsSent.size > 500) this.groupsSent.delete(this.groupsSent.values().next().value!);
       const status = state === "error" ? "failed" : state;
-      const head = String(g.text ?? "").split("\n")[0].replace(/^[a-z]+:\s*/, "") || headline(line);
+      const head = g.headline ?? (String(g.text ?? "").split("\n")[0].replace(/^[a-z]+:\s*/, "") || headline(line));
       const msg = { type: "finished", job: { ...line, status }, group: j.groupId, path: `/groups/${encodeURIComponent(j.groupId)}`, headline: head };
       for (const k of this.clients) this.send(k, { ...msg, mine: sameMachine(j.origin, k) });
       return;

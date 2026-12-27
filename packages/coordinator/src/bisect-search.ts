@@ -44,11 +44,22 @@ export function answer(count: number, known: Map<number, Known>, unknownInRow: n
 export function testMatcher(want: string): (id: string) => boolean {
   return (id) => {
     const name = id.slice(id.indexOf("\t") + 1);
-    if (id === want || name === want) return true;
-    const whole = name.startsWith(want) && /^[(/[]/.test(name.slice(want.length));
-    const bare = name.replace(/\(.*$/s, "");
-    return whole || bare.endsWith(`.${want}`) || name.endsWith(`.${want}`);
+    const it = want.includes("\t") ? id : name;
+    if (it === want || (it.startsWith(want) && /^[(/[]/.test(it.slice(want.length)))) return true;
+    return bareName(name).endsWith(`.${want}`) || name.endsWith(`.${want}`);
   };
+}
+/** A test's name without its arguments: "Adds(x: 1)" is one case of "Adds". */
+export const bareName = (name: string) => name.replace(/(?<=\S)\(.*$/s, "");
+
+/**
+ * The matcher for one run's tests. A full id that isn't there is looked for by name alone: the project may have been
+ * built for another .NET at that commit, or been called something else.
+ */
+export function matcherIn(want: string, s: JobSummary): (id: string) => boolean {
+  const is = testMatcher(want);
+  const ids = [...(s.outcomes?.passed ?? []), ...(s.outcomes?.failed ?? []), ...s.failures.flatMap((f) => f.id ?? [])];
+  return ids.some(is) ? is : testMatcher(want.slice(want.indexOf("\t") + 1));
 }
 
 /** What one run says about its commit. A result that isn't clear never counts as failed, and never as passed. */
@@ -62,7 +73,7 @@ export function judge(want: Want, r: { status: JobStatus; exitCode: number | nul
     return r.exitCode === 125 ? { is: "unknown", why: "the command ended with 125" } : { is: r.status };
   }
   if ("build" in want) return { is: r.status === "passed" || s.tests?.total ? "passed" : "failed" };
-  const is = testMatcher(want.test);
+  const is = matcherIn(want.test, s);
   if (s.outcomes?.failed.some((id) => is(id) && !s.outcomes!.passed.includes(id)) || s.failures.some((f) => f.id && is(f.id))) return { is: "failed" };
   if (s.outcomes?.passed.some(is)) return { is: "passed" };
   return { is: "unknown", why: s.tests?.total ? "the test isn't among those that ran" : r.status === "failed" ? "it doesn't build" : "it ran no tests" };

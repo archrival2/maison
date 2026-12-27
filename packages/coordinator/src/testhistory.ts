@@ -18,6 +18,25 @@ const KEEP = 10;
 /** Commits looked back over. */
 const MAX_COMMITS = 5000;
 
+/** What a pushed commit is: a commit of the project, or a snapshot of uncommitted changes on one (`base`). */
+export function codeOf(store: RepoStore, repo: string, sha: string): { code: string; base: string; dirty: boolean } | undefined {
+  const said = store.gitNow(repo, ["log", "-1", "--format=%P%n%s", sha, "--"]);
+  if (said === undefined) return undefined;
+  const [parents, subject] = said.split("\n");
+  const snapshot = !!subject?.startsWith("maison snapshot");
+  const dirty = snapshot && subject!.includes("with uncommitted changes");
+  // (A snapshot without them holds only what Git LFS or submodules need: the same code as its commit.)
+  const base = (snapshot && parents!.split(" ")[0]) || sha;
+  return { code: dirty ? sha : base, base, dirty };
+}
+
+type Way = Pick<Job, "repoName" | "type" | "action" | "command" | "args" | "cwd" | "env" | "requirements">;
+function scopeOf(j: Way, os: string): string {
+  const env = Object.entries(j.env).sort(([a], [b]) => (a < b ? -1 : 1));
+  const way = [j.repoName, os, j.type, j.action, j.command, j.args, j.cwd, env, j.requirements.version];
+  return crypto.createHash("sha256").update(JSON.stringify(way)).digest("hex").slice(0, 16);
+}
+
 export class TestHistory {
   constructor(
     private db: DB,
@@ -30,7 +49,7 @@ export class TestHistory {
    * names of its tests are taken out (Coordinator.finish).
    */
   take(job: Job, workerId: string, status: string, summary: JobSummary): JobSummary {
-    if (!["passed", "failed"].includes(status) || job.type === "agent" || (job.shard && !job.shard.tests) || !summary.tests?.total) return summary;
+    if (!["passed", "failed"].includes(status) || job.type === "agent" || job.bisect || (job.shard && !job.shard.tests) || !summary.tests?.total) return summary;
     const at = this.place(job, workerId);
     if (!at) return summary;
     const lines = this.lines(job.repoName, at, summary);
@@ -38,13 +57,14 @@ export class TestHistory {
     return lines.size ? { ...summary, failures: summary.failures.map((f) => (f.id && lines.has(f.id) ? { ...f, history: lines.get(f.id) } : f)) } : summary;
   }
 
-  /** The newest commit before a failed job's own where this test passed on its system (`dirty`: only with uncommitted changes). */
-  lastGood(job: Job, id: string): { sha: string; dirty: boolean } | undefined {
-    const at = job.workerId ? this.place(job, job.workerId) : undefined;
-    if (!at) return undefined;
+  /** The newest commit before `sha` where a test (or, without one, the whole run) passed; `dirty`: only with uncommitted changes. */
+  lastGood(job: Way, os: string, sha: string, is?: (id: string) => boolean): { sha: string; dirty: boolean } | undefined {
+    const code = codeOf(this.store, job.repoName, sha);
+    if (!code) return undefined;
+    const at: Place = { ...code, dirty: code.dirty ? 1 : 0, os, worker: "", scope: scopeOf(job, os) };
     const runs = this.runs(at.scope);
-    const named = this.db.prepare("SELECT 1 FROM test_results WHERE scope=? LIMIT 1").get(at.scope);
-    const passed = named ? this.results(at.scope, id, runs).passed : [...runs.values()].filter((r) => r.whole);
+    const names = is ? (this.db.prepare("SELECT test FROM test_results WHERE scope=?").all(at.scope) as { test: string }[]).map((r) => r.test) : [];
+    const passed = names.length ? names.filter(is!).flatMap((id) => this.results(at.scope, id, runs).passed) : [...runs.values()].filter((r) => r.whole);
     const [near] = this.nearest(at, passed, this.ancestors(job.repoName, at.base));
     return near && { sha: near.base, dirty: !!near.dirty };
   }
@@ -61,17 +81,8 @@ export class TestHistory {
   private place(job: Job, worker: string): Place | undefined {
     const os = this.osOf(worker);
     if (job.source.kind !== "bundle" || !os) return undefined;
-    const sha = job.source.headSha;
-    const said = this.store.gitNow(job.repoName, ["log", "-1", "--format=%P%n%s", sha, "--"]);
-    if (said === undefined) return undefined;
-    const [parents, subject] = said.split("\n");
-    const snapshot = subject?.startsWith("maison snapshot");
-    const dirty = snapshot && subject!.includes("with uncommitted changes");
-    // (A snapshot without them holds only what Git LFS or submodules need: the same code as its commit.)
-    const base = (snapshot && parents!.split(" ")[0]) || sha;
-    const env = Object.entries(job.env).sort(([a], [b]) => (a < b ? -1 : 1));
-    const way = [job.repoName, os, job.type, job.action, job.command, job.args, job.cwd, env, job.requirements.version];
-    return { scope: crypto.createHash("sha256").update(JSON.stringify(way)).digest("hex").slice(0, 16), os, worker, code: dirty ? sha : base, base, dirty: dirty ? 1 : 0 };
+    const c = codeOf(this.store, job.repoName, job.source.headSha);
+    return c && { ...c, dirty: c.dirty ? 1 : 0, scope: scopeOf(job, os), os, worker };
   }
 
   private runs(scope: string): Map<number, Run> {

@@ -51,6 +51,7 @@ import {
 import { askedCaps, buildKey, checkParams, usedCaps, evenSizes, ParamError, pieceSize, pluginTitle, resolveOn, stagePlugin, usesGpu as pluginUsesGpu, type PluginSpec, type Resolved } from "./plugins.js";
 import { Stages, bestPieces } from "./stages.js";
 import { AgentFlows } from "./flows.js";
+import { Bisects } from "./bisect.js";
 import { TestSplits } from "./testsplit.js";
 import { TestHistory } from "./testhistory.js";
 import { allowHosts, type SandboxConfig } from "./sandbox.js";
@@ -138,6 +139,7 @@ export interface SubmitParams {
   artifacts?: string[];
   /** An all-OS run whose systems must write the same files. */
   same?: Job["same"];
+  bisect?: Job["bisect"];
   /** Run in a fresh checkout and keep it a day if the job fails. */
   keepOnFailure?: boolean;
   /** This job's piece of a sharded group. */
@@ -228,8 +230,9 @@ function aiError(e: any): string {
   return `failed (${String(e?.message ?? e).slice(0, 120)})`;
 }
 
-const keyOf = (r: Pick<JobRow, "type" | "action" | "command" | "args_json" | "cwd">) =>
-  jobKey({ type: r.type, action: r.action, command: r.command, args: JSON.parse(r.args_json || "[]"), cwd: r.cwd });
+const keyOf = (r: Pick<JobRow, "type" | "action" | "command" | "args_json" | "cwd" | "bisect_json">) =>
+  // (A run of one class says nothing about how long all the tests take.)
+  jobKey({ type: r.type, action: r.action, command: r.command, args: JSON.parse(r.args_json || "[]"), cwd: r.cwd }) + (r.bisect_json && JSON.parse(r.bisect_json).only ? " only" : "");
 
 type Cap = WorkerInfo["capabilities"][number];
 
@@ -245,7 +248,7 @@ function hasVersion(job: Pick<EligibleJob, "type" | "command" | "requirements">,
   return !cap?.installs || cap.versions.length > 0 || (!!want && !!pickInstall(cap.installs, { want }));
 }
 
-type EligibleJob = Pick<Job, "type" | "action" | "command" | "requirements" | "artifacts" | "keepOnFailure"> & Partial<Pick<Job, "id" | "shard" | "plugin" | "source" | "args">>;
+type EligibleJob = Pick<Job, "type" | "action" | "command" | "requirements" | "artifacts" | "keepOnFailure"> & Partial<Pick<Job, "id" | "shard" | "plugin" | "source" | "args" | "bisect">>;
 
 /** Megabytes in words: "850 MB", "12.4 GB". */
 function gb(mb: number): string {
@@ -297,6 +300,7 @@ export class Coordinator {
   private readonly offlineAfterMs: number;
   /** Per-repo bare repositories holding every pushed commit. */
   readonly store: RepoStore;
+  readonly bisects: Bisects;
   readonly testHistory: TestHistory;
   readonly bundlesDir: string;
   readonly artifacts: ArtifactStore;
@@ -401,6 +405,7 @@ export class Coordinator {
     this.stages = new Stages(this);
     this.testSplits = new TestSplits(this);
     this.flows = new AgentFlows(this);
+    this.bisects = new Bisects(this);
     this.defs = loadDefinitions(definitionDirs(opts.definitions));
     for (const pr of this.defs.problems) log.warn(`definitions: ${pr}`);
     fs.mkdirSync(this.bundlesDir, { recursive: true });
@@ -451,6 +456,7 @@ export class Coordinator {
     this.schedules?.stop();
     this.stages.stop();
     this.flows.stop();
+    this.bisects.stop();
   }
 
   // ---------------- workers ----------------
@@ -974,6 +980,7 @@ export class Coordinator {
     this.db.prepare(`DELETE FROM history WHERE finished_at < ?`).run(cutoff - 60 * 86400_000);
     this.db.prepare(`DELETE FROM schedule_runs WHERE at < ?`).run(cutoff);
     this.testHistory.retention();
+    this.bisects.forget();
     if (n) log.info(`retention: deleted ${n} old jobs`);
   }
 
@@ -1258,8 +1265,8 @@ export class Coordinator {
     const now = Date.now();
     this.db
       .prepare(
-        `INSERT INTO jobs (id, repo_name, source_json, type, action, command, args_json, cwd, env_json, requirements_json, timeout_sec, clean, group_id, artifact_globs, same_json, keep_on_failure, shard_json, plugin_json, dup_of, origin, agent_json, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?)`,
+        `INSERT INTO jobs (id, repo_name, source_json, type, action, command, args_json, cwd, env_json, requirements_json, timeout_sec, clean, group_id, artifact_globs, same_json, bisect_json, keep_on_failure, shard_json, plugin_json, dup_of, origin, agent_json, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?)`,
       )
       .run(
         id,
@@ -1277,6 +1284,7 @@ export class Coordinator {
         p.groupId ?? null,
         p.artifacts?.length ? JSON.stringify(p.artifacts) : null,
         p.same ? JSON.stringify(p.same) : null,
+        p.bisect ? JSON.stringify(p.bisect) : null,
         p.keepOnFailure ? 1 : null,
         p.shard ? JSON.stringify(p.shard) : null,
         p.plugin ? JSON.stringify(p.plugin) : null,
@@ -1469,7 +1477,7 @@ export class Coordinator {
     if (!jobs.length) return { ok: false, message: "no such group", cancelled: 0 };
     const ended = jobs.every((j) => isTerminal(j.status));
     // Its later steps first: between two of them, no job is open.
-    const rest = this.flows.cancel(groupId, jobs) ? 1 : ended && this.stages.view(groupId, jobs).done ? 0 : this.stages.cancelRest(groupId, jobs);
+    const rest = this.flows.cancel(groupId, jobs) || (jobs[0]!.bisect && this.bisects.cancel(groupId)) ? 1 : ended && this.stages.view(groupId, jobs).done ? 0 : this.stages.cancelRest(groupId, jobs);
     if (ended && rest) return { ok: true, message: `cancelled ${groupId} before its next step`, cancelled: rest };
     // Queued pieces first, so none is handed to a worker that a running piece's cancel just freed.
     const open = jobs.filter((j) => !isTerminal(j.status)).sort((a, b) => (a.status === "queued" ? -1 : 0) - (b.status === "queued" ? -1 : 0));
@@ -1647,6 +1655,7 @@ export class Coordinator {
       if (!(e instanceof ApiError)) throw e;
       msg = { ...msg, status: "error", summary: { ...msg.summary, errors: [e.message], note: e.message } };
     }
+    if (r!.bisect_json) this.bisects.result(rowToJob(r!), msg);
     let { summary } = msg;
     this.guarded("the test history", () => (summary = this.testHistory.take(rowToJob(r!), workerId, msg.status, summary)));
     this.finish(msg.jobId, { ...msg, summary });
@@ -1821,7 +1830,7 @@ export class Coordinator {
     // After the verdict is stored and waiters are woken: an AI summary may follow; it never changes the result.
     // Not for plugin jobs: their failure patterns already say why, and the model servers share the GPUs the
     // pieces run on (a summary would load a model into the memory a render needs).
-    if (m.status === "failed" && r.type !== "plugin") this.queueAiSummary(id);
+    if (m.status === "failed" && r.type !== "plugin" && !r.bisect_json) this.queueAiSummary(id);
   }
 
   // ---------------- AI failure summaries ----------------
@@ -2467,6 +2476,7 @@ export class Coordinator {
     if (job.shard && !job.plugin && !w.features.has("shardVars") && usesShardVars(job)) return false;
     if (job.shard && !job.plugin && !w.features.has("shardEach") && usesEach(job)) return false;
     if ((job.shard?.list || job.shard?.tests) && !w.features.has("testShards")) return false;
+    if (job.bisect?.test && !w.features.has("testNames")) return false;
     if (job.plugin && !w.features.has("plugins")) return false;
     if ((job.plugin?.stage || job.plugin?.split === "time" || (job.plugin && this.pluginOf(job.plugin)?.split?.each)) && !w.features.has("stages")) return false;
     if (job.id && this.avoid.get(job.id)?.has(i.workerId)) return false;
@@ -3382,6 +3392,7 @@ export class Coordinator {
       ...(job.artifacts?.length ? { artifacts: job.artifacts, artifactMaxMB: this.artifactCapMB(job), attempt: (job.attempts ?? 0) + 1 } : {}),
       ...(job.keepOnFailure ? { keepOnFailure: true } : {}),
       ...(job.shard ? { shard: job.shard } : {}),
+      ...(job.bisect?.only ? { only: job.bisect.only } : {}),
       ...(plugin ? { plugin } : {}),
       ...(job.requirements?.secrets?.length && this.secrets ? { secrets: this.secrets.values(job.requirements.secrets) } : {}),
       // Sandboxed, with its toolchain's (or plugin's) registries and its agent's provider reachable.
@@ -3799,6 +3810,7 @@ export function groupState(c: Coordinator, jobs: Job[]): "running" | "passed" | 
   if (!jobs.length) return "error"; // gone
   const groupId = jobs[0].groupId!;
   if (jobs[0].agent?.flow) return c.flows.state(groupId, jobs);
+  if (jobs[0].bisect) return c.bisects.state(groupId);
   const step = (j: Job) => !!(j.plugin?.stage || j.shard?.list);
   const pieces = jobs.filter((j) => !step(j));
   const st = [...(jobs.some((j) => j.shard || j.plugin?.stage) ? bestPieces(pieces) : pieces), ...jobs.filter(step)].map((j) => j.status);
@@ -3819,6 +3831,7 @@ export function groupView(c: Coordinator, groupId: string) {
 
 function viewOf(c: Coordinator, groupId: string, jobs: Job[]) {
   if (jobs[0].agent?.flow) return c.flows.view(groupId, jobs);
+  if (jobs[0].bisect) return c.bisects.view(groupId, jobs);
   if (jobs.some((j) => j.shard || j.plugin?.stage)) return shardGroupView(c, groupId, jobs);
   const views = jobs.map((j) => {
     const os = j.requirements?.os;

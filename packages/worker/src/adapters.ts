@@ -479,7 +479,7 @@ function toStep(s: AdapterStep, vars: TplVars, dir: string, root: string, extra?
  * Steps of a job of an adapter's type in `dir` (inside the checkout `root`): its prepare steps, then the action's
  * steps or the job's own command. The job's extra arguments go on the last step.
  */
-export function planAdapter(a: AdapterDef, job: Pick<JobSpec, "action" | "args"> & Partial<Pick<JobSpec, "shard">>, dir: string, root: string, base: TplVars, custom?: string): Step[] {
+export function planAdapter(a: AdapterDef, job: Pick<JobSpec, "action" | "args"> & Partial<Pick<JobSpec, "shard" | "only">>, dir: string, root: string, base: TplVars, custom?: string): Step[] {
   const adapterDir = (a as { dir?: string }).dir;
   let timesRe: string | undefined;
   // For a list step: the job's own arguments can bring tests that aren't there without them. Go lists by build tags only.
@@ -511,6 +511,9 @@ export function planAdapter(a: AdapterDef, job: Pick<JobSpec, "action" | "args">
     if (a.shard.times) timesRe = a.shard.times;
     vars = withQuoted({ ...vars, ...(only ? { only } : {}), ...(a.shard.partition ? { shard: String(s.index + 1), shards: String(s.count) } : {}) });
   }
+  // Only some test units: as a split's piece, where this project's runner can; otherwise everything.
+  const form = !custom && !s && job.only?.length && job.action === "test" && a.shard?.only && (!a.shard.needs || isSet(vars[`tool.${a.shard.needs}`])) && (a.project !== "node" || isSet(vars.nodeTestRun)) ? [a.shard.only].flat().find((f) => applies(f as { if?: string; unless?: string }, vars)) : undefined;
+  if (form) vars = withQuoted({ ...vars, only: job.only!.map((id) => fill(form.each, { ...vars, id, "id:q": q(id) })).join(form.join) });
   const extra = job.args.map(q).join(" ");
   const act = custom ? undefined : a.actions[job.action];
   if (!custom && !act) throw new Error(`don't know how to run ${a.name}/${job.action} without a command (${a.name} can ${Object.keys(a.actions).join(", ")}, or run a --command)`);

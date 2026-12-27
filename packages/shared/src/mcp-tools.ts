@@ -116,6 +116,18 @@ export const SubmitInput = z.object({
     .describe("Split the job into pieces run in parallel on every eligible worker (a command sees MAISON_SHARD_START/END or MAISON_SHARD_ITEMS); returns a group (g-...)"),
 });
 
+/** POST /api/bisects: a failed job, or files (bundleId) with what to test. */
+export const BisectInput = SubmitInput.pick({ bundleId: true, type: true, action: true, command: true, args: true, cwd: true, env: true, requirements: true, timeoutSec: true })
+  .extend({
+    job: z.string().regex(/^[jg]-[0-9a-f]+$/).optional().describe("The failed job (j-...) or group (g-...)"),
+    good: z.string().min(1).max(200).optional().describe("A commit where it worked; without it, the newest one where the pool saw it pass"),
+    test: z.string().min(1).max(1000).optional().describe("The failed test's name, when the job had several"),
+    os: z.enum(["windows", "macos", "linux"]).optional().describe("The system to test on, when it failed on several"),
+    runs: z.number().int().min(1).max(100).optional().describe("Runs per commit, for a test that fails only now and then"),
+  })
+  .strict();
+export type BisectInput = z.infer<typeof BisectInput>;
+
 /** SubmitInput as an MCP tool schema: only JSON-Schema basics (strict clients reject records and huge bounds). */
 export const McpSubmitInput = SubmitInput.omit({ env: true, timeoutSec: true, params: true })
   .extend({

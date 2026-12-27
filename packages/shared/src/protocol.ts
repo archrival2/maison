@@ -295,6 +295,8 @@ export const JobSpec = z.object({
   keepOnFailure: z.boolean().optional(),
   /** This job is one piece of a sharded group. */
   shard: ShardSpec.optional(),
+  /** Run only these test units (classes, files or packages, as a split run's pieces). An older worker runs everything. */
+  only: z.array(z.string().max(1000)).max(100).optional(),
   /** type "plugin". */
   plugin: PluginJob.optional(),
   /** Secrets the job named and the owner bound to it: environment variables, redacted from all its output. */

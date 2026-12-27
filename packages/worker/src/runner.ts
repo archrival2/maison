@@ -225,7 +225,7 @@ export function jobEnv(cacheDir: string, job: JobSpec, opts: { nodeReuse?: boole
     ...shardEnv(job),
     // Every adapter's caches and settings, whatever the job's type: a shell command calling dotnet or npm
     // gets the warm caches too.
-    ...adapterEnv(opts.adapters ?? builtinAdapters(), cacheDir, job, { nodeReuse: !!opts.nodeReuse, windows: isWin, split: !!(job.shard?.list || job.shard?.tests) }),
+    ...adapterEnv(opts.adapters ?? builtinAdapters(), cacheDir, job, { nodeReuse: !!opts.nodeReuse, windows: isWin, split: !!(job.shard?.list || job.shard?.tests || job.only) }),
     // The coordinator refuses these; an older one may not have.
     ...Object.fromEntries(Object.entries(job.env ?? {}).filter(([k]) => !unsafeEnvNames({ [k]: "" }).length)),
   };

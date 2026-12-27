@@ -60,6 +60,13 @@ test("what one run says about its commit, for a test", () => {
   assert.equal(is({ status: "failed", exitCode: 1, summary: { tests: { total: 9, failed: 1 }, failures: [{ name: "Sack", id: A }] } }), "failed", "more names than are sent: the failure itself is there");
 });
 
+test("an earlier commit can build the test's project for another .NET, or name the project otherwise", () => {
+  const [now, then] = ["Sim.Tests net10.0\tNs.A.Works", "Sim.Tests net9.0\tNs.A.Works"];
+  assert.equal(judge({ test: now }, run({ summary: names([then], []) })).is, "passed");
+  assert.equal(judge({ test: now }, run({ status: "failed", exitCode: 1, summary: names([], [then]) })).is, "failed");
+  assert.equal(judge({ test: now }, run({ status: "failed", exitCode: 1, summary: names([now], [then]) })).is, "passed", "its own project counts where it's there");
+});
+
 test("what one run says about its commit, for a command, a build and a time limit", () => {
   const cmd = (o, want = { command: true }) => judge(want, run({ ...o, summary: { steps: [{ name: "command", exitCode: o.exitCode, durationMs: 1 }], ...o.summary } })).is;
   assert.equal(cmd({}), "passed");

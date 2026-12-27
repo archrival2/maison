@@ -150,8 +150,8 @@ test("not counted: cancelled and timed out runs; a list that is too long says no
   await run(c[2], { pass: [T] });
   assert.equal(await says(c[3], { fail: [T] }), `new: it passed on windows at ${short(c[2])}, 1 commit back`);
   const failed = await run(c[3], { fail: [T] });
-  assert.deepEqual(coord.c.testHistory.lastGood(failed, T), { sha: c[2], dirty: false });
-  assert.equal(coord.c.testHistory.lastGood(failed, "\tnever"), undefined);
+  assert.deepEqual(coord.c.testHistory.lastGood(failed, "windows", failed.source.headSha, (id) => id === T), { sha: c[2], dirty: false });
+  assert.equal(coord.c.testHistory.lastGood(failed, "windows", failed.source.headSha, (id) => id === "\tnever"), undefined);
   coord.c.testHistory.forget(Date.now() + 1000);
   assert.deepEqual([coord.db.prepare("SELECT COUNT(*) n FROM test_runs").get().n, coord.db.prepare("SELECT COUNT(*) n FROM test_results").get().n], [0, 0]);
   assert.equal(await says(c[3], { fail: [T] }), undefined);
