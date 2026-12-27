@@ -295,6 +295,7 @@ export const PluginDef = z
         summary: z.string().min(3).max(120).describe("One line: the command's help and the MCP tool's title"),
         description: z.string().max(1500).optional().describe("For agents: when to use the tool (default: the plugin's description)"),
         positional: z.string().optional().describe("A parameter given as the command's first argument, e.g. the scene file"),
+        rest: z.string().optional().describe("An args parameter that takes what follows two dashes on the command line, as typed"),
         out: z.string().optional().describe("Default folder for the outputs (default <plugin>-out)"),
         passthrough: z
           .string()
@@ -937,7 +938,7 @@ export function loadDefinitions(dirs: string[]): Definitions {
     if (commands.has(c)) out.problems.push(`${r.file}: command "${c}" is also plugin ${commands.get(c)}'s; neither gets it`), commands.set(c, "");
     else commands.set(c, r.name);
     if (r.expose!.positional && !r.params[r.expose!.positional]) out.problems.push(`${r.file}: expose.positional names no parameter: ${r.expose!.positional}`);
-    if (r.expose!.passthrough && r.params[r.expose!.passthrough]?.type !== "args") out.problems.push(`${r.file}: expose.passthrough must name an args parameter: ${r.expose!.passthrough}`);
+    for (const k of ["passthrough", "rest"] as const) if (r.expose![k] && r.params[r.expose![k]]?.type !== "args") out.problems.push(`${r.file}: expose.${k} must name an args parameter: ${r.expose![k]}`);
   }
   for (const r of out.plugins.values()) if (r.expose && commands.get(r.expose.command) === "") (r as any).expose = undefined;
   return out;

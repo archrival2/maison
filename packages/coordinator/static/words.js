@@ -10,6 +10,7 @@ const TYPES = { node: "Node", dotnet: ".NET", go: "Go", rust: "Rust", python: "P
 /** Ready-made jobs: what one is called, what it is doing, and what it has done. % is its file. */
 const PLUGINS = {
   "blender-render": ["Render of %", "Rendering %", "Rendered %"],
+  "blender-script": ["Blender script %", "Running %", "Ran %"],
   "ffmpeg-encode": ["Encode of %", "Encoding %", "Encoded %"],
   "audio-transcode": ["Audio conversion", "Converting audio", "Audio converted"],
   ffmpeg: ["FFmpeg command", "Running FFmpeg", "FFmpeg command finished"],

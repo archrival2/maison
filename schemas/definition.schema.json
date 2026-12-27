@@ -604,6 +604,10 @@
               "description": "A parameter given as the command's first argument, e.g. the scene file",
               "type": "string"
             },
+            "rest": {
+              "description": "An args parameter that takes what follows two dashes on the command line, as typed",
+              "type": "string"
+            },
             "out": {
               "description": "Default folder for the outputs (default <plugin>-out)",
               "type": "string"

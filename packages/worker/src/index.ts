@@ -1597,7 +1597,7 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
     else steps = planSteps(job, cwd, resultsDir, checkout!, { nodeReuse, adapters: defs.adapters, tools: caps.find((c) => c.type === job.type)?.tools, vars: { ...cacheVars(job.sandbox ? sandboxCache : paths.cache), ...toolAdapterVars(defs.adapters.get(job.type), tools), ...(job.sandbox && sbKind === "seatbelt" ? { seatbelt: true } : {}) } });
     if (job.sandbox || job.type === "agent") fs.mkdirSync(sandboxDir);
     iso = job.sandbox || job.type === "agent"
-      ? await isolateJob({ job, steps, cwd, checkout: checkout!, jobDir, scratch: sandboxDir, tmp: jobTmp.dir, resultsDir, cache: sandboxCache, kind: sbKind, agents: agentProbe.agents, hidden: [configFile, paths.config], readable: [process.execPath, ...(sdk ? [sdk.install.root] : []), ...((d) => (d ? [d] : []))((defs.adapters.get(job.type) as { dir?: string } | undefined)?.dir), ...sharedUsed(job, cfg.sharedFolders)], private: [paths.home, paths.work], repos: paths.repos, homeExtra: cfg.sandboxReadable, emit })
+      ? await isolateJob({ job, steps, cwd, checkout: checkout!, jobDir, scratch: sandboxDir, tmp: jobTmp.dir, resultsDir, cache: sandboxCache, kind: sbKind, agents: agentProbe.agents, hidden: [configFile, paths.config], readable: [process.execPath, ...(sdk ? [sdk.install.root] : []), ...((d) => (d ? [d] : []))((defs.adapters.get(job.type) as { dir?: string } | undefined)?.dir), ...(plugin?.dir ? [plugin.dir] : []), ...sharedUsed(job, cfg.sharedFolders)], private: [paths.home, paths.work], repos: paths.repos, homeExtra: cfg.sandboxReadable, emit })
       : undefined;
     if (iso) {
       steps = iso.steps;

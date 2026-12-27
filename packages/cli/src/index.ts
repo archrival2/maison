@@ -330,6 +330,7 @@ async function passthroughCommand(r: PluginInfo) {
     params: {},
     passthrough: rest,
     inputs: opt("--inputs"),
+    from: opt("--from"),
     out: opt("--out") ?? opt("-o"),
     force: flag("--force"),
     worker: opt("--worker"),
@@ -353,7 +354,9 @@ async function pluginCommand(r: PluginInfo) {
   const either = !!pos && (r.oneOf ?? []).some((set) => set.includes(pos));
   // A project folder defaults to here, as the usage says.
   const optionalPath = !pos && !!r.split?.repo;
-  checkArgsWith(argv.slice(1), spec.vals, [...spec.bools, "--verbose", "--quiet", "--no-color", "--no-input"], [], [either || optionalPath ? 0 : spec.positional, spec.positional, spec.posName], () => spec.usage, argv[0]!, new Map([["-v", "--verbose"], ["-q", "--quiet"]]));
+  // What follows "--" is the program's own (expose.rest).
+  const cut = r.expose?.rest ? argv.indexOf("--") : -1;
+  checkArgsWith(argv.slice(1, cut < 0 ? undefined : cut), spec.vals, [...spec.bools, "--verbose", "--quiet", "--no-color", "--no-input"], [], [either || optionalPath ? 0 : spec.positional, spec.positional, spec.posName], () => spec.usage, argv[0]!, new Map([["-v", "--verbose"], ["-q", "--quiet"]]));
   const list = (k: string) => opts(k).flatMap((n) => n.split(",")).map((n) => n.trim()).filter(Boolean);
   const params: Record<string, string> = {};
   for (const kv of opts("--param")) {
@@ -369,6 +372,7 @@ async function pluginCommand(r: PluginInfo) {
       if (flag(paramOption(k))) params[k] = "true";
     } else if (opt(paramOption(k)) !== undefined) params[k] = opt(paramOption(k))!;
   }
+  if (cut >= 0 && cut + 1 < argv.length) params[r.expose!.rest!] = JSON.stringify(argv.slice(cut + 1));
   const wait = opt("--wait");
   const res = await pluginTask({
     plugin: r.name,
@@ -378,6 +382,7 @@ async function pluginCommand(r: PluginInfo) {
     ...(opts("--items").length ? { items: list("--items") } : {}),
     ...(list("--files").length ? { files: list("--files") } : {}),
     inputs: opt("--inputs"),
+    from: opt("--from"),
     out: opt("--out") ?? opt("-o"),
     force: flag("--force"),
     chunk: opt("--chunk") ? Number(opt("--chunk")) : undefined,
@@ -613,6 +618,7 @@ async function main() {
         ...(opts("--items").length ? { items: list("--items") } : {}),
         ...(files.length ? { files } : {}),
         inputs: opt("--inputs"),
+        from: opt("--from"),
         out: opt("--out") ?? opt("-o"),
         force: flag("--force"),
         chunk: opt("--chunk") ? Number(opt("--chunk")) : undefined,

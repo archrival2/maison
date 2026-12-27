@@ -216,11 +216,12 @@ export type PluginInfo = {
   description: string;
   tool: string;
   hash?: string;
-  params: Record<string, { type: string; description: string; required?: boolean; default?: unknown; values?: string[] }>;
-  expose?: { command: string; summary: string; description?: string; positional?: string; out?: string; passthrough?: string };
+  params: Record<string, { type: string; description: string; required?: boolean; default?: unknown; values?: string[]; ext?: string[] }>;
+  expose?: { command: string; summary: string; description?: string; positional?: string; rest?: string; out?: string; passthrough?: string };
   idempotent?: boolean;
   /** false: send only the files the parameters name, not the rest of their folder. */
   sendFolder?: boolean;
+  ownFolder?: boolean;
   /** repo: the plugin works on a repository: its items are the repository's files, picked by the coordinator. */
   split?: { by: string[]; unit: string; units: string; repo?: boolean; param?: string };
   /** Sets of parameters of which a job gives exactly one. */
@@ -253,7 +254,7 @@ export function repoPlugins(cwd = process.cwd()): RepoPlugin[] {
       repo: repoNameOf(top.stdout.trim()),
       dir,
       def: d,
-      info: { name: d.name, description: d.description, tool: d.tool, params: d.params, ...(d.oneOf.length ? { oneOf: d.oneOf } : {}), ...(d.expose ? { expose: d.expose } : {}), idempotent: d.idempotent, sendFolder: d.sendFolder, ...(d.split ? { split: { by: d.split.by, unit: d.split.unit, units: d.split.units, ...(d.split.repoFiles || d.split.repo ? { repo: true } : {}), ...(d.split.param ? { param: d.split.param } : {}) } } : {}), runsOn: [], notOn: [], from: "repository" },
+      info: { name: d.name, description: d.description, tool: d.tool, params: d.params, ...(d.oneOf.length ? { oneOf: d.oneOf } : {}), ...(d.expose ? { expose: d.expose } : {}), idempotent: d.idempotent, sendFolder: d.sendFolder, ownFolder: d.ownFolder, ...(d.split ? { split: { by: d.split.by, unit: d.split.unit, units: d.split.units, ...(d.split.repoFiles || d.split.repo ? { repo: true } : {}), ...(d.split.param ? { param: d.split.param } : {}) } } : {}), runsOn: [], notOn: [], from: "repository" },
     });
   }
   return out;
@@ -266,7 +267,7 @@ export const paramOption = (name: string) => `--${name.replace(/_/g, "-")}`;
 export function pluginCommandSpec(r: PluginInfo) {
   const e = r.expose!;
   const pos = e.positional;
-  const params = Object.entries(r.params).filter(([k]) => k !== pos);
+  const params = Object.entries(r.params).filter(([k]) => k !== pos && k !== e.rest);
   const split = r.split?.by ?? [];
   const repo = !!r.split?.repo;
   // A split over a parameter's values (such as its machines) is asked for with that parameter's own option.
@@ -277,12 +278,12 @@ export function pluginCommandSpec(r: PluginInfo) {
     ...(rangeOpt ? [rangeOpt] : []),
     ...(split.includes("list") && !byParam && rangeOpt !== "--items" ? ["--items"] : []),
     ...(split.includes("files") ? ["--files"] : []),
-    "--param", "--out", "-o", "--inputs", "--chunk", "--worker", "--needs", "--timeout", "--wait",
+    "--param", "--out", "-o", "--inputs", ...(takesFrom(r) ? ["--from"] : []), "--chunk", "--worker", "--needs", "--timeout", "--wait",
   ];
   const bools = [...params.filter(([, p]) => p.type === "bool").map(([k]) => paramOption(k)), "--no-download", "--force", "--json"];
   const posName = pos ? pos.toUpperCase() + (r.params[pos]?.type === "file" ? "_FILE" : "") : repo ? "PATH" : "";
   const usage = [
-    `Usage: maison ${e.command}${pos ? ` ${posName}` : ""}${rangeOpt ? ` ${rangeOpt} 1-120` : ""}${params.length ? " [options]" : ""}`,
+    `Usage: maison ${e.command}${pos ? ` ${posName}` : ""}${rangeOpt ? ` ${rangeOpt} 1-120` : ""}${params.length ? " [options]" : ""}${e.rest ? " [-- ARGS...]" : ""}`,
     `  ${e.summary} (plugin ${r.name}; the same as maison plugin run ${r.name} ...).`,
     ...(pos ? [`  ${posName}: ${r.params[pos].description}`] : repo
         ? // A split over an option's values (godot-export's targets, container-image's platforms): the option picks them.
@@ -292,13 +293,35 @@ export function pluginCommandSpec(r: PluginInfo) {
         : []),
     ...(rangeOpt ? [`  ${rangeOpt} RANGE: the ${r.split!.units} to do, e.g. 1-120 or 1,5,10-20; cut into small pieces across the pool`] : []),
     ...params.map(([k, p]) => `  ${paramOption(k)}${p.type === "bool" ? "" : ` ${p.values ? p.values.join("|") : p.type.toUpperCase()}`}: ${p.description}${p.default !== undefined ? ` (default ${p.default})` : ""}`),
+    ...(e.rest ? [`  ARGS: ${r.params[e.rest]!.description}`] : []),
     repo
       ? `  --out DIR: download the outputs there (only when given: the run is in your project, among its sources; maison artifacts GROUP -o DIR later)`
       : `  --out DIR: where the outputs go (default ./${e.out ?? `${r.name}-out`}); --inputs DIR: the folder whose files are sent`,
+    ...(takesFrom(r) ? [`  --from ID: use the files that a run kept instead of sending any; the ${Object.keys(r.params).find((k) => r.params[k]!.type === "file")} is then a path among them`] : []),
     `  --needs FACT, --chunk N, --timeout SEC, --wait SEC, --no-download, --json: as for maison plugin run`,
     `  No machine needs naming (--worker only when you must have that one). Exit code: 0 passed, 1 a piece failed, 2 error, 3 still running.`,
   ].join("\n");
   return { vals, bools, positional: pos || repo ? 1 : 0, posName, rangeOpt, usage };
+}
+
+/** Whether a plugin can start from the files that an earlier run kept: one that is given a file, and only reads it. */
+export const takesFrom = (r: PluginInfo) => !r.ownFolder && !r.expose?.passthrough && !r.split?.repo && Object.values(r.params).some((p) => p.type === "file");
+
+/** --from: the files that a run kept, after checking that they hold each file named. */
+async function keptBy(from: string, def: PluginInfo, p: PluginParams): Promise<{ manifestId: string; files: string[] }> {
+  if (!takesFrom(def)) throw new MaisonError(`${def.name} can't use the files of an earlier run (--from)`);
+  if (p.inputs || p.files?.length) throw new MaisonError(`--from and ${p.inputs ? "--inputs" : "--files"} can't be used together: the files come from the run`);
+  const r = await apiTry<any>("POST", "/api/assets/manifests", { from });
+  if (!r.ok) throw new MaisonError(r.error);
+  const kept = r.data as { manifestId: string; files: string[] };
+  for (const [k, d] of Object.entries(def.params)) {
+    if (d.type !== "file" || p.params[k] === undefined) continue;
+    const want = (p.params[k] = path.posix.normalize(p.params[k]!.replaceAll("\\", "/")));
+    if (kept.files.includes(want)) continue;
+    const like = kept.files.filter((f) => !d.ext?.length || d.ext.includes(path.posix.extname(f).toLowerCase()));
+    throw new MaisonError(like.length ? `no ${want} among the files that ${from} kept. It has: ${like.slice(0, 20).join(", ")}${like.length > 20 ? ` and ${like.length - 20} more` : ""}` : `${from} kept no ${d.ext?.join(" or ") ?? ""} file`);
+  }
+  return kept;
 }
 
 /** The plugin whose own command is `command`, if the coordinator has one. */
@@ -338,6 +361,8 @@ export type PluginParams = {
   files?: string[];
   /** Folder whose files are sent (default: the folder of the first file parameter or input file). */
   inputs?: string;
+  /** The run whose kept files to use, instead of sending any. */
+  from?: string;
   /** Where the outputs go (default ./<plugin>-out); undefined with download false. */
   out?: string;
   /** Replace files already in `out` (default: refuse to overwrite them). */
@@ -463,9 +488,10 @@ export async function pluginTask(p: PluginParams): Promise<Outcome & { sent?: Se
   const links: string[] = [];
   p.files = p.files && expandFiles(p.files, (l) => links.push(l));
   const fileParams = Object.entries(p.params).filter(([k]) => def.params[k]?.type === "file");
-  for (const [k, v] of fileParams) if (!fs.existsSync(v) || !fs.statSync(v).isFile()) throw new MaisonError(`${k}: no such file ${v}`);
+  const kept = p.from ? await keptBy(p.from, def, p) : undefined;
+  if (!kept) for (const [k, v] of fileParams) if (!fs.existsSync(v) || !fs.statSync(v).isFile()) throw new MaisonError(`${k}: no such file ${v}`);
   for (const f of p.files ?? []) if (!fs.existsSync(f) || !fs.statSync(f).isFile()) throw new MaisonError(`no such file ${f}`);
-  const first = fileParams[0]?.[1] ?? p.files?.[0];
+  const first = p.from ? undefined : (fileParams[0]?.[1] ?? p.files?.[0]);
   const root = p.inputs ? path.resolve(p.inputs) : ptFiles.length ? commonDir(ptFiles) : p.files?.length ? commonDir(p.files) : first ? path.dirname(path.resolve(first)) : undefined;
   const rel = (f: string) => {
     const r = path.relative(root!, path.resolve(f));
@@ -473,7 +499,7 @@ export async function pluginTask(p: PluginParams): Promise<Outcome & { sent?: Se
     return r.split(path.sep).join("/");
   };
   const params: Record<string, string> = { ...p.params };
-  for (const [k, v] of fileParams) params[k] = rel(v);
+  if (!kept) for (const [k, v] of fileParams) params[k] = rel(v);
   const files = p.files?.map(rel);
   if (pt && p.passthrough) {
     params[pt] = JSON.stringify(
@@ -512,7 +538,7 @@ export async function pluginTask(p: PluginParams): Promise<Outcome & { sent?: Se
     plugin: p.plugin,
     ...(fromRepo ? { pluginFrom: { repo: fromRepo.repo, manifest: pluginSent!.manifestId } } : {}),
     params,
-    ...(sent ? { assets: sent.manifestId } : {}),
+    ...(sent ? { assets: sent.manifestId } : kept ? { assets: kept.manifestId } : {}),
     ...(shards ? { shards: { ...shards, ...(p.chunk ? { size: p.chunk } : {}) } } : {}),
     ...(p.timeoutSec ? { timeoutSec: p.timeoutSec } : {}),
   };
@@ -564,7 +590,7 @@ export async function pluginTask(p: PluginParams): Promise<Outcome & { sent?: Se
   const o = isGroup
     ? groupOutcome(g, { continueHint: (gid) => `still running: maison job ${gid} --wait ${DEFAULT_WAIT_SEC}; then maison artifacts ${gid} -o ${rel0}` })
     : await outcomeOf(g, { continueHint: (jid) => `still running: maison job ${jid} --wait ${DEFAULT_WAIT_SEC}; then maison artifacts ${jid} -o ${rel0}` });
-  return { ...(finished(g) && p.download !== false ? withOutputs(o, await getArtifacts(id, out, 120, p.force), !!p.passthrough) : o), ...(sent ? { sent } : {}) };
+  return { ...(finished(g) && p.download !== false ? withOutputs(o, await getArtifacts(id, out, 120, p.force), !!p.passthrough || !!def.expose?.rest) : o), ...(sent ? { sent } : {}) };
 }
 
 export const sentLine = (s: SentAssets) =>

@@ -12,7 +12,7 @@ import { z } from "zod";
 import { MAX_WAIT_SEC, DEFAULT_WAIT_SEC, buildInfo, MCP_TOOLS, MCP_OUTPUTS, JobResult, allows, instructionsFor, jobResult, msessionText, pluginsListText, pluginsResult, sessionResult, mcpOk as ok, mcpFail as fail, mcpNext as NEXT, mcpWait as wait } from "@maison/shared";
 import { MaisonError, api, apiTry, clientConfig, coordinatorList, coordinatorTool, bisectTask, pushDir, getArtifacts, groupOutcome, outcomeOf, runTask, uncommittedDiff, waitGroup, waitJob, type Hints } from "./core.js";
 import { APP_TOOL_PICTURES, appAnswer, appClosed, appPictures, closeApp, doInApp, openApp } from "./app.js";
-import { pluginNamed, plugins, pluginsData, pluginTask, sentLine, type PluginInfo } from "./plugin.js";
+import { pluginNamed, plugins, pluginsData, pluginTask, sentLine, takesFrom, type PluginInfo } from "./plugin.js";
 
 
 const HINTS: Hints = {
@@ -55,6 +55,9 @@ function registerPluginTool(server: McpServer, r: PluginInfo, resolveDir: (p?: s
   } else if (by.includes("range") || by.includes("list")) shape.frames = z.string().optional().describe(`The ${r.split!.units} to do: "1-120", or a list "1,5,10-20". Cut into small pieces across the pool.`);
   if (by.includes("list") && !r.split?.repo) shape.items = z.array(z.string()).optional().describe(`Or a list of ${r.split!.units} by name.`);
   if (by.includes("files")) shape.files = z.array(z.string()).optional().describe("Input files (relative to the workspace root), one or more per piece.");
+  const sends = !pt && Object.values(r.params).some((p) => p.type === "file");
+  if (sends) shape.inputs = z.string().optional().describe("The folder to send, relative to the workspace root, when the file needs others outside its own folder (default: the file's folder)");
+  if (takesFrom(r)) shape.from = z.string().optional().describe("Use the files that an earlier run kept instead of sending any: its jobId or groupId. The file is then a path among those, as `list_artifacts` shows it");
   shape.needs = z.array(z.string()).optional().describe('Extra needs, e.g. "linux" or "blender>=5". Describe needs instead of naming machines.');
   if (pt) shape.worker = z.string().optional().describe("The worker a worker:PATH file is on, when more than one shares that folder, or when the user names a machine");
   shape.wait = wait("the work", DEFAULT_WAIT_SEC);
@@ -76,7 +79,7 @@ function registerPluginTool(server: McpServer, r: PluginInfo, resolveDir: (p?: s
         const params: Record<string, string> = {};
         for (const [k, p] of Object.entries(r.params)) {
           if (a[k] === undefined || k === pt) continue;
-          params[k] = p.type === "file" ? (await resolveDir(String(a[k]))).dir : p.type === "args" ? JSON.stringify(a[k]) : String(a[k]);
+          params[k] = p.type === "file" && !a.from ? (await resolveDir(String(a[k]))).dir : p.type === "args" ? JSON.stringify(a[k]) : String(a[k]);
         }
         const files = a.files ? await Promise.all((a.files as string[]).map(async (f) => (await resolveDir(f)).dir)) : undefined;
         const base = pt ? (await resolveDir(".")).dir : undefined;
@@ -87,6 +90,8 @@ function registerPluginTool(server: McpServer, r: PluginInfo, resolveDir: (p?: s
           frames: a.frames,
           items: a.items,
           files,
+          ...(a.inputs ? { inputs: (await resolveDir(a.inputs)).dir } : {}),
+          from: a.from,
           needs: a.needs,
           ...(a.worker ? { worker: a.worker } : {}),
           waitSec: a.wait ?? DEFAULT_WAIT_SEC,

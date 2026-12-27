@@ -84,6 +84,7 @@ const MODES = {
 };
 const READY = {
   "blender-render": ["Blender renders", "Splits frames across the machines that have Blender."],
+  "blender-script": ["Blender scripts", "Runs a Python script in Blender on one machine."],
   "ffmpeg-encode": ["Video encodes", "Splits a video across the pool and joins the parts."],
   ffmpeg: ["FFmpeg commands", "Runs a command on the machine with the best encoder for it."],
   "audio-transcode": ["Audio conversion", "Converts many audio files at once."],
