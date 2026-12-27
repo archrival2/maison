@@ -463,7 +463,7 @@ function jobsText(v) {
   if (mode === "paused") return "Paused.";
   return `${MODES[mode][0]}, ${jobs === 1 ? "one at a time" : `up to ${jobs} at once`}.${wait ? ` Waits while you're using the ${v.word}.` : ""}`;
 }
-const extrasOn = (x) => (x.broken ? 0 : [x.pause, x.see.on, x.start.on, x.shots.on, x.comfy.on].filter(Boolean).length + x.programs.length);
+const extrasOn = (x) => (x.broken ? 0 : [x.pause, x.see.on, x.start.on, x.shots.on, x.apps?.on, x.comfy.on].filter(Boolean).length + x.programs.length);
 function extrasText({ indicator: i, extras: x }) {
   const place = i?.where.replace(/^the /, "");
   const on = x && extrasOn(x);
@@ -535,7 +535,7 @@ function extraRows(v) {
   const x = v.extras;
   const place = v.indicator?.where.replace(/^the /, "");
   const part = (feature, name, sub, empty, some) => row(name, sub, flip(name, x[feature].on, turn(feature, !x[feature].on)), folderPart(v, feature, empty, some));
-  const comfy = "Start ComfyUI when a job needs it";
+  const comfy = "Start ComfyUI when a job needs it", looks = "Let agents open and look at your apps";
   const useFolder = send("/api/extras", () => ({ feature: "comfy", on: true, folder: mine.path }));
   const add = send("/api/extras/program", () => ({ name: mine.name, command: mine.command, folder: mine.path, address: mine.url }));
   const typed = (id, label, name, hint) => h("div", { class: "typed" }, h("label", { for: id }, label), field(id, name, add, { placeholder: hint, "aria-invalid": false }));
@@ -544,6 +544,10 @@ function extraRows(v) {
     part("see", "See your AI sessions on the dashboard", "Claude Code, Codex and Copilot sessions, read-only.", "Add the folder that contains your projects.", "Folders:"),
     part("start", "Start AI sessions from the dashboard", "Sessions use your sign-in and work on a copy of the project.", "Add the folder that contains your projects.", "Folders:"),
     part("shots", "Take screenshots of your apps", "For jobs that compare an app's appearance across machines.", "Add the folder that contains your apps.", "Folders:"),
+    x.apps && row(looks, "For AI agents that check their work. An app opens only when nobody has used this computer for 5 minutes, and closes when you're back.", flip(looks, x.apps.on, turn("apps", !x.apps.on)), [
+      folderPart(v, "apps", "Add the folder that contains your apps.", "Folders:"),
+      x.apps.on && h("div", { class: "more" }, h("label", { class: "check" }, h("input", { type: "checkbox", checked: x.apps.sent, onchange: (e) => act("/api/extras/sent", { on: e.target.checked }) }), h("span", { class: "grow" }, h("span", { class: "name" }, "Also open programs that jobs send"), h("span", { class: "sub" }, "They run under your account. Anyone who may submit jobs to the pool can send one.")))),
+    ]),
     (v.word !== "Mac" || x.comfy.folder) && row(
       comfy,
       x.comfy.folder ? ["Found in ", code(x.comfy.folder), "."] : "For image generation jobs. ComfyUI wasn't found.",

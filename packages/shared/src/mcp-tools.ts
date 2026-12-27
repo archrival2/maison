@@ -5,6 +5,7 @@
 // something only the client has (the verdict text of job, the repository's own plugins).
 import { z } from "zod";
 import { AgentNameSchema, AgentChoiceSchema } from "./agents.js";
+import { MAX_APP_STEPS } from "./app-steps.js";
 import { AgentBudget, AgentChain, AgentFlowStep } from "./protocol.js";
 import { Requirements } from "./protocol.js";
 import { MAX_WAIT_SEC, DEFAULT_WAIT_SEC } from "./report.js";
@@ -248,6 +249,36 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
         type: z.string().optional().describe('Without job: the toolchain, such as "dotnet" or "node". Omit to infer it from the project files.'),
         timeout: z.number().int().min(10).max(48 * 3600).optional().describe("Stop each run after this many seconds. Default: the job's, else per action."),
         wait: mcpWait("the search", DEFAULT_WAIT_SEC),
+      })
+      .strict(),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: "use_app",
+    scope: "submit",
+    local: true,
+    title: "Open an app and look at it",
+    description:
+      "Open a desktop app or game on the user's machines (Windows and macOS) and see it: the answer holds a picture of its front window from each machine. Use it to check with your own eyes what you changed on a screen. " +
+      "First give `program` with `inputs` (a folder with the built app) or `from` (a run that kept it with artifacts). The answer has an id: give it as `app` with `steps` to look again, and with `close` when you're done. " +
+      "An app can only be looked at, not clicked. It opens only where the user allows it and nobody has used the machine for 5 minutes, and it closes when someone comes back. Machines that can't open it are listed with the reason; don't try again on one where someone is working. " +
+      "It closes by itself when no step came for 10 minutes, and after an hour.",
+    input: z
+      .object({
+        program: z.string().max(1000).optional().describe('To open an app: its path inside inputs or from, such as "Game" (Maison also looks for Game.exe and Game.app), or without them its full path on the machine'),
+        args: z.array(z.string().max(4000)).max(64).optional().describe("With program: the app's arguments"),
+        inputs: z.string().optional().describe("With program: the folder that holds the app, which is sent to each machine. Relative paths resolve against the client's workspace root."),
+        from: z.string().optional().describe('With program: a finished job ("j-...") or group ("g-...") that kept the app\'s files. Each machine gets the files from its own system.'),
+        os: z.array(z.enum(["macos", "windows"])).optional().describe("With program: only on these systems. Default: all."),
+        app: z.string().optional().describe('An app that is open: the id from the first answer ("g-..."). Alone, it gives the last answer again.'),
+        on: z.array(z.string()).optional().describe("Only on these machines, by name"),
+        steps: z
+          .array(z.string())
+          .max(MAX_APP_STEPS)
+          .optional()
+          .describe('With app: what to do, in order: "look" (a picture of the front window), \'look "Save as"\' (the window with that title) and "wait 2000" (milliseconds). There is always a picture after the last step.'),
+        close: z.boolean().optional().describe("With app: close it, after the steps if there are any"),
+        wait: mcpWait("the pictures", DEFAULT_WAIT_SEC),
       })
       .strict(),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },

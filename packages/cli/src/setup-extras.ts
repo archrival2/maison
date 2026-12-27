@@ -21,9 +21,9 @@ export interface HelperIo {
 }
 
 /** The page's names for the helper's features. */
-const FEATURE = { pause: "workerMode", see: "agentSessions", start: "agentStart", shots: "screenshots" } as const;
+const FEATURE = { pause: "workerMode", see: "agentSessions", start: "agentStart", shots: "screenshots", apps: "apps" } as const;
 type Switch = keyof typeof FEATURE;
-const WITH_FOLDERS = ["see", "start", "shots"] as const;
+const WITH_FOLDERS = ["see", "start", "shots", "apps"] as const;
 type WithFolders = (typeof WITH_FOLDERS)[number];
 const COMFY = "comfyui";
 type Change = (c: HelperConfigFile) => void;
@@ -170,7 +170,7 @@ export function setupExtras(o: ExtrasOptions) {
   let comfy: HelperService | undefined;
   let changedAt = 0;
   /** What the pool says about the helper here. */
-  let report: { connected: boolean; start?: string; shots?: string } | undefined;
+  let report: { connected: boolean; start?: string; shots?: string; apps?: string } | undefined;
   let lookedAt = 0;
   let queue: Promise<unknown> = Promise.resolve();
   let finishing: Promise<unknown> = Promise.resolve();
@@ -348,6 +348,11 @@ export function setupExtras(o: ExtrasOptions) {
       const folder = typedFolder(b.folder, h.home);
       return change((c) => void (feature(c, k).folders = [...new Set([...(feature(c, k).folders ?? []), folder])]));
     },
+    /** Whether agents may also open programs that a job sends or kept, from no folder of this machine. */
+    "/api/extras/sent": async (b) => {
+      const on = b.on === true;
+      return change((c) => void ((c.features!.apps ??= { enabled: false }).sent = on), on);
+    },
     "/api/extras/program": async (b) => {
       if (b.remove === true) return change(allow(String(b.name), undefined), false);
       return change(only(...typedProgram(b, h)));
@@ -364,8 +369,10 @@ export function setupExtras(o: ExtrasOptions) {
     if (!call || !anyOn(c.features)) return void (report = undefined);
     const there = ((await call("GET", "/api/helpers")).helpers as { helperId: string; features: { name: string; probe?: { ok: boolean; detail: string } }[] }[]).find((x) => x.helperId === c.helperId);
     const next: NonNullable<typeof report> = { connected: !!there };
-    const probe = there?.features.find((f) => f.name === FEATURE.shots)?.probe;
-    if (probe && !probe.ok) next.shots = probe.detail;
+    for (const k of ["shots", "apps"] as const) {
+      const probe = there?.features.find((f) => f.name === FEATURE[k])?.probe;
+      if (probe && !probe.ok) next[k] = probe.detail;
+    }
     if (there && c.features?.agentStart?.enabled) {
       const { options } = (await call("GET", "/api/msessions/options")) as { options: { agent: string; machines: { machine: string }[]; notes: { machine: string; why: string }[] }[] };
       const names: Record<string, string> = { claude: "Claude Code", codex: "Codex", copilot: "Copilot CLI" };
@@ -400,6 +407,8 @@ export function setupExtras(o: ExtrasOptions) {
       see: { ...of("see"), problem: null as string | null },
       start: { ...of("start"), problem: report?.start ?? null },
       shots: { ...of("shots"), problem: report?.shots ?? null },
+      /** Null where Maison can't do it yet (Linux), unless it was turned on by hand. */
+      apps: h.platform === "linux" && !of("apps").on ? null : { ...of("apps"), sent: !!c.features?.apps?.sent, problem: report?.apps ?? null },
       comfy: { on: !!services[COMFY], folder: (services[COMFY] ?? comfy)?.cwd ?? null },
       programs: Object.entries(services).filter(([n]) => n !== COMFY).map(([name, s]) => ({ name, label: s.description ?? name })),
       suggest: [...WITH_FOLDERS.flatMap((k) => of(k).folders), projectsFolder(h.home) ?? ""][0]!,

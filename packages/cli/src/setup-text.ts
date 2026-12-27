@@ -399,21 +399,23 @@ export async function textSetup(io: Io, steps: SetupSteps, o: TextOptions): Prom
       const x = flow.view().extras;
       if (!x || x.broken !== null) return say(`Maison couldn't read the settings for extras. ${x?.broken ?? ""}`, "bad");
       const state = (on: boolean, folders?: string[]) => (!on ? "Off" : folders ? (folders.length ? `On, for ${folders.join(", ")}` : "On, needs a folder") : "On");
-      const addFolder = async (feature: "see" | "start" | "shots") => {
+      const addFolder = async (feature: "see" | "start" | "shots" | "apps") => {
         for (;;) {
-          const usual = x[feature].folders.length ? "" : x.suggest;
+          const usual = x[feature]!.folders.length ? "" : x.suggest;
           const folder = (await ask(usual ? `Folder [${usual}]:` : "Folder, or Enter for none:")) || usual;
           if (!folder || (await change("/api/extras/folder", { feature, folder }, "Added."))) return;
         }
       };
-      const withFolders = (feature: "see" | "start" | "shots", name: string) => ({
+      const withFolders = (feature: "see" | "start" | "shots" | "apps", name: string, now = x[feature]!) => ({
         name,
-        sub: state(x[feature].on, x[feature].folders),
+        sub: "sent" in now && now.sent && now.on ? `${now.folders.length ? `${state(true, now.folders)}, and` : "On,"} for programs that jobs send` : state(now.on, now.folders),
         do: async () => {
-          if (!x[feature].on) return void ((await change("/api/extras", { feature, on: true }, "On.")) && !x[feature].folders.length && (await addFolder(feature)));
-          if (x[feature].problem) say(x[feature].problem!);
-          const all = x[feature].folders;
-          const i = await choose([{ name: "Turn it off" }, { name: "Add a folder" }, ...all.map((f) => ({ name: `Remove ${f}` })), { name: "Back" }], all.length + 2);
+          if (!now.on) return void ((await change("/api/extras", { feature, on: true }, "On.")) && !now.folders.length && (await addFolder(feature)));
+          if (now.problem) say(now.problem);
+          const all = now.folders;
+          const sent = "sent" in now ? [{ name: now.sent ? "Don't open programs that jobs send" : "Also open programs that jobs send", sub: "They run as you. Anyone who may submit jobs can send one." }] : [];
+          const i = await choose([{ name: "Turn it off" }, { name: "Add a folder" }, ...all.map((f) => ({ name: `Remove ${f}` })), ...sent, { name: "Back" }], all.length + sent.length + 2);
+          if (sent.length && i === all.length + 2) return void (await change("/api/extras/sent", { on: !(now as { sent: boolean }).sent }, "sent" in now && now.sent ? "Off." : "On."));
           if (i === 0) await change("/api/extras", { feature, on: false }, "Off.");
           else if (i === 1) await addFolder(feature);
           else if (all[i - 2]) await change("/api/extras/folder", { feature, folder: all[i - 2], remove: true }, "Removed.");
@@ -425,6 +427,7 @@ export async function textSetup(io: Io, steps: SetupSteps, o: TextOptions): Prom
         withFolders("see", "See your AI sessions on the dashboard"),
         withFolders("start", "Start AI sessions from the dashboard"),
         withFolders("shots", "Take screenshots of your apps"),
+        ...(x.apps ? [withFolders("apps", "Let agents open and look at your apps")] : []),
         {
           name: "Start ComfyUI for jobs",
           sub: x.comfy.on || x.comfy.folder ? state(x.comfy.on) : "Not found",

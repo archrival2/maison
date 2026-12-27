@@ -14,7 +14,8 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { allows, archiveExt, BisectInput, helperName, parseFrames, parseScopes, sanitizeRepoName, W2C, HEARTBEAT_INTERVAL_MS, PROTOCOL_VERSION, buildInfo, COORDINATOR_FEATURES, MAX_WAIT_SEC } from "@maison/shared";
+import { z } from "zod";
+import { allows, AppInput, archiveExt, BisectInput, helperName, parseFrames, parseScopes, sanitizeRepoName, W2C, HEARTBEAT_INTERVAL_MS, PROTOCOL_VERSION, buildInfo, COORDINATOR_FEATURES, MAX_WAIT_SEC } from "@maison/shared";
 import { artifactsView, groupView, jobView, type Coordinator } from "./core.js";
 import { extractOne, uploadFile } from "./artifacts.js";
 import { SHA256 } from "./assets.js";
@@ -344,6 +345,11 @@ export const ROUTES: { methods: string[]; path: RegExp; need: Need; tools: Route
   { methods: ["GET"], path: /^\/api\/jobs$/, need: "read", tools: JOBS_READ, example: "/api/jobs" },
   { methods: ["POST"], path: /^\/api\/jobs$/, need: "submit", tools: SUBMITS, example: "/api/jobs" },
   { methods: ["POST"], path: /^\/api\/bisects$/, need: "submit", tools: ["bisect"], example: "/api/bisects" },
+  { methods: ["POST"], path: /^\/api\/apps$/, need: "submit", tools: ["use_app"], example: "/api/apps" },
+  { methods: ["GET"], path: /^\/api\/apps\/g-[0-9a-f]+(\/pictures\/[^/]+)?$/, need: "read", tools: ["use_app"], example: "/api/apps/g-0000000000" },
+  { methods: ["POST"], path: /^\/api\/apps\/g-[0-9a-f]+\/(do|close)$/, need: "submit", tools: ["use_app"], example: "/api/apps/g-0000000000/do" },
+  { methods: ["POST"], path: /^\/api\/jobs\/j-[0-9a-f]+\/app$/, need: "worker", tools: "any", example: "/api/jobs/j-0000000000/app" },
+  { methods: ["POST"], path: /^\/api\/jobs\/j-[0-9a-f]+\/picture$/, need: "helper", tools: "any", example: "/api/jobs/j-0000000000/picture" },
   { methods: ["GET"], path: /^\/api\/groups\/g-[0-9a-f]+$/, need: "read", tools: JOBS_READ, example: "/api/groups/g-0000000000" },
   { methods: ["POST"], path: /^\/api\/groups\/g-[0-9a-f]+\/again$/, need: "submit", tools: SUBMITS, example: "/api/groups/g-0000000000/again" },
   { methods: ["GET"], path: /^\/api\/groups\/g-[0-9a-f]+\/zip$/, need: "read", tools: ["list_artifacts", "fetch_artifacts"], example: "/api/groups/g-0000000000/zip" },
@@ -379,6 +385,8 @@ export function originOf(req: { headers: Record<string, string | string[] | unde
 }
 
 const IMAGE_TYPES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
+/** How long a request may wait for its answer: ?wait=SECONDS. */
+const waitMs = (url: URL) => Math.max(0, Math.min(MAX_WAIT_SEC, Number(url.searchParams.get("wait")) || 0)) * 1000;
 const API_HEADERS = { "x-content-type-options": "nosniff", "content-security-policy": "sandbox; default-src 'none'; frame-ancestors 'none'", "referrer-policy": "no-referrer" };
 
 /** Over plain HTTP once HTTPS is on (outside the grace window), only these answer: to find the https address. */
@@ -450,6 +458,8 @@ export function startServer(c: Coordinator, cfg: CoordinatorConfig, opts: { tls?
       })
     : undefined;
   helpers.requireAuth = cfg.requireAuth;
+  helpers.onApp = (machine, helperId, m) => c.apps.closed(machine, helperId, m);
+  helpers.onGone = (machine, helperId, why) => c.apps.helperGone(machine, helperId, why);
   // A profile edited by hand is used as it is; what's wrong with its tool list is said once, at start.
   for (const p of profilesProblems(cfg.profiles)) log.warn(`coordinator.json: ${p}`);
   const msessions = (c.msessions ??= new MSessions(c, helpers));
@@ -491,7 +501,7 @@ export function startServer(c: Coordinator, cfg: CoordinatorConfig, opts: { tls?
         p === "/api/bundles" ||
         (/^\/api\/releases\/[^/]+\/[^/]+$/.test(p) && req.method === "PUT") ||
         /^\/api\/assets\/blobs\/[0-9a-f]{64}$/.test(p) ||
-        (/^\/api\/jobs\/[\w-]+\/artifacts$/.test(p) && (req.headers["content-type"] ?? "").startsWith("application/octet-stream"));
+        (/^\/api\/jobs\/[\w-]+\/(artifacts|picture)$/.test(p) && (req.headers["content-type"] ?? "").startsWith("application/octet-stream"));
       const guard = requestGuard(req, cfg, req.method === "GET" || req.method === "HEAD" || req.method === "DELETE" ? "none" : binary ? "bundle" : "json");
       if (guard) {
         log.warn(`refused ${req.method} ${p} from ${req.socket.remoteAddress}: ${guard.error}`);
@@ -1070,6 +1080,50 @@ export function startServer(c: Coordinator, cfg: CoordinatorConfig, opts: { tls?
           }
         };
         return json(res, 201, groupView(c, await c.bisects.start(input, { by: actorOf(who), origin: originOf(req), narrow })));
+      }
+
+      if (p === "/api/apps" && req.method === "POST") {
+        const no = pluginsOnly(prof, {}) ?? (jobsNarrowed(prof) ? `this client's profile (${prof.names.join(", ")}) limits what jobs may do, and an app runs as the machine's user` : undefined);
+        if (no) return json(res, 403, { error: no });
+        const id = await c.apps.open(AppInput.parse(JSON.parse(await readBody(req))), { by: actorOf(who), origin: originOf(req) });
+        await c.apps.wait(id, waitMs(url));
+        return json(res, 201, groupView(c, id));
+      }
+      m = p.match(/^\/api\/apps\/(g-[0-9a-f]+)(?:\/(do|close|pictures\/([^/]+)))?$/);
+      if (m) {
+        const id = m[1];
+        if (m[3]) {
+          const f = c.apps.pictureFile(id, decodeURIComponent(m[3]));
+          if (!f) return json(res, 404, { error: "no such picture (they're kept as long as other results)" });
+          res.writeHead(200, { ...API_HEADERS, "content-type": "image/png", "content-length": fs.statSync(f).size, "cache-control": "private, max-age=3600" });
+          return void (await pipeline(fs.createReadStream(f), res));
+        }
+        if (m[2] === "do") {
+          const b = z.object({ steps: z.array(z.string().max(5000)), on: z.array(z.string().max(64)).optional() }).strict().parse(JSON.parse(await readBody(req)));
+          c.apps.steps(id, b.steps, b.on);
+        } else if (m[2] === "close") await c.apps.close(id);
+        await c.apps.wait(id, waitMs(url));
+        const g = groupView(c, id);
+        return g && (g as { kind?: string }).kind === "app" ? json(res, 200, g) : json(res, 404, { error: `${id} isn't an app that was opened` });
+      }
+      // The machine's worker holds the job of an open app; the machine's helper, and no one else, sends its pictures.
+      m = p.match(/^\/api\/jobs\/(j-[0-9a-f]+)\/(app|picture)$/);
+      if (m) {
+        const j = c.getJob(m[1]);
+        if (!j?.app) return json(res, 404, { error: `${m[1]} isn't an open app` });
+        if (m[2] === "app") {
+          const notMine = auth.claim(who, "worker", j.workerId ?? "", false);
+          if (notMine) return json(res, 403, { error: notMine });
+          return json(res, 200, j.status === "running" ? await c.apps.hold(j.id, 25_000) : { status: "cancelled", why: "the job is over" });
+        }
+        const helper = c.apps.helperOf(j.id);
+        if (!helper) return json(res, 409, { error: "the app isn't open any more" });
+        const notMine = auth.claim(who, "helper", helper, false);
+        if (notMine) return json(res, 403, { error: notMine });
+        const n = Number(url.searchParams.get("n"));
+        if (!Number.isInteger(n) || n < 1) return json(res, 400, { error: "n: the picture's number" });
+        await c.apps.picture(j.id, n, url.searchParams.get("full") === "1", await readRaw(req, c.apps.maxPictureBytes));
+        return json(res, 200, { ok: true });
       }
 
       m = p.match(/^\/api\/groups\/(g-[0-9a-f]+)\/cancel$/);

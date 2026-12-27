@@ -38,13 +38,31 @@ export function runtimeId(platform = process.platform, arch = process.arch): str
   return `${os}-${arch}`;
 }
 
-/** The program to start, relative to the sent files (forward slashes), or why there is none. */
-export function pickProgram(inputsDir: string, program: string, platform = process.platform, arch = process.arch): string | { why: string } {
+/** The program to start, relative to the sent files (a folder, or their names), or why there is none. */
+export function pickProgram(sent: string | string[], program: string, platform = process.platform, arch = process.arch): string | { why: string } {
   const p = program.replace(/\\/g, "/").replace(/^\.\//, "");
   if (p.split("/").includes("..")) return { why: `${program} leaves the files sent` };
   const names = platform === "win32" && !/\.\w+$/.test(p) ? [`${p}.exe`, `${p}.cmd`, `${p}.bat`, p] : [p];
   const tries = [...names.map((n) => `${runtimeId(platform, arch)}/${n}`), ...names];
-  for (const t of tries) if (fs.existsSync(path.join(inputsDir, ...t.split("/")))) return t;
+  const files = typeof sent === "string" ? fs.readdirSync(sent, { recursive: true, withFileTypes: true }).flatMap((f) => (f.isDirectory() ? [] : path.relative(sent, path.join(f.parentPath, f.name)).split(path.sep).join("/"))) : sent;
+  /** A Mac app is a folder: its program is the one in Contents/MacOS with the app's name, or the only one. */
+  const inApp = (t: string) => {
+    if (platform !== "darwin") return undefined;
+    const top = `${t.replace(/\.app$/, "")}.app/Contents/MacOS/`;
+    const all = files.filter((f) => f.startsWith(top) && !f.slice(top.length).includes("/"));
+    return all.find((f) => f === top + path.posix.basename(t, ".app")) ?? (all.length === 1 ? all[0] : undefined);
+  };
+  for (const t of tries) {
+    const f = files.includes(t) ? t : inApp(t);
+    if (f) return f;
+  }
+  // Kept files often have a folder in front, such as out/: any folder will do, if there's only one with that program.
+  for (const t of tries) {
+    const app = `/${t.replace(/\.app$/, "")}.app/`;
+    const all = [...new Set(files.flatMap((f) => (platform === "darwin" && f.includes(`${app}Contents/MacOS/`) ? (inApp(f.slice(0, f.indexOf(app) + app.length - 1)) ?? []) : f.endsWith(`/${t}`) ? f : [])))];
+    if (all.length > 1) return { why: `${program} is there more than once: ${all.slice(0, 5).join(", ")}; name one with its folder` };
+    if (all[0]) return all[0];
+  }
   return { why: `none of ${tries.join(", ")} is among the files sent` };
 }
 
@@ -102,6 +120,35 @@ export function helperShotHandle(o: {
     const durationMs = Math.round(performance.now() - t0);
     summary.steps = [{ name: "screenshot", exitCode: status === "passed" ? 0 : 1, durationMs }];
     return { status, exitCode: status === "passed" ? 0 : 1, durationMs, summary };
+  })();
+  return { cancel: stop, done };
+}
+
+/**
+ * A job for an app that the machine's helper keeps open: the worker only holds the job, and so its slot, until the
+ * coordinator says that the app is closed. `ask` waits there for a while and answers {} while it's open.
+ */
+export function appHandle(o: { leftSec: number; outer: AbortSignal; ask: (signal: AbortSignal) => Promise<{ status?: "passed" | "failed" | "cancelled"; why?: string }> }): RunHandle {
+  const ac = new AbortController();
+  let stopped: string | undefined;
+  const stop = (r: string) => {
+    stopped ??= r;
+    ac.abort(new Error(r));
+  };
+  const timer = setTimeout(() => stop("timeout"), o.leftSec * 1000);
+  o.outer.addEventListener("abort", () => stop("cancelled"), { once: true });
+  const t0 = performance.now();
+  const done = (async () => {
+    let r: Awaited<ReturnType<typeof o.ask>> = {};
+    while (!r.status && !stopped) {
+      r = await o.ask(ac.signal).catch(() => ({})); // (the coordinator is away for a moment: it knows more when it's back)
+      if (!r.status && !stopped) await new Promise((next) => setTimeout(next, 500));
+    }
+    clearTimeout(timer);
+    const status = r.status ?? (stopped === "timeout" ? ("timeout" as const) : ("cancelled" as const));
+    const why = r.why ?? stopped!;
+    const summary: JobSummary = { failures: [], errors: status === "failed" ? [why] : [], steps: [], note: why };
+    return { status, exitCode: null, durationMs: Math.round(performance.now() - t0), summary };
   })();
   return { cancel: stop, done };
 }

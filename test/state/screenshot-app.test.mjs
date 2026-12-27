@@ -64,6 +64,16 @@ test("helper tools: the plugin's command is read, and each machine starts its ow
     assert.equal(pickProgram(d, "Sample", "linux", "x64"), "Sample", "no folder of its own: the shared one");
     assert.match(pickProgram(d, "Other", "linux", "x64").why, /none of linux-x64\/Other, Other is among the files sent/);
     assert.match(pickProgram(d, "../x", "linux", "x64").why, /leaves the files sent/);
+    // A Mac app is a folder; its program is inside.
+    const mac = (files, name) => pickProgram(files, name, "darwin", "arm64");
+    const bundle = ["Game.app/Contents/Info.plist", "Game.app/Contents/MacOS/Game", "Game.app/Contents/MacOS/crash-handler"];
+    for (const name of ["Game", "Game.app", "Game.app/Contents/MacOS/Game"]) assert.equal(mac(bundle, name), bundle[1], name);
+    assert.equal(mac(["osx-arm64/My Game.app/Contents/MacOS/game-bin", ...bundle], "My Game"), "osx-arm64/My Game.app/Contents/MacOS/game-bin", "the only program there");
+    assert.match(mac(["Game.app/Contents/MacOS/a", "Game.app/Contents/MacOS/b"], "Game").why, /among the files sent/);
+    // Kept files have their folder's name: the one in it counts, two don't.
+    assert.equal(pickProgram(["out/Game.exe", "out/readme.txt"], "Game", "win32", "x64"), "out/Game.exe");
+    assert.equal(mac(bundle.map((f) => `out/${f}`), "Game"), `out/${bundle[1]}`);
+    assert.match(pickProgram(["a/Game", "b/Game"], "Game", "linux", "x64").why, /Game is there more than once: a\/Game, b\/Game/);
   } finally {
     rmQuiet(d);
   }

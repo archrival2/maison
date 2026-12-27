@@ -18,9 +18,12 @@ import path from "node:path";
 import dnsCb from "node:dns";
 import { checkedPool } from "@maison/shared";
 import { canCapture, shoot } from "./screenshots.js";
+import { NotNow, OpenApp } from "./apps.js";
+import { openDesk } from "./desk-programs.js";
+import { pickProgram } from "../helpertool.js";
 import { removeTree } from "../git.js";
 import { spawn, spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import WebSocket from "ws";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
@@ -46,7 +49,10 @@ import {
   trustCoordinatorCa,
   verifiableUrl,
   writeSecretJson,
+  type AppResult,
   type H2C,
+  insideFolder,
+  parseStep,
   type HelperConfigFile,
   type HelperFeatureView, askToPair, pollPairing, redeemCode, type CoordinatorTrust, type PairingKept, type AgentName } from "@maison/shared";
 import { alive, Services } from "./services.js";
@@ -206,13 +212,14 @@ async function cmdServe() {
       if (f !== "helper.json") return;
       clearTimeout(reloadTimer);
       reloadTimer = setTimeout(() => {
-        const had = shotsOn();
+        const had = picturesOn();
         reload();
         say("helper.json changed; settings reloaded");
         if (ws?.readyState === WebSocket.OPEN) void hello(ws);
         if (!startOn()) managed.stopAll("managed sessions were turned off in helper.json");
         void probeStartable().catch((e) => say(`agents: ${e.message}`));
-        if (!shotsOn()) shotProbe = undefined;
+        if (openApp && !appsOn()) void closeApp("opening apps was turned off on this machine");
+        if (!picturesOn()) shotProbe = undefined;
         else if (!had) void testShots(true);
       }, 300);
     });
@@ -309,7 +316,8 @@ async function cmdServe() {
   const bye = (why: string) => {
     const any = managed.running().length;
     managed.stopAll(why);
-    setTimeout(() => process.exit(0), any ? 1000 : 100);
+    void closeApp(why).finally(() => setTimeout(() => process.exit(0), any ? 1000 : 100));
+    setTimeout(() => process.exit(0), 10_000).unref(); // (an app that can't be closed)
   };
   process.on("SIGTERM", () => bye("Maison was updated or stopped on this machine"));
   process.on("message", (m) => m === "updated" && bye("Maison was updated on this machine")); // from the supervisor; Windows has no SIGTERM
@@ -323,6 +331,8 @@ async function cmdServe() {
   // plain HTTP anyone on the network could answer as the coordinator and say so.
   let coordinatorAuth: boolean | undefined;
   let authUnverified = false;
+  /** The coordinator has said whether it asks for keys. */
+  let welcomed = false;
   const authBlock = () =>
     coordinatorAuth === true || cfg.features?.agentStart?.allowWithoutAuth
       ? undefined
@@ -370,9 +380,10 @@ async function cmdServe() {
   // is asked again every minute: a permission is given, or a locked screen opened, without anyone telling the helper.
   let shotProbe: HelperFeatureView["probe"];
   let shotTesting = false;
-  const shotsOn = () => !!cfg.features?.screenshots?.enabled;
+  const appsOn = () => !!cfg.features?.apps?.enabled;
+  const picturesOn = () => !!cfg.features?.screenshots?.enabled || appsOn();
   async function testShots(ask = false) {
-    if (!shotsOn() || shotTesting) return;
+    if (!picturesOn() || shotTesting) return;
     shotTesting = true;
     const before = shotProbe;
     try {
@@ -391,17 +402,19 @@ async function cmdServe() {
   // (Not waited for: on Windows one that a program still uses is tried for some seconds.)
   for (const n of fs.existsSync(shotsDir) ? fs.readdirSync(shotsDir) : []) void removeTree(path.join(shotsDir, n)).catch((e) => say(`screenshots: ${e.message}`));
   /** A program sent with a job: its folder's files fetched from the coordinator into `dir`. Returns the program's path. */
-  async function fetchSent(manifest: string, program: string, dir: string): Promise<string> {
+  async function fetchSent(manifest: string, choose: (sent: string[]) => string, dir: string, stop: () => void = () => {}): Promise<string> {
     if (!currentBase) throw new Error("not connected to the coordinator");
     const auth = cfg.key ? { authorization: `Bearer ${cfg.key}` } : undefined;
     const r = await fetch(`${currentBase}/api/assets/manifests/${manifest}`, { headers: auth });
     if (r.status !== 200) throw new Error(`the job's files: HTTP ${r.status}`);
     const files = ((await r.json()) as { files: { path: string; sha256: string; size: number; mode?: number }[] }).files;
-    const rel = program.replace(/\\/g, "/");
-    const top = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/") + 1) : "";
+    const rel = choose(files.map((f) => f.path));
+    // (A Mac app needs its whole folder, not only the one with its program.)
+    const top = /^.*\.app\/(?=Contents\/MacOS\/[^/]+$)/.exec(rel)?.[0] ?? (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/") + 1) : "");
     const mine = files.filter((f) => f.path.startsWith(top));
     if (!mine.some((f) => f.path === rel)) throw new Error(`${rel} is not among the files sent`);
     for (const f of mine) {
+      stop();
       const dest = path.join(dir, ...f.path.split("/"));
       if (!path.resolve(dest).startsWith(path.resolve(dir) + path.sep)) throw new Error(`a file outside its folder: ${f.path}`);
       fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -412,6 +425,108 @@ async function cmdServe() {
     }
     return path.join(dir, ...rel.split("/"));
   }
+  const inFolders = (program: string, folders: string[] = []) => path.isAbsolute(program) && folders.some((d) => path.resolve(d) !== path.resolve(program) && insideFolder(program, d));
+
+  // An app that stays open (apps.ts). One at a time: a machine has one screen. It's closed when the connection to the
+  // pool ends, whatever ended it.
+  type Opened = { jobId: string; sock: WebSocket; app?: OpenApp; closing?: string; closed: Promise<void> };
+  let openApp: Opened | undefined;
+  /** Says so when it couldn't be. */
+  async function closeApp(why: string, jobId = openApp?.jobId): Promise<string | undefined> {
+    const a = openApp;
+    if (!a || a.jobId !== jobId) return undefined;
+    a.closing ??= why;
+    const failed = await a.app?.close(why);
+    await a.closed;
+    return failed;
+  }
+  async function sendPicture(jobId: string, n: number, png: Buffer, full: boolean) {
+    const r = await fetch(`${currentBase}/api/jobs/${jobId}/picture?n=${n}${full ? "&full=1" : ""}`, { method: "POST", headers: { authorization: `Bearer ${cfg.key}`, "content-type": "application/octet-stream" }, body: new Uint8Array(png) });
+    if (r.status !== 200) throw new Error(`the picture wasn't kept: ${((await r.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${r.status}`}`);
+  }
+  async function startApp(sock: WebSocket, jobId: string, body: { program?: unknown; args?: unknown; manifest?: unknown }): Promise<AppResult> {
+    const f = cfg.features?.apps;
+    if (!f?.enabled) throw new Error("opening apps is turned off in the helper's settings (features.apps.enabled)");
+    const cant = appsBlocked();
+    if (cant) throw new Error(cant);
+    if (openApp) throw new NotNow("an app is open there already");
+    let closed!: () => void;
+    const me: Opened = { jobId, sock, closed: new Promise<void>((r) => (closed = r)) };
+    openApp = me;
+    let dir: string | undefined;
+    const tidy = async () => {
+      // Free for the next app at once: Windows may hold the ended program's files for some seconds. (A restart clears up too.)
+      if (openApp === me) openApp = undefined;
+      if (dir) await removeTree(dir).catch((e) => say(`app: ${e.message}`));
+      closed();
+    };
+    try {
+      let program = String(body.program ?? "");
+      const manifest = typeof body.manifest === "string" && body.manifest;
+      const pick = (files: string[], name: string) => {
+        const p = pickProgram(files, name);
+        if (typeof p !== "string") throw new Error(p.why);
+        return p;
+      };
+      const wanted = () => {
+        if (me.closing) throw new NotNow(me.closing);
+      };
+      const fetched = async () => {
+        fs.mkdirSync(shotsDir, { recursive: true });
+        dir = fs.mkdtempSync(path.join(shotsDir, "app-"));
+        return fetchSent(manifest as string, (sent) => pick(sent, program), dir, wanted);
+      };
+      if (manifest) {
+        if (!f.sent) throw new Error("this helper opens only programs inside its folders (features.apps.sent is off)");
+      } else if (process.platform === "darwin" && /\.app\/?$/.test(program) && inFolders(program, f.folders)) {
+        const app = path.basename(program);
+        const inside = path.join(program, "Contents", "MacOS");
+        program = path.join(path.dirname(program), pick((fs.existsSync(inside) ? fs.readdirSync(inside) : []).map((n) => `${app}/Contents/MacOS/${n}`), app));
+      } else if (!inFolders(program, f.folders)) throw new Error(`${program} is not inside the folders whose programs may be opened (${(f.folders ?? []).join(", ") || "none listed"})`);
+      // MAISON_HELPER_DESK (tests): a stand-in for the desktop, so that no window is shown and no screen is read.
+      const desk = process.env.MAISON_HELPER_DESK ? ((await import(pathToFileURL(process.env.MAISON_HELPER_DESK).href)) as { openDesk: typeof openDesk }).openDesk() : openDesk();
+      const pictures: AppResult["pictures"] = [];
+      const app = await OpenApp.open({
+        program: manifest ? fetched : program,
+        args: Array.isArray(body.args) ? body.args.map(String) : [],
+        desk,
+        cancelled: () => me.closing,
+        picture: async ({ full, small, ...p }) => {
+          await sendPicture(jobId, p.n, small, false);
+          await sendPicture(jobId, p.n, full, true);
+          if (!me.app) pictures.push(p);
+        },
+        ended: (why, o) => {
+          say(`app of ${jobId}: closed: ${why}`);
+          void tidy();
+          if (!me.closing && sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify({ type: "app", jobId, ended: why, ...o } satisfies H2C));
+        },
+      });
+      me.app = app;
+      say(`app of ${jobId}: ${program} is open`);
+      if (me.closing) {
+        await app.close(me.closing);
+        throw new NotNow(me.closing);
+      }
+      return { pictures, printed: "" };
+    } catch (e) {
+      if (!me.app) await tidy();
+      throw e;
+    }
+  }
+  /** Why no app opens here at all, whatever is asked for. */
+  const appsBlocked = () =>
+    coordinatorAuth === true
+      ? undefined
+      : authUnverified
+        ? "this helper can't check who the coordinator is (plain HTTP, no pinned key): connect it over HTTPS"
+        : "the coordinator asks no one for a key, so anyone on the network could open programs";
+  const appsProbe = (): HelperFeatureView["probe"] => {
+    if (!welcomed) return undefined;
+    const why = process.env.MAISON_HELPER_DESK || process.platform === "win32" || process.platform === "darwin" ? appsBlocked() : "Maison can't keep an app open on Linux yet";
+    return why ? { ok: false, detail: why, at: Date.now() } : shotProbe;
+  };
+
   async function takeShot(body: { program?: unknown; args?: unknown; manifest?: unknown; settleMs?: unknown }): Promise<{ ok: boolean; error?: string; text?: string }> {
     const f = cfg.features?.screenshots;
     if (!f?.enabled) return { ok: false, error: "screenshots are turned off in the helper's settings (features.screenshots.enabled)" };
@@ -427,13 +542,9 @@ async function cmdServe() {
           return { ok: false, error: authUnverified ? "programs sent with a job don't run while this helper can't check the coordinator (plain HTTP, no pinned key): connect it over HTTPS (features.screenshots.allowWithoutAuth)" : "programs sent with a job don't run while the coordinator asks no one for a key (features.screenshots.allowWithoutAuth)" };
         fs.mkdirSync(shotsDir, { recursive: true });
         dir = fs.mkdtempSync(path.join(shotsDir, "run-"));
-        exe = await fetchSent(body.manifest, program, dir);
+        exe = await fetchSent(body.manifest, () => program.replace(/\\/g, "/"), dir);
       } else {
-        const inside = (f.folders ?? []).some((d) => {
-          const rel = path.relative(path.resolve(d), path.resolve(program));
-          return !!rel && !rel.startsWith("..") && !path.isAbsolute(rel);
-        });
-        if (!path.isAbsolute(program) || !inside) return { ok: false, error: `${program} is not inside the folders screenshots may start programs from (${(f.folders ?? []).join(", ") || "none listed"})` };
+        if (!inFolders(program, f.folders)) return { ok: false, error: `${program} is not inside the folders screenshots may start programs from (${(f.folders ?? []).join(", ") || "none listed"})` };
       }
       const r = await shoot(exe, args, { timeoutMs: (f.timeoutSec ?? 60) * 1000, settleMs, log: say });
       say(`screenshot of ${program}: ${r.ok ? `${r.png.length} bytes (${r.how})` : r.error}`);
@@ -464,6 +575,7 @@ async function cmdServe() {
         ...(name === "services" ? { items: f?.enabled ? Object.keys(f.allow ?? {}) : [] } : {}),
         // sent: only when it would run them now (a coordinator that asks for keys, or the user's opt-out of that).
         ...(name === "screenshots" && f?.enabled ? { ...(shotProbe ? { probe: shotProbe } : {}), ...((f as { sent?: boolean }).sent && (coordinatorAuth === true || (f as { allowWithoutAuth?: boolean }).allowWithoutAuth) ? { sent: true } : {}) } : {}),
+        ...(name === "apps" && f?.enabled ? { ...(appsProbe() ? { probe: appsProbe() } : {}), ...((f as { sent?: boolean }).sent ? { sent: true } : {}) } : {}),
       };
     });
 
@@ -596,7 +708,9 @@ async function cmdServe() {
         const pinned = !!currentBase?.startsWith("https:") && !!cfg.coordinatorPin;
         authUnverified = m.requireAuth === true && !pinned;
         coordinatorAuth = authUnverified ? undefined : m.requireAuth;
-        if (before !== coordinatorAuth && shotsOn()) sock.send(JSON.stringify({ type: "features", features: features() } satisfies H2C));
+        const news = !welcomed || before !== coordinatorAuth;
+        welcomed = true;
+        if (news && picturesOn()) sock.send(JSON.stringify({ type: "features", features: features() } satisfies H2C));
         void probeStartable().catch((e) => say(`agents: ${e.message}`));
         return say(`welcomed by coordinator ${m.coordinatorVersion}${m.requireAuth === false ? " (it runs without keys)" : authUnverified ? " (it says it requires keys, which can't be checked over plain HTTP)" : ""}`);
       }
@@ -647,6 +761,24 @@ async function cmdServe() {
         }
         return;
       }
+      if (m.type === "request" && m.action.startsWith("app.")) {
+        const b = (m.body ?? {}) as { program?: unknown; args?: unknown; manifest?: unknown; steps?: unknown; why?: unknown };
+        const reply = (r: { ok: boolean; error?: string; app?: AppResult; notNow?: true }) => sock.readyState === WebSocket.OPEN && sock.send(JSON.stringify({ type: "result", id: m.id, ...r } satisfies H2C));
+        try {
+          if (m.action === "app.open") return void reply({ ok: true, app: await startApp(sock, m.name, b) });
+          if (m.action === "app.close") {
+            const failed = await closeApp(String(b.why ?? "closed"), m.name);
+            return void reply(failed ? { ok: false, error: failed } : { ok: true });
+          }
+          if (openApp?.jobId !== m.name || !openApp.app) throw new Error("the app isn't open any more");
+          const steps = (Array.isArray(b.steps) ? b.steps : []).map((s) => parseStep(String(s)));
+          const bad = steps.find((s) => "why" in s);
+          if (bad && "why" in bad) throw new Error(bad.why);
+          return void reply({ ok: true, app: await openApp.app.steps(steps.filter((s) => "do" in s)) });
+        } catch (e: any) {
+          return void reply({ ok: false, error: String(e.message).slice(0, 5000), ...(e instanceof NotNow ? { notNow: true as const } : {}) });
+        }
+      }
       if (m.type === "request" && m.action === "screenshot.take") {
         const r = await takeShot((m.body ?? {}) as Record<string, unknown>).catch((e: any) => ({ ok: false, error: String(e?.message ?? e).slice(0, 500), text: undefined }));
         if (sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify({ type: "result", id: m.id, ok: r.ok, ...(r.error ? { error: r.error } : {}), ...(r.text ? { text: r.text } : {}) } satisfies H2C));
@@ -659,6 +791,7 @@ async function cmdServe() {
       }
     });
     sock.on("close", (code, reason) => {
+      if (openApp?.sock === sock) void closeApp("the connection to the pool ended");
       if (ws !== sock) return;
       ws = undefined;
       if (code === 4003) {

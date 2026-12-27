@@ -265,7 +265,7 @@ export type SplitKind = (typeof SPLIT_KINDS)[number];
  * have "_", so they can't clash). test/state/cli-help.test.mjs checks this against packages/cli/src/commands.ts.
  */
 export const RESERVED_COMMANDS = [
-  "agent", "artifacts", "bisect", "cancel", "completion", "config", "coordinator", "dashboard", "discover", "gpus", "help", "helper", "indicator",
+  "agent", "app", "artifacts", "bisect", "cancel", "completion", "config", "coordinator", "dashboard", "discover", "gpus", "help", "helper", "indicator",
   "job", "keys", "login", "logs", "mcp", "models", "proxy", "push", "plugin", "run", "schedule", "secrets", "setup", "submit", "token",
   "doctor", "report-bundle", "update", "version", "whoami", "worker", "workers",
   // Old names, and names kept from before.

@@ -287,7 +287,7 @@ export class Stages {
    * Throws when unpacking these jobs' outputs would leave too little of the disk that also holds the database.
    * shortcut: steps of several groups that unpack at the same moment each see the same free space; count what the others still write if a disk fills that way.
    */
-  private roomFor(jobs: Job[]) {
+  roomFor(jobs: Job[]) {
     const bytes = jobs.reduce((n, j) => n + (j.artifactRecord?.bytes ?? 0), 0);
     const free = this.c.artifacts.freeBytes();
     const mb = (b: number) => `${Math.round(b / 1048576)} MB`;
@@ -295,16 +295,16 @@ export class Stages {
       throw new Error(`the coordinator has ${mb(free)} free and keeps ${this.c.artifactMinFreeMB} MB spare; this step needs ${mb(bytes)} there. Free some space, then run it again`);
   }
 
-  /** A job's stored outputs as asset entries under `prefix` (unpacked into the asset store by content hash). */
-  private async toAssets(jobId: string, prefix: string): Promise<AssetEntry[]> {
+  /** A job's stored outputs as asset entries under `prefix` (unpacked into the asset store by content hash). modes: which are programs. */
+  async toAssets(jobId: string, prefix: string, modes = false): Promise<AssetEntry[]> {
     const a = this.c.artifacts.archive(jobId);
     if (!a) throw new Error(`no stored outputs for ${jobId}`);
     const out: AssetEntry[] = [];
-    let cur: { fd: number; tmp: string; h: crypto.Hash; path: string; size: number } | undefined;
+    let cur: { fd: number; tmp: string; h: crypto.Hash; path: string; size: number; mode: number } | undefined;
     const close = async () => {
       if (!cur) return;
       await promisify(fs.fsync)(cur.fd); // before it gets its name, as in assets.ts
-      const { fd, tmp, h, size, path: rel } = cur;
+      const { fd, tmp, h, size, path: rel, mode } = cur;
       cur = undefined;
       fs.closeSync(fd);
       const sha = h.digest("hex");
@@ -313,14 +313,14 @@ export class Stages {
         this.c.assets.touch(this.c.assets.blobPath(sha));
         fs.rmSync(tmp, { force: true });
       } else fs.renameSync(tmp, this.c.assets.blobPath(sha));
-      out.push({ path: prefix + rel, sha256: sha, size, mode: 0o644 });
+      out.push({ path: prefix + rel, sha256: sha, size, mode: modes ? mode : 0o644 });
     };
     try {
       await readArchive(a.file, a.encoding, async (e) => {
         await close();
         if (e.type !== "file") return undefined;
         const tmp = path.join(this.c.assets.blobs, `.upload-${crypto.randomBytes(6).toString("hex")}`);
-        const c = { fd: fs.openSync(tmp, "w"), tmp, h: crypto.createHash("sha256"), path: e.path, size: 0 };
+        const c = { fd: fs.openSync(tmp, "w"), tmp, h: crypto.createHash("sha256"), path: e.path, size: 0, mode: e.mode & 0o777 };
         cur = c;
         return (chunk: Buffer) => {
           c.h.update(chunk);

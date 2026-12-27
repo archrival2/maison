@@ -11,6 +11,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { MAX_WAIT_SEC, DEFAULT_WAIT_SEC, buildInfo, MCP_TOOLS, MCP_OUTPUTS, JobResult, allows, instructionsFor, jobResult, msessionText, pluginsListText, pluginsResult, sessionResult, mcpOk as ok, mcpFail as fail, mcpNext as NEXT, mcpWait as wait } from "@maison/shared";
 import { MaisonError, api, apiTry, clientConfig, coordinatorList, coordinatorTool, bisectTask, pushDir, getArtifacts, groupOutcome, outcomeOf, runTask, uncommittedDiff, waitGroup, waitJob, type Hints } from "./core.js";
+import { APP_TOOL_PICTURES, appAnswer, appClosed, appPictures, closeApp, doInApp, openApp } from "./app.js";
 import { pluginNamed, plugins, pluginsData, pluginTask, sentLine, type PluginInfo } from "./plugin.js";
 
 
@@ -101,8 +102,11 @@ function registerPluginTool(server: McpServer, r: PluginInfo, resolveDir: (p?: s
 /** A job's or group's result as data (JobResult), beside the verdict text. */
 const asResult = (v: any) => jobResult(v, NEXT(v?.groupId && !v?.jobId ? v.groupId : v?.jobId));
 
+type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
+type Result = { content: Content[]; isError?: boolean; structuredContent?: Record<string, unknown> };
+
 /** Plain-English tool errors, never stack traces. */
-async function guard(fn: () => Promise<{ content: { type: "text"; text: string }[]; isError?: boolean }>) {
+async function guard(fn: () => Promise<Result>) {
   try {
     return await fn();
   } catch (e: any) {
@@ -149,7 +153,6 @@ export async function serveMcp() {
     return { dir: path.resolve(base, p ?? "."), base: how };
   }
 
-  type Result = { content: { type: "text"; text: string }[]; isError?: boolean; structuredContent?: Record<string, unknown> };
   // The tools answered here (the rest of the catalogue is forwarded to the coordinator).
   const here: Record<string, (a: any) => Promise<Result>> = {
     run: (a) =>
@@ -167,6 +170,24 @@ export async function serveMcp() {
         const { dir } = await resolveDir(a.path);
         const r = await bisectTask({ dir, job: a.job, good: a.good, test: a.test, command: a.command, os: a.os, runs: a.runs, type: a.type, timeoutSec: a.timeout, waitSec: a.wait ?? DEFAULT_WAIT_SEC, hints: HINTS });
         return ok(r.text, asResult(r.job));
+      }),
+    // An app that stays open: its pictures are in the answer, for the agent to see.
+    use_app: (a) =>
+      guard(async () => {
+        const sec = a.wait ?? DEFAULT_WAIT_SEC;
+        const opening = ["program", "args", "inputs", "from", "os"].filter((k) => a[k] !== undefined);
+        if (a.app && opening.length) throw new MaisonError(`app names one that is open, so ${opening.join(", ")} can't go with it`);
+        if (!a.app && !a.program) throw new MaisonError("give program to open an app, or app with the id of one that is open");
+        if (!a.app && (a.steps?.length || a.close)) throw new MaisonError("open the app first; steps and close go with app, the id from that answer");
+        let v = a.app
+          ? a.close && !a.steps?.length ? undefined : await doInApp({ id: a.app, steps: a.steps ?? [], on: a.on, waitSec: sec })
+          : await openApp({ program: a.program, args: a.args, inputs: a.inputs && (await resolveDir(a.inputs)).dir, from: a.from, os: a.os, on: a.on, waitSec: sec });
+        const o = v && (await appAnswer(v));
+        const images = v ? await appPictures(v, APP_TOOL_PICTURES) : [];
+        if (a.close && !(o?.code === 3)) v = await closeApp(a.app);
+        const end = !a.close ? "" : o?.code === 3 ? "\nIt isn't closed yet: a machine is still at work. Call use_app with app and close again." : `${o ? "\n" : ""}${((c) => (c.code ? c.text : "closed"))(await appClosed(v!))}`;
+        const data = (await appAnswer(v!)).data;
+        return { content: [{ type: "text", text: `${o?.text ?? ""}${end}` }, ...images.map((data) => ({ type: "image" as const, data: data.toString("base64"), mimeType: "image/png" }))], structuredContent: { ...data, ...(o ? { step: o.data.step, pictures: o.data.pictures } : { pictures: [] }) } };
       }),
     // An agent's task: the snapshot of path, the agent's verdict and findings or answer back.
     delegate: (a) =>

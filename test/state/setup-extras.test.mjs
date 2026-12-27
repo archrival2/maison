@@ -17,7 +17,7 @@ const json = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
 const put = (f, text = "") => (fs.mkdirSync(path.dirname(f), { recursive: true }), fs.writeFileSync(f, typeof text === "string" ? text : JSON.stringify(text)));
 
 /** The helper of a stand-in user: `install` starts the real program, `uninstall` ends it. */
-function standInHelper(dir, home) {
+function standInHelper(dir, home, platform = "linux") {
   const file = path.join(dir, "helper", "helper.json");
   const ran = [];
   let child;
@@ -31,7 +31,7 @@ function standInHelper(dir, home) {
     die: stop,
     io: {
       file,
-      platform: "linux",
+      platform,
       home,
       which: (n) => (n === "node" ? process.execPath : undefined),
       run: async ([what, ...args]) => {
@@ -58,7 +58,7 @@ async function machine(t, o = {}) {
   fs.mkdirSync(path.join(home, "Projects", "app"), { recursive: true });
   put(path.join(data, "config", "worker.json"), { schemaVersion: 1, coordinatorUrl: co.url, workerId: "desk", enrollmentToken: "enroll-secret", maxConcurrentJobs: 1 });
   if (o.own) put(path.join(data, "config", "coordinator.json"), { schemaVersion: 1, port: co.port, clientToken: "client-secret" });
-  const h = standInHelper(dir, home);
+  const h = standInHelper(dir, home, o.platform);
   const s = stubIo({ home, io: { cliHome: home, helper: h.io, ...o.io } });
   // This user's own key for the pool, as joining gives it.
   const { key } = await (await fetch(`${co.url}/api/keys`, { method: "POST", headers: OWNER, body: JSON.stringify({ name: "me", scopes: "submit,read" }) })).json();
@@ -195,8 +195,26 @@ test("a helper that stopped is started again by Repair, and one that waits for a
   assert.equal(await dropHelper(m.h.io, m.data, true), false, "not this pool's any more");
 });
 
+test("agents may open apps from folders, and what jobs send only after its own tick; Linux doesn't have it yet", { timeout: 60_000 }, async (t) => {
+  const m = await machine(t, { own: true, platform: "darwin" });
+  const page = await m.page();
+  const { apps } = (await page.state()).extras;
+  assert.deepEqual(apps, { on: false, folders: [], sent: false, problem: null });
+  assert.equal((await page.act("/api/extras", { feature: "apps", on: true })).status, 200);
+  assert.equal((await page.act("/api/extras/folder", { feature: "apps", folder: path.join(m.home, "Projects") })).status, 200);
+  assert.deepEqual(m.settings().features.apps, { enabled: true, folders: [path.join(m.home, "Projects")] }, "not what jobs send");
+  assert.equal((await page.act("/api/extras/sent", { on: true })).status, 200);
+  assert.equal(m.settings().features.apps.sent, true);
+  await page.act("/api/extras/sent", { on: "yes" });
+  assert.equal(m.settings().features.apps.sent, false, "only a plain yes turns it on");
+  assert.ok((await m.connected()).features.find((f) => f.name === "apps").enabled);
+
+  const linux = await machine(t, { own: true });
+  assert.equal((await (await linux.page()).state()).extras.apps, null);
+});
+
 test("the page itself: a switch, the code, a folder, and a form that keeps what is typed", { timeout: 60_000, skip: findBrowser() ? false : "no Chrome, Edge or Chromium on this machine" }, async (t) => {
-  const m = await machine(t);
+  const m = await machine(t, { platform: "win32" });
   const b = await launchBrowser({ width: 1200, height: 900 });
   t.after(() => b.close());
   const shots = process.env.MAISON_TEST_SHOTS;
@@ -235,6 +253,14 @@ test("the page itself: a switch, the code, a folder, and a form that keeps what 
   await click("Add");
   await has("Folders:");
 
+  await click("Let agents open and look at your apps");
+  await waitFor(() => b.eval("!!document.querySelector('.row input[aria-label=Folder]')"), { what: "the question for its folder" });
+  await click("Add");
+  await has("Also open programs that jobs send");
+  await b.eval(`document.querySelector("main .more input[type=checkbox]").click()`);
+  await waitFor(() => m.settings().features.apps.sent, { what: "the tick" });
+  await shot("apps");
+
   // What is typed stays, and so does the cursor, when the page changes under it.
   await click("Add another program");
   await b.eval(`(() => { const f = document.querySelector("#command"); f.focus(); f.value = "nope --port 1"; f.dispatchEvent(new Event("input")); f.setSelectionRange(2, 2); })()`);
@@ -248,18 +274,18 @@ test("the page itself: a switch, the code, a folder, and a form that keeps what 
   await shot("narrow");
   await click("Cancel");
   await click("Done");
-  await has("1 extra on.");
+  await has("2 extras on.");
 });
 
 test("the same in the terminal", { timeout: 60_000 }, async (t) => {
   const said = [];
   const answers = [];
-  const m = await machine(t, { io: { say: (s) => said.push(s), browser: undefined } });
+  const m = await machine(t, { platform: "darwin", io: { say: (s) => said.push(s), browser: undefined } });
   const pick = (name) => {
     const text = said.join("\n");
-    return /** @type {string} */ (new RegExp(`(\\d+)  ${name}`).exec(text.slice(text.lastIndexOf("\n  1  ")))?.[1]);
+    return /** @type {string} */ (new RegExp(`(\\d+) +${name}`).exec(text.slice(text.lastIndexOf("\n  1  ")))?.[1]);
   };
-  answers.push(() => pick("Extras for this computer"), () => pick("See your AI sessions"), "", () => pick("See your AI sessions"), "1", () => pick("Done"), () => pick("Exit"));
+  answers.push(() => pick("Extras for this computer"), () => pick("See your AI sessions"), "", () => pick("See your AI sessions"), "1", () => pick("Let agents open"), "", () => pick("Let agents open"), () => pick("Also open programs"), () => pick("Done"), () => pick("Exit"));
   m.io.ask = async (q) => {
     said.push(q);
     const a = answers.shift();
@@ -273,7 +299,8 @@ test("the same in the terminal", { timeout: 60_000 }, async (t) => {
   await yes;
   const text = said.join("\n").replace(/\s+/g, " ");
   assert.match(text, /approve the extras if it shows this code: .* On\. Folder \[.*Projects\]: Added\. .*See your AI sessions on the dashboard +On, for .*Projects.* Off\./);
-  assert.deepEqual([m.settings().features.agentSessions, m.h.ran], [{ enabled: false, folders: [path.join(m.home, "Projects")] }, ["install", "uninstall"]]);
+  assert.match(text, /Let agents open and look at your apps +On, for .*Projects, and for programs that jobs send/);
+  assert.deepEqual([m.settings().features.agentSessions, m.settings().features.apps, m.h.ran], [{ enabled: false, folders: [path.join(m.home, "Projects")] }, { enabled: true, folders: [path.join(m.home, "Projects")], sent: true }, ["install", "uninstall", "install"]]);
 });
 
 test("a command line's words, and the ComfyUI folders that can be started", (t) => {

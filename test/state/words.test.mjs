@@ -70,6 +70,7 @@ test("what a machine can do, its system and card, and why a machine takes no par
   assert.deepEqual(w.notUsed("mini (offline)"), ["mini", "Offline."]);
   assert.equal(w.extras({ extras: [], services: [] }), "Off. Turn on in Maison on that computer");
   assert.equal(w.extras({ extras: ["services", "screenshots"], services: [{ name: "comfyui", state: "running" }] }), "App screenshots, start comfyui (running)");
+  assert.equal(w.extras({ extras: ["apps"], services: [] }), "Show apps to agents");
   assert.equal(w.speed({ place: 1, of: 5 }), "1 of 5 (fastest)");
   assert.equal(w.speed({ place: 2, of: 5 }), "2 of 5");
 });

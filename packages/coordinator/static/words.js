@@ -75,7 +75,7 @@ export function span(ms) {
 
 // ---------- jobs ----------
 export const STATES = { passed: "Passed", failed: "Failed", running: "Running", waiting: "Waiting", cancelled: "Cancelled" };
-export const stateWord = (e) => (e.timedOut ? "Timed out" : (e.bisect && { passed: "Found", failed: "Not found" }[e.state]) || STATES[e.state]);
+export const stateWord = (e) => (e.kind === "app" && { running: "Open", passed: "Closed", cancelled: "Closed" }[e.state]) || (e.timedOut ? "Timed out" : (e.bisect && { passed: "Found", failed: "Not found" }[e.state]) || STATES[e.state]);
 
 /** What a job is called in a list. */
 export function nameOf(e) {
@@ -83,6 +83,7 @@ export function nameOf(e) {
   if (e.plugin) return plugin(e, 0) + where;
   if (e.agent) return `${AGENTS[e.agent.name] ?? cap(e.agent.name)}: ${MODES[e.agent.mode] ?? "a task"}`;
   if (e.update) return "Update test";
+  if (e.kind === "app") return "Pictures of the app";
   if (e.bisect) return `Which commit broke ${e.bisect.label}`;
   if (e.command) return e.command.split("\n").map((l) => l.trim()).find(Boolean) + where;
   return `${TYPES[e.type] ?? e.type} ${e.action === "test" ? "tests" : e.action}${where}`;
@@ -103,6 +104,7 @@ export function titleOf(e) {
     const it = e.bisect.label;
     return e.state === "passed" ? `Found what broke ${it}` : e.state === "cancelled" ? `The search for what broke ${it} was cancelled` : e.state === "failed" ? `Couldn't find what broke ${it}` : `Looking for what broke ${it}`;
   }
+  if (e.kind === "app") return e.state === "waiting" ? `Opening ${who}` : e.state === "running" ? `${who} is open` : e.state === "failed" ? `${who} didn't stay open` : `${who} was closed`;
   if (e.state === "waiting") return `${who} ${is} waiting`;
   if (e.state === "running") return e.plugin ? plugin(e, 1) : `${who} ${is} running`;
   if (e.state === "passed") return e.plugin ? plugin(e, 2) : `${who} passed in ${t}`;
@@ -114,6 +116,7 @@ export function doing(e) {
   if (e.plugin) return plugin(e, 1);
   if (e.agent) return `${AGENTS[e.agent.name] ?? cap(e.agent.name)} working on ${e.project}`;
   if (e.update) return "Running an update test";
+  if (e.kind === "app") return `Showing ${e.project} to an agent`;
   if (e.bisect) return `Looking for what broke ${e.project}`;
   if (!e.command && e.action === "test") return `Testing ${e.project}`;
   if (!e.command && e.action === "build") return `Building ${e.project}`;
@@ -202,7 +205,7 @@ export function canDo(m) {
   if (!out.length) out.push(["Run commands", "No other tools found"]);
   return out;
 }
-const EXTRAS = { agentSessions: "view AI sessions", agentStart: "start AI sessions", screenshots: "app screenshots", services: "start programs", workerMode: "pause from the icon" };
+const EXTRAS = { agentSessions: "view AI sessions", agentStart: "start AI sessions", screenshots: "app screenshots", apps: "show apps to agents", services: "start programs", workerMode: "pause from the icon" };
 /** What its Extras do: the things its user turned on in setup, and the programs it may start. */
 export function extras(m, now = Date.now()) {
   if (m.extrasGone) return `Not responding. Last seen ${ago(m.extrasGone.at, now)}`;

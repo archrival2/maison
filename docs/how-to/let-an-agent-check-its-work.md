@@ -48,7 +48,8 @@ You can watch on the dashboard: an agent's jobs are listed there like your own.
 ## What else it can do
 
 The agent gets a tool for most things you can do yourself. It can render a scene, encode a video, take a screenshot of a
-page on each system, and run the plugins you made. Ask for it in plain words, such as "render frames 1 to 48 of
+page on each system, and run the plugins you made. It can also [open your desktop app](look-at-your-app.md) and look at
+its window. Ask for it in plain words, such as "render frames 1 to 48 of
 `planets.blend` on the pool".
 
 ## If something goes wrong

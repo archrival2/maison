@@ -11,6 +11,7 @@ sees the desktop user's session. These features need exactly that session:
 - reading coding agents' session stores, so the dashboard can list and follow them;
 - starting coding-agent sessions as this user, with this user's own sign-in;
 - taking screenshots of desktop programs;
+- opening an app for an AI agent, which looks at its window;
 - letting the [desktop indicator](indicators.md) set this machine's worker to normal, to run only when asked or
   paused.
 
@@ -34,6 +35,7 @@ Open Maison on the machine, from its app menu, the indicator's Setup item or wit
 | See your AI sessions on the dashboard | `agentSessions`, with its folders |
 | Start AI sessions from the dashboard | `agentStart`, with its folders |
 | Take screenshots of your apps | `screenshots`, with its folders |
+| Let agents open and look at your apps (Windows and macOS) | `apps`, with its folders. "Also open programs that jobs send" is its `sent` |
 | Start ComfyUI when a job needs it, Other programs | `services` |
 
 The first switch asks the pool to let the helper in. Setup and the dashboard show the same code, and the owner approves
@@ -123,7 +125,9 @@ changes, with no restart. This example turns every feature on:
                     "approvalTimeoutSec": 300, "maxSessions": 3 },
     // Lets screenshot-app jobs start programs here, as this user, and picture their window.
     "screenshots": { "enabled": true, "folders": ["/home/me/apps"],
-                     "sent": false, "timeoutSec": 60 }
+                     "sent": false, "timeoutSec": 60 },
+    // Lets agents open programs here, as this user, and look at their windows.
+    "apps": { "enabled": true, "folders": ["/home/me/apps"], "sent": false }
   }
 }
 ```
@@ -272,6 +276,33 @@ The helper takes the picture with no program compiled or installed for it:
 
 The picture is of the window only. A borderless window keeps each OS's title bar out of the comparison;
 `test/fixtures/avalonia-sample` is one.
+
+## Open apps
+
+With `apps` on, this helper can open a program as this user, keep it open and take pictures of its windows. `maison app`
+and the AI tool `use_app` ask for that, and [Let an agent look at your app](how-to/look-at-your-app.md) shows how. It
+works on Windows and macOS. A Mac needs the same Screen Recording permission as for
+[desktop screenshots](#desktop-screenshots).
+
+These settings decide which programs may be opened:
+
+- `folders`: programs inside these folders, given by their full path.
+- `"sent": true`: also programs that a job sends or an earlier job kept. Their files go into a folder of the helper's
+  own, which is deleted when the app closes. Anyone who may submit jobs could then run a program as this user, so it is
+  off by default.
+
+The helper keeps to these rules, and no setting changes them:
+
+- The coordinator has to ask for keys, and the helper has to have checked who it is, over HTTPS with a pinned key.
+- An app opens only when nobody has used the mouse or keyboard for 5 minutes and the screen is unlocked.
+- The helper closes the app and everything it started as soon as someone uses the machine or the screen locks. It also
+  does so when nobody asked for a step in 10 minutes, after an hour, and when it loses its connection to the
+  coordinator. If the helper itself stops, the app closes too.
+- One app is open at a time. A `screenshot-app` job waits until it's closed.
+- A picture has the app's own windows only, and the rest of it is black. Each window is taken by itself, so another
+  program in front of it or behind it isn't in the picture.
+
+Each machine's part is a job, with its steps in the log. The pictures are kept as long as other results.
 
 ## How it reaches the coordinator
 

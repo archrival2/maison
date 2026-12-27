@@ -47,6 +47,7 @@ export interface JobRow {
   same_json: string | null;
   /** Of a search for a commit (JSON BisectJob). */
   bisect_json: string | null;
+  app_json: string | null;
   keep_on_failure: number | null;
   /** This job's piece of a sharded group (JSON Shard); render_json is unused. */
   shard_json: string | null;
@@ -94,6 +95,8 @@ export interface Job {
   keepOnFailure?: boolean;
   /** One run of a search for the commit that broke something. */
   bisect?: import("./bisect.js").BisectJob;
+  /** An app that stays open on this job's machine. */
+  app?: import("./apps.js").AppJob;
   shard?: Shard;
   plugin?: PluginSpec;
   dupOf?: string;
@@ -132,6 +135,7 @@ export function rowToJob(r: JobRow): Job {
     ...(r.artifacts ? { artifactRecord: JSON.parse(r.artifacts) } : {}),
     ...(r.same_json ? { same: JSON.parse(r.same_json) } : {}),
     ...(r.bisect_json ? { bisect: JSON.parse(r.bisect_json) } : {}),
+    ...(r.app_json ? { app: JSON.parse(r.app_json) } : {}),
     ...(r.keep_on_failure ? { keepOnFailure: true } : {}),
     ...(r.shard_json ? { shard: JSON.parse(r.shard_json) } : {}),
     ...(r.plugin_json ? { plugin: JSON.parse(r.plugin_json) } : {}),
@@ -510,6 +514,14 @@ const MIGRATIONS: { version: number; name: string; up: (db: Db) => void }[] = [
     up: (db) => {
       addColumn(db, "jobs", "bisect_json", "TEXT");
       db.exec("CREATE TABLE bisects (group_id TEXT PRIMARY KEY, commits TEXT NOT NULL, state TEXT NOT NULL, ended INTEGER NOT NULL)");
+    },
+  },
+  {
+    version: 31,
+    name: "apps that stay open, and their steps (apps.ts)",
+    up: (db) => {
+      addColumn(db, "jobs", "app_json", "TEXT");
+      db.exec("CREATE TABLE app_steps (group_id TEXT NOT NULL, n INTEGER NOT NULL, steps TEXT NOT NULL, results TEXT NOT NULL, PRIMARY KEY (group_id, n)) WITHOUT ROWID");
     },
   },
 ];

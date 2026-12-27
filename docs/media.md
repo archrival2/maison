@@ -243,7 +243,8 @@ platform, put one build per platform in folders named like .NET's runtime ids. O
 machines. `test/fixtures/avalonia-sample` is a sample: borderless, with no text. Its README has the commands to
 build it on the pool.
 
-The comparison and its result are those of `maison screenshot`.
+The comparison and its result are those of `maison screenshot`. To keep a program open and take pictures of it one after
+another, use [`maison app`](how-to/look-at-your-app.md).
 
 ## LoRA fine-tuning
 

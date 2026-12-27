@@ -16,6 +16,8 @@ Build and test this project on the Maison build pool, not on this machine:
 - Fix what \`run\` reports, then \`run\` again until it passes.
 - When a failed test comes with "new" and "find the commit", and the cause isn't plain from your changes, call \`bisect\`
   with that job (in a shell: \`maison bisect ID --wait 50\`). It names the commit that broke the test.
+- After a change to a desktop app's screen, look at it: call \`use_app\` with \`program\`, and \`from\` (a run that kept the
+  built app) or \`inputs\` (its folder), and close it when you're done (in a shell: \`maison app open PROGRAM --from ID\`).
 - To run a command over many values (a parameter sweep, seeds, a list of inputs), make one \`run\` call with \`command\`,
   \`over\` and \`out\`, e.g. \`over: "n=1..200"\`, \`command: "python sweep.py --n {n}"\`, \`out: "results"\` (in a shell:
   \`maison run --over n=1..200 --command "python sweep.py --n {n}" --out results\`). The pool splits it across its
