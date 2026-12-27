@@ -184,10 +184,11 @@ test("whatever ends the job closes the app, and the job says why", { timeout: 30
   await over(x, "b", "cancelled", /helper .* went away/, process.platform === "win32");
   delete p.helpers.b;
   x = await open("a");
+  const old = p.co.c.workers.get("a").ws;
   await p.workers.a.stop({ keep: true });
   await over(x, "a", "cancelled", /worker/);
   p.workers.a = startRealWorker(p.co.url, { workerId: "a", maxJobs: 2, home: p.workers.a.home });
-  await waitFor(() => ((w) => w?.ws && w.status === "online")(p.co.c.workers.get("a")), { what: "the worker again", timeoutMs: 60_000 * SLOW });
+  await waitFor(() => ((w) => w?.ws && w.ws !== old && w.status === "online")(p.co.c.workers.get("a")), { what: "the worker again", timeoutMs: 60_000 * SLOW });
   x = await open("a");
   await p.restart(() => waitFor(() => p.ended("a").length > x.was, { what: "the app to close without its pool", timeoutMs: 30_000 * SLOW }));
   await over(x, "a", "cancelled", /the coordinator restarted/);

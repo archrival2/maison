@@ -455,9 +455,9 @@ async function cmdServe() {
     openApp = me;
     let dir: string | undefined;
     const tidy = async () => {
-      // (Not a reason to call it open: a program's files are free a moment after it ended, and a restart clears up too.)
-      if (dir) await removeTree(dir).catch((e) => say(`app: ${e.message}`));
+      // Free for the next app at once: Windows may hold the ended program's files for some seconds. (A restart clears up too.)
       if (openApp === me) openApp = undefined;
+      if (dir) await removeTree(dir).catch((e) => say(`app: ${e.message}`));
       closed();
     };
     try {
