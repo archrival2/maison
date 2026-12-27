@@ -97,7 +97,7 @@ Write-Output "MAISON_SHOT $([int]$r.Width)x$([int]$r.Height) dpi-$dpi"
 `;
 
 /** PowerShell 7 where it is installed (it can be made DPI-aware), else Windows PowerShell. */
-function windowsPowerShell(): string {
+export function windowsPowerShell(): string {
   for (const d of [process.env.ProgramFiles, process.env.ProgramW6432].filter(Boolean) as string[]) {
     const p = path.join(d, "PowerShell", "7", "pwsh.exe");
     if (fs.existsSync(p)) return p;

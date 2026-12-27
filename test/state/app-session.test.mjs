@@ -21,7 +21,7 @@ const lives = (pid) => {
 
 /** A desktop that the test controls. The app's processes are the first one and those that it notes in the file `pids`. */
 function desktop(dir, o = {}) {
-  const d = { windows: [GAME], idleSec: 3600, locked: false, shots: 0, ended: 0, closed: 0, onShot: () => {}, ...o };
+  const d = { windows: [GAME], idleSec: 3600, locked: false, shots: 0, raised: [], ended: 0, closed: 0, onShot: () => {}, ...o };
   const pids = (root) => [root, ...(fs.existsSync(path.join(dir, "pids")) ? fs.readFileSync(path.join(dir, "pids"), "utf8").split("\n").filter(Boolean).map(Number) : [])];
   d.desk = {
     look: async (root) => ({ windows: root ? d.windows : d.windows.filter((w) => !w.own), screens: SCREENS, idleSec: d.idleSec, locked: d.locked, alive: !!root && pids(root).some(lives) }),
@@ -30,6 +30,10 @@ function desktop(dir, o = {}) {
       d.onShot();
       const rgba = Buffer.alloc(box.w * box.h * 4, 120);
       fs.writeFileSync(file, encodePng({ width: box.w, height: box.h, rgba }));
+    },
+    raise: async (id) => {
+      d.raised.push(id);
+      d.onRaise?.();
     },
     end: async (root) => {
       d.ended++;
@@ -160,6 +164,17 @@ test("another program in front: no picture for a while, then one when it's gone"
   const later = app.steps([{ do: "look" }]);
   setTimeout(() => (d.windows = [GAME]), 200);
   assert.equal((await later).pictures.length, 1);
+});
+
+test("an app behind other windows is brought to the front, once for each look", async (t) => {
+  const { app, d } = await opened(t, STAYS);
+  d.windows = [CHAT, GAME];
+  d.onRaise = () => (d.windows = [GAME, CHAT]);
+  assert.equal((await app.steps([{ do: "look" }])).pictures.length, 1);
+  d.onRaise = undefined;
+  d.windows = [CHAT, GAME];
+  assert.match((await app.steps([{ do: "look" }])).why, /in front of the app/);
+  assert.deepEqual(d.raised, ["1", "1"]);
 });
 
 test("one that comes while the picture is taken: that picture is thrown away", async (t) => {

@@ -9,7 +9,7 @@ import { isDeepStrictEqual } from "node:util";
 import { plural } from "@maison/shared";
 import { decodePng, encodePng } from "../imgdiff.js";
 import { spawnProgram } from "../tools.js";
-import { aim, compose, type Box, type Screen } from "./desk.js";
+import { aim, compose, type Part, type Screen } from "./desk.js";
 
 export interface Desk {
   /**
@@ -17,8 +17,10 @@ export interface Desk {
    * ended. 0: no app yet. idleSec: since a person last used the mouse or keyboard; undefined when that can't be told.
    */
   look(root: number): Promise<Screen & { idleSec?: number; locked: boolean; alive: boolean }>;
-  /** A picture of this part of the screen, as a PNG file. */
-  shoot(box: Box, file: string): Promise<void>;
+  /** A picture of this window, or of the part of it that is on the screen, as a PNG file. */
+  shoot(part: Part, file: string): Promise<void>;
+  /** Brings a window of the app to the front, as far as the system lets it. */
+  raise(id: string): Promise<void>;
   /** Ends the app, with everything it started. */
   end(root: number): Promise<void>;
   close(): void;
@@ -155,19 +157,26 @@ export class OpenApp {
   private async look(title?: string): Promise<Shown | string> {
     const until = Date.now() + this.limits.coverMs;
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "maison-app-"));
+    let raised = false;
     try {
       for (;;) {
         const s = await this.o.desk.look(this.root);
         const gone = this.over ?? this.whyOver(s);
         if (gone) return (await this.close(gone), gone);
         const a = aim(s, title);
+        if (a.raise && !raised) {
+          raised = true;
+          await this.o.desk.raise(a.raise);
+          await sleep(100); // (until it's drawn there)
+          continue;
+        }
         let why = "why" in a ? a.why : undefined;
         if (!("why" in a)) {
           const parts = [];
-          for (const [i, box] of a.parts.entries()) {
+          for (const [i, part] of a.parts.entries()) {
             const file = path.join(dir, `${i}.png`);
-            await this.o.desk.shoot(box, file);
-            parts.push({ box, image: decodePng(fs.readFileSync(file)) });
+            await this.o.desk.shoot(part, file);
+            parts.push({ box: part, image: decodePng(fs.readFileSync(file)) });
           }
           // Something may have come in front meanwhile. Only a picture with the same windows before and after counts.
           const after = await this.o.desk.look(this.root);

@@ -12,13 +12,13 @@ const at = (windows, title, screens = [SCREEN]) => aim({ windows, screens }, tit
 const box = (x, y, w, h) => ({ x, y, w, h });
 
 test("the app's front window is the picture, and its other windows are named", () => {
-  assert.deepEqual(at([win("Save as", 300, 200, 400, 300), win("Game", 100, 100, 800, 600)]), { box: box(300, 200, 400, 300), parts: [box(300, 200, 400, 300)], title: "Save as", others: ["Game"] });
+  assert.deepEqual(at([win("Save as", 300, 200, 400, 300), win("Game", 100, 100, 800, 600)]), { box: box(300, 200, 400, 300), parts: [{ id: "Save as", ...box(300, 200, 400, 300) }], title: "Save as", others: ["Game"] });
 });
 
 test("an open menu that reaches past the window belongs to the picture, front to back", () => {
   const a = at([popup(850, 120, 200, 300), win("Game", 100, 100, 800, 600)]);
   assert.deepEqual(a.box, box(100, 100, 950, 600));
-  assert.deepEqual(a.parts, [box(850, 120, 200, 300), box(100, 100, 800, 600)]);
+  assert.deepEqual(a.parts, [{ id: "", ...box(850, 120, 200, 300) }, { id: "Game", ...box(100, 100, 800, 600) }]);
 });
 
 test("a window is chosen by its title: the whole title first, then a part of it", () => {
@@ -28,8 +28,15 @@ test("a window is chosen by its title: the whole title first, then a part of it"
   assert.deepEqual(at(windows, "Options"), { why: 'the app has no window titled "Options"; it has "Save as copy", "Save as", "Game"' });
 });
 
+test("a chosen window behind another one of the app's has to come to the front", () => {
+  const windows = [win("Save as", 300, 200, 400, 300), win("Game", 100, 100, 800, 600)];
+  assert.equal(at(windows, "Game").raise, "Game");
+  assert.equal(at(windows).raise, undefined);
+  assert.equal(at([win("Tools", 1000, 100, 200, 600), windows[1]], "Game").raise, undefined, "beside it");
+});
+
 test("no picture while another program covers any part of it, and its title isn't given away", () => {
-  const covered = { why: "another program's window is in front of the app" };
+  const covered = { why: "another program's window is in front of the app", raise: "Game" };
   const game = win("Game", 100, 100, 800, 600);
   assert.deepEqual(at([other("Chat with Sam", 850, 650, 300, 200), game]), covered);
   assert.deepEqual(at([other("Chat with Sam", 950, 150, 50, 50), popup(850, 120, 200, 300), game]), covered, "over the menu, outside the window");

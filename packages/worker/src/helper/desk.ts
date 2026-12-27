@@ -8,8 +8,12 @@ export type Box = { x: number; y: number; w: number; h: number };
 export type Win = Box & { id: string; title: string; own: boolean; popup: boolean };
 /** The windows that can be seen, front to back. */
 export type Screen = { windows: Win[]; screens: Box[] };
-/** parts: the app's windows inside the box, front to back; only they are photographed. */
-export type Aim = { box: Box; parts: Box[]; title: string; others: string[] } | { why: string };
+export type Part = Box & { id: string };
+/**
+ * parts: the app's windows inside the box, front to back; only they are photographed. raise: this window is behind
+ * another one, so it has to come to the front first.
+ */
+export type Aim = { box: Box; parts: Part[]; title: string; others: string[]; raise?: string } | { why: string; raise?: string };
 
 const cut = (a: Box, b: Box): Box | undefined => {
   const x = Math.max(a.x, b.x);
@@ -39,9 +43,11 @@ export function aim(s: Screen, title?: string): Aim {
   const last = s.windows.indexOf(chosen);
   const shown = s.windows.slice(0, last + 1).flatMap((w, at) => (own.includes(w) && (w.popup || w === chosen) ? [{ at, w, part: cut(w, desk) }] : []));
   if (!shown.find((x) => x.w === chosen)!.part) return { why: "the app's window is outside the screen, or minimized" };
-  const parts = shown.flatMap((x) => (x.part ? [{ at: x.at, box: x.part }] : []));
-  if (s.windows.some((w, at) => !w.own && parts.some((p) => at < p.at && cut(w, p.box)))) return { why: "another program's window is in front of the app" };
-  return { box: around(parts.map((p) => p.box)), parts: parts.map((p) => p.box), title: chosen.title, others: framed.filter((w) => w !== chosen && w.title).map((w) => w.title) };
+  const parts = shown.flatMap((x) => (x.part ? [{ at: x.at, part: { ...x.part, id: x.w.id } }] : []));
+  if (s.windows.some((w, at) => !w.own && parts.some((p) => at < p.at && cut(w, p.part)))) return { why: "another program's window is in front of the app", raise: chosen.id };
+  const others = framed.filter((w) => w !== chosen);
+  const behind = others.some((w) => s.windows.indexOf(w) < last && cut(w, chosen));
+  return { box: around(parts.map((p) => p.part)), parts: parts.map((p) => p.part), title: chosen.title, others: others.flatMap((w) => w.title || []), ...(behind ? { raise: chosen.id } : {}) };
 }
 
 /** The longer side of the picture that an agent is shown. */
