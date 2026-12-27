@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
 import { AgentNameSchema } from "./agents.js";
+import { AppResult } from "./app-steps.js";
 import { readConfigFile, FormatError, FORMAT_VERSION } from "./format.js";
 
 const urlLike = z.string().regex(/^[a-z][a-z0-9+.-]*:\/\//i, "a URL such as http://host:7878");
@@ -96,13 +97,17 @@ export const HelperConfigFile = z.object({
         },
         "Start a program as this user, wait for its window and take a picture of it, for screenshots compared across machines. Only programs inside `folders` (or, with `sent`, sent with a job); each is stopped after its picture",
       ),
+      apps: Feature(
+        { sent: z.boolean().optional().describe("Also open programs sent with a job, or kept by an earlier one (anyone who may submit jobs could then run a program as this user). Off by default: only programs inside `folders`") },
+        "Let agents open a program as this user, keep it open and take pictures of its windows, while nobody is using the machine. Only while the coordinator requires keys and this helper has checked who it is",
+      ),
     })
     .strict()
     .optional(),
 });
 export type HelperConfigFile = z.infer<typeof HelperConfigFile>;
 
-export const HELPER_FEATURES = ["services", "workerMode", "agentSessions", "agentStart", "screenshots"] as const;
+export const HELPER_FEATURES = ["services", "workerMode", "agentSessions", "agentStart", "screenshots", "apps"] as const;
 export type HelperFeatureName = (typeof HELPER_FEATURES)[number];
 
 export function helperJsonSchema(): unknown {
@@ -175,9 +180,9 @@ export const HelperFeatureView = z.object({
   folders: z.array(z.string()).optional(),
   /** services: the names the coordinator may start or stop */
   items: z.array(z.string()).optional(),
-  /** screenshots: whether pictures can be taken there (found out without a window), and how. */
+  /** screenshots, apps: whether pictures can be taken there (found out without a window), and how. */
   probe: z.object({ ok: z.boolean(), detail: z.string().max(500), how: z.string().max(100).optional(), at: z.number() }).optional(),
-  /** screenshots: programs sent with a job may run (helper.json features.screenshots.sent). */
+  /** screenshots, apps: programs sent with a job may run (`sent` in helper.json). */
   sent: z.boolean().optional(),
 });
 export type HelperFeatureView = z.infer<typeof HelperFeatureView>;
@@ -287,6 +292,8 @@ export const H2C = z.discriminatedUnion("type", [
   z.object({ type: z.literal("sessions"), sessions: z.array(AgentSession).max(500) }),
   z.object({ type: z.literal("msession"), session: MSessionState, events: z.array(MEvent).max(500) }),
   z.object({ type: z.literal("startable"), startable: StartableAgents }),
+  /** An open app isn't open any more, for a reason of its own: not after app.close. crash: when it ended by itself, whether that was badly. */
+  z.object({ type: z.literal("app"), jobId: z.string().max(40), ended: z.string().max(5000), crash: z.boolean().optional(), printed: z.string().max(4000).optional() }),
   z.object({
     type: z.literal("result"),
     id: z.string(),
@@ -300,6 +307,9 @@ export const H2C = z.discriminatedUnion("type", [
     /** msession.*: the session after the action; msession.diff: the diff. */
     msession: MSessionState.optional(),
     text: z.string().max(8_000_000).optional(),
+    /** app.open, app.steps. notNow: it didn't open because of the machine (someone is there), not because of the app. */
+    app: AppResult.optional(),
+    notNow: z.boolean().optional(),
   }),
 ]);
 export type H2C = z.infer<typeof H2C>;
@@ -310,12 +320,13 @@ export const C2H = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("request"),
     id: z.string(),
-    action: z.enum(["restart", "service.start", "service.stop", "service.status", "screenshot.take", "session.read", "msession.start", "msession.send", "msession.approve", "msession.stop", "msession.interrupt", "msession.diff", "msession.check"]),
+    action: z.enum(["restart", "service.start", "service.stop", "service.status", "screenshot.take", "app.open", "app.steps", "app.close", "session.read", "msession.start", "msession.send", "msession.approve", "msession.stop", "msession.interrupt", "msession.diff", "msession.check"]),
     /** A service's name; for session.read "agent/sessionId"; for msession.* the managed session's id. */
     name: z.string(),
     after: z.number().int().min(0).optional(),
     /** msession.check: look again for agents and projects. msession.start: what to start; msession.send: {text}; msession.approve: {approvalId, allow};
-     *  screenshot.take: {program, args, manifest?, settleMs} (the PNG comes back base64 in the result's text). */
+     *  screenshot.take: {program, args, manifest?, settleMs} (the PNG comes back base64 in the result's text).
+     *  app.*: the name is the job's id. app.open: {program, args, manifest?}; app.steps: {steps}; app.close: {why}. */
     body: z.record(z.string(), z.unknown()).optional(),
   }),
 ]);

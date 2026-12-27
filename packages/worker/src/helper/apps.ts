@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { plural } from "@maison/shared";
+import { plural, type AppPicture, type AppResult, type AppStep } from "@maison/shared";
 import { decodePng, encodePng } from "../imgdiff.js";
 import { spawnProgram } from "../tools.js";
 import { aim, compose, type Part, type Screen } from "./desk.js";
@@ -27,31 +27,18 @@ export interface Desk {
 }
 type Seen = Awaited<ReturnType<Desk["look"]>>;
 
-export type Step = { do: "look"; title?: string } | { do: "wait"; ms: number };
-export type Shown = { n: number; title: string; others: string[]; w: number; h: number };
 /** small: the picture that the agent is shown, w x h. */
-export type Picture = Shown & { full: Buffer; small: Buffer };
-/** why: a step couldn't be done; the app is still open. ended: it isn't any more. */
-export type StepsResult = { pictures: Shown[]; printed: string; why?: string; ended?: string };
+export type Picture = AppPicture & { full: Buffer; small: Buffer };
+/** It can't open because of the machine, not because of the app. */
+export class NotNow extends Error {}
 
 /** Nobody may have used the machine for this long before an app opens there. */
 const AWAY_SEC = 300;
 const PRINTED = 4000;
 const LIMITS = { windowMs: 60_000, settleMs: 1500, coverMs: 10_000, stepMs: 10 * 60_000, totalMs: 60 * 60_000, pollMs: 1000 };
-const MAX_WAIT_MS = 60_000;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const CANT_TELL = "this machine can't tell whether someone is using it";
 const minutes = (ms: number) => `${Math.max(1, Math.round(ms / 60_000))} ${plural("minute", Math.max(1, Math.round(ms / 60_000)))}`;
-
-export function parseStep(text: string): Step | { why: string } {
-  const t = text.trim();
-  const look = /^look(?:\s+"([^"]+)")?$/.exec(t);
-  if (look) return { do: "look", ...(look[1] ? { title: look[1] } : {}) };
-  const wait = /^wait\s+(\d{1,5})$/.exec(t);
-  if (wait && Number(wait[1]) <= MAX_WAIT_MS) return { do: "wait", ms: Number(wait[1]) };
-  const word = /^(click|double-click|right-click|drag|scroll|type|key|hold)\b/.exec(t)?.[1];
-  return { why: `${word ? `${word} isn't available: an open app can only be looked at` : `"${t.slice(0, 100)}" isn't a step`}. The steps are look, look "TITLE" and wait MS (at most ${MAX_WAIT_MS})` };
-}
 
 export type OpenOptions = {
   program: string;
@@ -59,10 +46,15 @@ export type OpenOptions = {
   /** The app's working folder; the program's own by default. */
   cwd?: string;
   desk: Desk;
+  /** Asked while it opens: why it isn't wanted any more. */
+  cancelled?: () => string | undefined;
   /** Gets each picture as soon as it's taken. */
   picture: (p: Picture) => Promise<void>;
-  /** Once, when the app isn't open any more. Not when it never opened: `open` says that. */
-  ended: (why: string) => void;
+  /**
+   * Once, when the app isn't open any more. Not when it never opened: `open` says that. crash: when it ended by itself,
+   * whether that was badly (not with exit code 0). printed: what it wrote since the last answer.
+   */
+  ended: (why: string, o: { crash?: boolean; printed: string }) => void;
   limits?: Partial<typeof LIMITS>;
 };
 
@@ -72,7 +64,13 @@ export class OpenApp {
   private readonly whenOver = new Promise<void>((r) => (this.isOver = r));
   private readonly limits: typeof LIMITS;
   private root = 0;
+  /** The first process has ended, and all that it printed is here. */
+  private spoken: Promise<void> = Promise.resolve();
   private exit: string | undefined;
+  private crash: boolean | undefined;
+  /** Why it ends is the machine: someone is there. */
+  private away = false;
+  private opened = false;
   private printed = "";
   private n = 0;
   private working: Promise<unknown> = Promise.resolve();
@@ -99,9 +97,9 @@ export class OpenApp {
 
   private async start() {
     const now = await this.o.desk.look(0);
-    if (now.locked) throw new Error("the screen is locked");
-    if (now.idleSec === undefined) throw new Error(CANT_TELL);
-    if (now.idleSec < AWAY_SEC) throw new Error(`${now.idleSec < 60 ? "someone is using this machine" : `someone used this machine ${minutes(Math.floor(now.idleSec / 60) * 60_000)} ago`}; an app opens after ${AWAY_SEC / 60} minutes without mouse or keyboard`);
+    if (now.locked) throw new NotNow("the screen is locked");
+    if (now.idleSec === undefined) throw new NotNow(CANT_TELL);
+    if (now.idleSec < AWAY_SEC) throw new NotNow(`${now.idleSec < 60 ? "someone is using this machine" : `someone used this machine ${minutes(Math.floor(now.idleSec / 60) * 60_000)} ago`}; an app opens after ${AWAY_SEC / 60} minutes without mouse or keyboard`);
     let p: ChildProcess;
     try {
       // A process group of its own, so that everything it starts ends with it.
@@ -114,12 +112,15 @@ export class OpenApp {
     p.on("exit", (code, signal) => (this.exit = signal ? `by ${signal}` : `with exit code ${code}`));
     for (const s of [p.stdout!, p.stderr!]) s.setEncoding("utf8").on("data", (d: string) => (this.printed = (this.printed + d).slice(-PRINTED)));
     this.root = p.pid!;
+    this.spoken = new Promise((r) => p.once("close", () => r()));
     const until = Date.now() + this.limits.windowMs;
     for (;;) {
-      const s = await this.o.desk.look(this.root);
-      if (!s.alive) await sleep(100); // (its last words are still on their way)
+      const s = await this.see();
       const why = this.whyOver(s);
-      if (why) throw new Error(s.alive ? why : `${why}, before it showed a window${this.printed.trim() ? `. It printed:\n${this.printed.trim()}` : ""}`);
+      if (why && this.away) throw new NotNow(why);
+      const cancelled = this.o.cancelled?.();
+      if (cancelled) throw new NotNow(cancelled);
+      if (why) throw new Error(`${why}, before it showed a window${this.printed.trim() ? `. It printed:\n${this.printed.trim()}` : ""}`);
       const a = aim(s);
       if (!("why" in a)) break;
       if (Date.now() > until) throw new Error(a.why);
@@ -127,16 +128,26 @@ export class OpenApp {
     }
     await sleep(this.limits.settleMs);
     const r = await this.look();
-    if (typeof r === "string") throw new Error(this.over ?? r);
+    if (typeof r === "string") throw new (this.away ? NotNow : Error)(this.over ?? r);
+    this.opened = true;
+  }
+
+  private async see(): Promise<Seen> {
+    const s = await this.o.desk.look(this.root);
+    if (!s.alive) await Promise.race([this.spoken, sleep(2000)]); // (its exit code and last words may come a moment later)
+    return s;
   }
 
   /** Why the app can't stay open, from what the desktop says. */
   private whyOver(s: Seen): string | undefined {
-    if (s.locked) return "the screen was locked";
-    if (s.idleSec === undefined) return CANT_TELL;
-    // It was longer than this when the app opened, and only a person starts it again.
-    if (s.idleSec < AWAY_SEC) return "someone is using this machine";
-    if (!s.alive) return `the app ended by itself${this.exit ? `, ${this.exit}` : ""}`;
+    // The time was longer than this when the app opened, and only a person starts it again.
+    const away = s.locked ? "the screen was locked" : s.idleSec === undefined ? CANT_TELL : s.idleSec < AWAY_SEC ? "someone is using this machine" : undefined;
+    this.away = !!away;
+    if (away) return away;
+    if (!s.alive) {
+      this.crash = !!this.exit && this.exit !== "with exit code 0";
+      return `the app ended by itself${this.exit ? `, ${this.exit}` : ""}`;
+    }
     return undefined;
   }
 
@@ -148,19 +159,19 @@ export class OpenApp {
       let why: string | undefined;
       if (now - this.since > this.limits.totalMs) why = `it was open for ${minutes(this.limits.totalMs)}, the longest an app stays open`;
       else if (!this.doing && now - this.lastStep > this.limits.stepMs) why = `no step came for ${minutes(this.limits.stepMs)}`;
-      else why = await this.o.desk.look(this.root).then((s) => this.whyOver(s), (e: Error) => e.message);
+      else why = await this.see().then((s) => this.whyOver(s), (e: Error) => e.message);
       if (why) await this.close(why);
     }
   }
 
   /** One picture, or why there is none. */
-  private async look(title?: string): Promise<Shown | string> {
+  private async look(title?: string): Promise<AppPicture | string> {
     const until = Date.now() + this.limits.coverMs;
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "maison-app-"));
     let raised = false;
     try {
       for (;;) {
-        const s = await this.o.desk.look(this.root);
+        const s = await this.see();
         const gone = this.over ?? this.whyOver(s);
         if (gone) return (await this.close(gone), gone);
         const a = aim(s, title);
@@ -179,13 +190,13 @@ export class OpenApp {
             parts.push({ box: part, image: decodePng(fs.readFileSync(file)) });
           }
           // Something may have come in front meanwhile. Only a picture with the same windows before and after counts.
-          const after = await this.o.desk.look(this.root);
+          const after = await this.see();
           const went = this.over ?? this.whyOver(after);
           if (went) return (await this.close(went), went);
           const b = aim(after, title);
           if (isDeepStrictEqual(a, b)) {
             const { full, small } = compose(a.box, parts);
-            const shown: Shown = { n: ++this.n, title: a.title, others: a.others, w: small.width, h: small.height };
+            const shown: AppPicture = { n: ++this.n, title: a.title.slice(0, 300), others: a.others.slice(0, 30).map((o) => o.slice(0, 300)), w: small.width, h: small.height };
             await this.o.picture({ ...shown, full: encodePng(full), small: encodePng(small) });
             return shown;
           }
@@ -200,12 +211,12 @@ export class OpenApp {
   }
 
   /** Does the steps in order; there is always a picture after the last one. */
-  steps(list: Step[]): Promise<StepsResult> {
+  steps(list: AppStep[]): Promise<AppResult> {
     this.doing++;
     const work = this.working.then(async () => {
-      const pictures: Shown[] = [];
+      const pictures: AppPicture[] = [];
       let why: string | undefined;
-      for (const s of list.at(-1)?.do === "look" ? list : [...list, { do: "look" } as Step]) {
+      for (const s of list.at(-1)?.do === "look" ? list : [...list, { do: "look" } as AppStep]) {
         if (this.over || why) break;
         if (s.do === "wait") {
           await Promise.race([sleep(s.ms), this.whenOver]);
@@ -240,6 +251,6 @@ export class OpenApp {
   async close(why: string): Promise<void> {
     if (this.over) return;
     const failed = await this.stop(why).catch((e: Error) => e.message);
-    this.o.ended(failed ? `${why}; it couldn't be closed: ${failed}` : why);
+    if (this.opened) this.o.ended(failed ? `${why}; it couldn't be closed: ${failed}` : why, { ...(this.crash === undefined ? {} : { crash: this.crash }), printed: this.printed });
   }
 }

@@ -30,5 +30,5 @@ export function buildInfo(): BuildInfo {
  * Optional protocol features, announced in `register` (worker) and `registered` (coordinator). A side only sends
  * a message type the other declared; workers from before feature negotiation declare nothing.
  */
-export const WORKER_FEATURES = ["jobAck", "finishedJobs", "rebench", "unknownTypesIgnored", "jobProgress", "artifacts", "shards", "plugins", "repoPlugins", "stages", "settings", "secrets", "shardVars", "shardEach", "testShards", "helperTools", "guestLoad", "rescan", "testNames"] as const;
+export const WORKER_FEATURES = ["jobAck", "finishedJobs", "rebench", "unknownTypesIgnored", "jobProgress", "artifacts", "shards", "plugins", "repoPlugins", "stages", "settings", "secrets", "shardVars", "shardEach", "testShards", "helperTools", "guestLoad", "rescan", "testNames", "apps"] as const;
 export const COORDINATOR_FEATURES = ["jobAck", "finishedJobs", "rebench", "unknownTypesIgnored", "jobProgress", "settings", "logAck"] as const;

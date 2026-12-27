@@ -296,6 +296,29 @@
             }
           },
           "additionalProperties": false
+        },
+        "apps": {
+          "description": "Let agents open a program as this user, keep it open and take pictures of its windows, while nobody is using the machine. Only while the coordinator requires keys and this helper has checked who it is",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": false,
+              "description": "Off unless turned on here",
+              "type": "boolean"
+            },
+            "folders": {
+              "description": "The only folders this feature may read or start things in (none listed: no folder at all)",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "sent": {
+              "description": "Also open programs sent with a job, or kept by an earlier one (anyone who may submit jobs could then run a program as this user). Off by default: only programs inside `folders`",
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

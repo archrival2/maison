@@ -17,6 +17,7 @@ const ALLOWED = [
   ["packages/worker/src/helper/services.ts", 'process.kill(pid, hard ? "SIGKILL" : "SIGTERM");', "fallback for that service's pid, checked above"],
   ["packages/worker/src/helper/index.ts", 'process.kill(pid, "SIGTERM");', "the old helper's pid from its pid file"],
   ["packages/worker/src/helper/screenshots.ts", "else process.kill(-p.pid, \"SIGKILL\");", "the group of a program started detached for its screenshot, with everything it started"],
+  ["packages/worker/src/helper/desk-programs.ts", 'process.kill(-root, "SIGKILL");', "the group of an app started detached to stay open; apps.ts asks for it only with its pid"],
   ["packages/worker/src/own-programs.ts", "process.kill(-pid, signal);", "the group of a job started detached, its pid checked when it was noted; one written down is checked to be over 1"],
   ["packages/worker/src/own-programs.ts", "return process.kill(-pid, 0);", "signal 0: is anything of that group left"],
   ["packages/worker/src/agent-run.ts", 'child.kill("SIGTERM");', "the agent runner is copied alone into a job folder (node only, no @maison/shared); its own child, still running"],

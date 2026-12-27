@@ -303,6 +303,8 @@ export const JobSpec = z.object({
   secrets: z.record(z.string(), z.string()).optional(),
   /** Run sandboxed: the hosts it may reach through the worker's egress proxy. */
   sandbox: z.object({ allowHosts: z.array(z.string()).max(200) }).optional(),
+  /** type "app": the machine's helper keeps an app open; the worker holds the job for as long as it is. */
+  app: z.boolean().optional(),
   /** type "agent": which agent, what to do, and its limits. */
   agent: z
     .object({

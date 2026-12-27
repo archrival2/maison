@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import type { WebSocket } from "ws";
-import { ago, buildInfo, C2H, H2C, HELPER_PROTOCOL, helperName, type ToolInstall, type AgentSession, type HelperFeatureView, type HelperServiceState, type MEvent, type MSessionState, type SessionMessage } from "@maison/shared";
+import { ago, buildInfo, type AppResult, C2H, H2C, HELPER_PROTOCOL, helperName, type ToolInstall, type AgentSession, type HelperFeatureView, type HelperServiceState, type MEvent, type MSessionState, type SessionMessage } from "@maison/shared";
 import { log } from "./log.js";
 import { seesMessages, type Actor } from "./msessions.js";
 
@@ -35,7 +35,7 @@ export interface LiveHelper {
 }
 
 type Pending = { resolve: (r: HelperResult) => void; timer: NodeJS.Timeout; ws: WebSocket };
-export type HelperResult = { ok: boolean; error?: string; service?: HelperServiceState; messages?: SessionMessage[]; next?: number; session?: AgentSession; msession?: MSessionState; text?: string };
+export type HelperResult = { ok: boolean; error?: string; service?: HelperServiceState; messages?: SessionMessage[]; next?: number; session?: AgentSession; msession?: MSessionState; text?: string; app?: AppResult; notNow?: boolean };
 export type MSessionAction = "msession.start" | "msession.send" | "msession.approve" | "msession.stop" | "msession.interrupt" | "msession.diff" | "msession.check";
 export type SessionRow = AgentSession & { machine: string; helperId: string; user: string };
 
@@ -52,6 +52,9 @@ export class Helpers {
   requireAuth = true;
   /** A managed session's news from its helper. */
   onMsession?: (machine: string, s: MSessionState, events: MEvent[], helperId?: string) => void;
+  /** An open app that isn't any more; a helper that went away. */
+  onApp?: (machine: string, helperId: string, m: H2C & { type: "app" }) => void;
+  onGone?: (machine: string, helperId: string, why: string) => void;
   /** A helper connected: the managed sessions it has. */
   onMsessions?: (machine: string, helperId: string, ids: string[]) => void;
 
@@ -141,6 +144,8 @@ export class Helpers {
         this.onMsession?.(h.machine, msg.session, msg.events, h.helperId);
       } else if (msg.type === "startable") {
         h.startable = msg.startable;
+      } else if (msg.type === "app") {
+        this.onApp?.(h.machine, h.helperId, msg);
       } else if (msg.type === "services") {
         h.services = msg.services.slice(0, 64);
         this.onChange?.(h.machine);
@@ -153,7 +158,7 @@ export class Helpers {
         this.pending.delete(msg.id);
         clearTimeout(p.timer);
         if (msg.service) h.services = [...h.services.filter((s) => s.name !== msg.service!.name), msg.service];
-        p.resolve({ ok: msg.ok, error: msg.error, service: msg.service, messages: msg.messages, next: msg.next, session: msg.session, msession: msg.msession, text: msg.text });
+        p.resolve({ ok: msg.ok, error: msg.error, service: msg.service, messages: msg.messages, next: msg.next, session: msg.session, msession: msg.msession, text: msg.text, app: msg.app, notNow: msg.notNow });
       }
     };
     ws.on("close", (code, reason) => {
@@ -170,6 +175,7 @@ export class Helpers {
       this.live.delete(id!);
       this.gone.set(h.machine, { helperId: h.helperId, machine: h.machine, at: Date.now(), why });
       log.info(`helper ${h.helperId} on ${h.machine}: ${why}`);
+      this.onGone?.(h.machine, h.helperId, why);
       this.onChange?.(h.machine);
     });
     ws.on("error", (e) => log.warn(`helper socket ${id ?? address}: ${e.message}`));
@@ -229,7 +235,7 @@ export class Helpers {
    * A tool the helper on `machine` provides (tool definitions with `helper`), as an install: while the helper is
    * connected, has the feature on and its self-test passed. Otherwise why not.
    */
-  toolFor(machine: string, tool: string, feature: "screenshots", o: { sent?: boolean } = {}): ToolInstall | { why: string } {
+  toolFor(machine: string, tool: string, feature: "screenshots" | "apps", o: { sent?: boolean } = {}): ToolInstall | { why: string } {
     // No helper at all: said the same way for every machine, so a refusal names them together.
     if (!this.find(machine) && !this.gone.has(machine)) return { why: "no helper is running there (not installed, or stopped)" };
     const why = this.whyUnavailable(machine, feature);
@@ -237,8 +243,8 @@ export class Helpers {
     const h = this.find(machine)!;
     const f = h.features.find((x) => x.name === feature)!;
     if (!f.probe) return { why: `the helper on ${machine} hasn't tested ${feature} yet` };
-    if (!f.probe.ok) return { why: `the helper on ${machine} can't take ${feature}: ${f.probe.detail}` };
-    if (o.sent && !f.sent) return { why: `the helper on ${machine} runs only programs inside its folders (${(f.folders ?? []).join(", ") || "none listed"}), not ones sent with a job (features.${feature}.sent in its helper.json; while this coordinator asks no one for a key, also allowWithoutAuth)` };
+    if (!f.probe.ok) return { why: `the helper on ${machine} can't ${feature === "apps" ? "open" : "take"} ${feature}: ${f.probe.detail}` };
+    if (o.sent && !f.sent) return { why: `the helper on ${machine} runs only programs inside its folders (${(f.folders ?? []).join(", ") || "none listed"}), not ones sent with a job (features.${feature}.sent in its helper.json${feature === "apps" ? "" : "; while this coordinator asks no one for a key, also allowWithoutAuth"})` };
     return { tool, name: `${tool}@${h.helperId}`, path: `helper:${feature}`, version: h.version, fingerprint: `${h.version}+${f.probe.how ?? h.os}`, caps: { [feature]: { ok: true, detail: f.probe.detail.slice(0, 300) } } };
   }
 
@@ -249,6 +255,11 @@ export class Helpers {
     const f = this.find(machine)!.features.find((x) => x.name === "screenshots");
     if (body.manifest && !f?.sent) return Promise.resolve({ ok: false, error: `the helper on ${machine} runs only programs inside its folders (${(f?.folders ?? []).join(", ") || "none listed"}); programs sent with a job need features.screenshots.sent in its helper.json` });
     return this.send(machine, { action: "screenshot.take", name: body.program, body }, timeoutMs);
+  }
+
+  /** Ask the helper that has an app open, or is to open one. */
+  app(machine: string, action: "app.open" | "app.steps" | "app.close", jobId: string, body: Record<string, unknown>, timeoutMs: number, helperId?: string): Promise<HelperResult> {
+    return this.send(machine, { action, name: jobId, body }, timeoutMs, helperId);
   }
 
   /** Ask a helper to end, for its supervisor to start the version that is there now. */
@@ -268,7 +279,7 @@ export class Helpers {
     return [...this.live.values()].map((h) => ({ machine: h.machine, user: h.user, why: this.whyUnavailable(h.machine, "agentStart"), folders: h.features.find((f) => f.name === "agentStart")?.folders ?? [], startable: h.startable }));
   }
 
-  private send(machine: string, req: { action: "restart" | "service.start" | "service.stop" | "service.status" | "session.read" | "screenshot.take" | MSessionAction; name: string; after?: number; body?: Record<string, unknown> }, timeoutMs: number, helperId?: string): Promise<HelperResult> {
+  private send(machine: string, req: { action: "restart" | "service.start" | "service.stop" | "service.status" | "session.read" | "screenshot.take" | "app.open" | "app.steps" | "app.close" | MSessionAction; name: string; after?: number; body?: Record<string, unknown> }, timeoutMs: number, helperId?: string): Promise<HelperResult> {
     const h = this.find(machine, helperId)!;
     const id = "hr-" + crypto.randomBytes(5).toString("hex");
     return new Promise((resolve) => {

@@ -6,7 +6,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { tmpDir, waitFor, rmQuiet } from "../helpers.mjs";
 import { decodePng, encodePng } from "../../packages/worker/dist/imgdiff.js";
-import { OpenApp, parseStep } from "../../packages/worker/dist/helper/apps.js";
+import { OpenApp } from "../../packages/worker/dist/helper/apps.js";
+import { parseStep } from "../../packages/shared/dist/app-steps.js";
 
 const SCREENS = [{ x: 0, y: 0, w: 800, h: 600 }];
 const GAME = { id: "1", title: "Game", x: 10, y: 10, w: 60, h: 40, own: true, popup: false };

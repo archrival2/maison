@@ -51,6 +51,7 @@ import {
 import { askedCaps, buildKey, checkParams, usedCaps, evenSizes, ParamError, pieceSize, pluginTitle, resolveOn, stagePlugin, usesGpu as pluginUsesGpu, type PluginSpec, type Resolved } from "./plugins.js";
 import { Stages, bestPieces } from "./stages.js";
 import { AgentFlows } from "./flows.js";
+import { Apps } from "./apps.js";
 import { Bisects } from "./bisect.js";
 import { TestSplits } from "./testsplit.js";
 import { TestHistory } from "./testhistory.js";
@@ -140,6 +141,7 @@ export interface SubmitParams {
   /** An all-OS run whose systems must write the same files. */
   same?: Job["same"];
   bisect?: Job["bisect"];
+  app?: Job["app"];
   /** Run in a fresh checkout and keep it a day if the job fails. */
   keepOnFailure?: boolean;
   /** This job's piece of a sharded group. */
@@ -248,7 +250,7 @@ function hasVersion(job: Pick<EligibleJob, "type" | "command" | "requirements">,
   return !cap?.installs || cap.versions.length > 0 || (!!want && !!pickInstall(cap.installs, { want }));
 }
 
-type EligibleJob = Pick<Job, "type" | "action" | "command" | "requirements" | "artifacts" | "keepOnFailure"> & Partial<Pick<Job, "id" | "shard" | "plugin" | "source" | "args" | "bisect">>;
+type EligibleJob = Pick<Job, "type" | "action" | "command" | "requirements" | "artifacts" | "app" | "keepOnFailure"> & Partial<Pick<Job, "id" | "shard" | "plugin" | "source" | "args" | "bisect">>;
 
 /** Megabytes in words: "850 MB", "12.4 GB". */
 function gb(mb: number): string {
@@ -301,6 +303,7 @@ export class Coordinator {
   /** Per-repo bare repositories holding every pushed commit. */
   readonly store: RepoStore;
   readonly bisects: Bisects;
+  readonly apps: Apps;
   readonly testHistory: TestHistory;
   readonly bundlesDir: string;
   readonly artifacts: ArtifactStore;
@@ -406,6 +409,7 @@ export class Coordinator {
     this.testSplits = new TestSplits(this);
     this.flows = new AgentFlows(this);
     this.bisects = new Bisects(this);
+    this.apps = new Apps(this);
     this.defs = loadDefinitions(definitionDirs(opts.definitions));
     for (const pr of this.defs.problems) log.warn(`definitions: ${pr}`);
     fs.mkdirSync(this.bundlesDir, { recursive: true });
@@ -981,6 +985,7 @@ export class Coordinator {
     this.db.prepare(`DELETE FROM schedule_runs WHERE at < ?`).run(cutoff);
     this.testHistory.retention();
     this.bisects.forget();
+    this.apps.expire();
     if (n) log.info(`retention: deleted ${n} old jobs`);
   }
 
@@ -1265,8 +1270,8 @@ export class Coordinator {
     const now = Date.now();
     this.db
       .prepare(
-        `INSERT INTO jobs (id, repo_name, source_json, type, action, command, args_json, cwd, env_json, requirements_json, timeout_sec, clean, group_id, artifact_globs, same_json, bisect_json, keep_on_failure, shard_json, plugin_json, dup_of, origin, agent_json, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?)`,
+        `INSERT INTO jobs (id, repo_name, source_json, type, action, command, args_json, cwd, env_json, requirements_json, timeout_sec, clean, group_id, artifact_globs, same_json, bisect_json, app_json, keep_on_failure, shard_json, plugin_json, dup_of, origin, agent_json, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?)`,
       )
       .run(
         id,
@@ -1285,6 +1290,7 @@ export class Coordinator {
         p.artifacts?.length ? JSON.stringify(p.artifacts) : null,
         p.same ? JSON.stringify(p.same) : null,
         p.bisect ? JSON.stringify(p.bisect) : null,
+        p.app ? JSON.stringify(p.app) : null,
         p.keepOnFailure ? 1 : null,
         p.shard ? JSON.stringify(p.shard) : null,
         p.plugin ? JSON.stringify(p.plugin) : null,
@@ -1403,7 +1409,7 @@ export class Coordinator {
     const j = this.getJob(id);
     if (!j) return { ok: false, status: 404, message: "no such job" };
     if (j.status === "queued" || j.status === "running") return { ok: false, status: 409, message: "it is still running" };
-    if (j.groupId || j.shard || j.plugin || j.agent || j.dupOf) return { ok: false, status: 409, message: "this job is part of a group, a plugin or an agent run: start that again instead" };
+    if (j.groupId || j.shard || j.plugin || j.agent || j.app || j.dupOf) return { ok: false, status: 409, message: "this job is part of a group, a plugin or an agent run: start that again instead" };
     const job = this.submitJob({
       repoName: j.repoName,
       source: j.source,
@@ -1825,12 +1831,13 @@ export class Coordinator {
     this.logSeq.delete(id);
     this.held.delete(id);
     log.info(`job ${id} ${m.status} on ${r.worker_id ?? "-"} in ${Math.round(m.durationMs)}ms`);
+    if (r.app_json) this.apps.finished(id, m.summary.note ?? m.status);
     this.notify(id);
     this.changes.emit("finished", id);
     // After the verdict is stored and waiters are woken: an AI summary may follow; it never changes the result.
     // Not for plugin jobs: their failure patterns already say why, and the model servers share the GPUs the
     // pieces run on (a summary would load a model into the memory a render needs).
-    if (m.status === "failed" && r.type !== "plugin" && !r.bisect_json) this.queueAiSummary(id);
+    if (m.status === "failed" && r.type !== "plugin" && !r.bisect_json && !r.app_json) this.queueAiSummary(id);
   }
 
   // ---------------- AI failure summaries ----------------
@@ -2035,6 +2042,8 @@ export class Coordinator {
     this.flushPartial(jobId);
     // Cancelled, and its machine can't say so any more: it doesn't start again.
     if (this.cancelAsked.has(jobId)) return this.finish(jobId, { status: "cancelled", exitCode: null, durationMs: 0, summary: { failures: [], errors: [], steps: [], note: `cancelled; ${reason}` } });
+    // An app is for whoever asked for it just now: later nobody would be there to use it.
+    if (r.app_json) return this.finish(jobId, { status: "cancelled", exitCode: null, durationMs: 0, summary: { failures: [], errors: [], steps: [], note: `the app was closed: ${reason}` } });
     // Sent but never started (a coordinator killed before the worker had it): it didn't run, so it isn't an attempt.
     const unstarted = o.penalty !== false && r.status === "running" && !this.attemptStarted(jobId);
     if (unstarted) {
@@ -2223,6 +2232,11 @@ export class Coordinator {
     return !!job.id && this.holds.get(w.info.workerId) === job.id;
   }
 
+  /** A job that shows a program on its machine's screen, which only one can do at a time. */
+  usesDesktop(job?: Pick<Job, "plugin">): boolean {
+    return !!job?.plugin && !!this.defs.tools.get(this.pluginOf(job.plugin)?.tool ?? "")?.helper;
+  }
+
   /** Finished jobs of a worker whose files are still on their way, for an hour at most. */
   filesComing(workerId: string): boolean {
     return !!this.db
@@ -2323,6 +2337,7 @@ export class Coordinator {
   notNow(job: Job, w: LiveWorker): string | undefined {
     if (this.holds.has(w.info.workerId) && this.holds.get(w.info.workerId) !== job.id) return "updating (it takes jobs again in a moment)";
     if (w.info.placement === "paused") return "paused (no new jobs until it is set back to normal)";
+    if (this.usesDesktop(job) && this.apps.on(w.info.workerId)) return "an app is open there for pictures";
     const gpu = usesGpu(job);
     if (w.busy?.gpu && gpu) return `busy: ${w.busy.gpu}`;
     if (w.busy?.cpu && !gpu && (job.shard || job.plugin)) return `busy: ${w.busy.cpu}`;
@@ -2480,6 +2495,7 @@ export class Coordinator {
     if (job.plugin && !w.features.has("plugins")) return false;
     if ((job.plugin?.stage || job.plugin?.split === "time" || (job.plugin && this.pluginOf(job.plugin)?.split?.each)) && !w.features.has("stages")) return false;
     if (job.id && this.avoid.get(job.id)?.has(i.workerId)) return false;
+    if (job.app) return w.features.has("apps") && this.meetsRequirements(job, w, undefined);
     if (job.plugin) {
       if ("why" in this.resolveFor(job as Job, w)) return false;
       return this.meetsRequirements(job, w, undefined);
@@ -3398,6 +3414,7 @@ export class Coordinator {
       // Sandboxed, with its toolchain's (or plugin's) registries and its agent's provider reachable.
       ...(job.requirements?.sandbox ? { sandbox: { allowHosts: allowHosts(this.opts.sandbox, { network: (job.plugin ? this.pluginOf(job.plugin) : this.defs.adapters.get(job.type))?.network, agent: job.agent?.name }) } } : {}),
       ...(job.agent ? { agent: job.agent } : {}),
+      ...(job.app ? { app: true } : {}),
     };
     // Lowest slot index not taken by the worker's other running jobs (the dashboard draws one lane per slot).
     const taken = new Set(
@@ -3811,6 +3828,7 @@ export function groupState(c: Coordinator, jobs: Job[]): "running" | "passed" | 
   const groupId = jobs[0].groupId!;
   if (jobs[0].agent?.flow) return c.flows.state(groupId, jobs);
   if (jobs[0].bisect) return c.bisects.state(groupId);
+  if (jobs[0].app) return c.apps.state(jobs);
   const step = (j: Job) => !!(j.plugin?.stage || j.shard?.list);
   const pieces = jobs.filter((j) => !step(j));
   const st = [...(jobs.some((j) => j.shard || j.plugin?.stage) ? bestPieces(pieces) : pieces), ...jobs.filter(step)].map((j) => j.status);
@@ -3832,6 +3850,7 @@ export function groupView(c: Coordinator, groupId: string) {
 function viewOf(c: Coordinator, groupId: string, jobs: Job[]) {
   if (jobs[0].agent?.flow) return c.flows.view(groupId, jobs);
   if (jobs[0].bisect) return c.bisects.view(groupId, jobs);
+  if (jobs[0].app) return { ...c.apps.view(groupId, jobs), jobs: jobs.map((j) => jobView(c, j)) };
   if (jobs.some((j) => j.shard || j.plugin?.stage)) return shardGroupView(c, groupId, jobs);
   const views = jobs.map((j) => {
     const os = j.requirements?.os;

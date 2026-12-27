@@ -73,7 +73,7 @@ import { KeptResults, keptFile, keptLabel, keptOr, keyOf } from "@maison/shared/
 import { Redactor, definitionDirs, loadDefinitions, shortHash, shardLength, loadConfigFile, CONFIG_SCHEMA_VERSION, engineCandidates, gpuLoaded, hardwareShort, hardwareText, type ProbeResult, type ToolInstall, type WorkerConfigFile } from "@maison/shared";
 import { onTaskStop, serviceCommand } from "@maison/shared";
 import { serviceHandle } from "./service.js";
-import { helperShotHandle } from "./helpertool.js";
+import { appHandle, helperShotHandle } from "./helpertool.js";
 
 import { programCheck } from "@maison/shared/help";
 
@@ -1467,7 +1467,7 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
       const inst = viaHelper || tools.find((t) => t.path === job.plugin!.install.path && t.fingerprint === job.plugin!.install.fingerprint);
       if (!inst) throw new MachineError(`${job.plugin.install.name} (${job.plugin.install.path}) is not installed here any more`);
     }
-    if (job.source.kind === "none") {
+    if (job.source.kind === "none" || job.app) {
       checkout = path.join(jobDir, "work");
       fs.mkdirSync(checkout, { recursive: true });
     } else if (job.source.kind === "assets") {
@@ -1593,7 +1593,7 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
       if (stage === "join") joinAgain = (extra) => programArgs(exe, pluginArgs(plugin!, job, vars).flatMap((a, i, all) => (i === all.length - 1 ? [...extra, a] : [a]))).flat().map(q).join(" ");
       const shown = Object.entries(job.plugin.params).map(([k, v]) => `${k}=${v}`).join(" ");
       emit("system", `${plugin.name}${stage ? ` (${stage})` : ""} with ${job.plugin.install.name} (${exe})${shown ? `: ${shown}` : ""}`);
-    } else if (job.type === "agent") steps = []; // isolateJob plans the agent's steps
+    } else if (job.app || job.type === "agent") steps = []; // the helper opens the app; isolateJob plans the agent's steps
     else steps = planSteps(job, cwd, resultsDir, checkout!, { nodeReuse, adapters: defs.adapters, tools: caps.find((c) => c.type === job.type)?.tools, vars: { ...cacheVars(job.sandbox ? sandboxCache : paths.cache), ...toolAdapterVars(defs.adapters.get(job.type), tools), ...(job.sandbox && sbKind === "seatbelt" ? { seatbelt: true } : {}) } });
     if (job.sandbox || job.type === "agent") fs.mkdirSync(sandboxDir);
     iso = job.sandbox || job.type === "agent"
@@ -1661,7 +1661,16 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
       setImmediate(() => handle?.cancel(why));
     };
     if (job.same) sameBefore = noteFiles(keptRoots(), job.same);
-    const h = shotArgv
+    const h = job.app
+      ? appHandle({
+          leftSec: left,
+          outer: ac.signal,
+          ask: async (signal) => {
+            const r = await fetch(`${baseUrl}/api/jobs/${encodeURIComponent(job.jobId)}/app`, { method: "POST", signal, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), "content-type": "application/json" }, body: "{}" });
+            return r.status === 200 ? ((await r.json()) as { status?: "passed" | "failed" | "cancelled"; why?: string }) : {};
+          },
+        })
+      : shotArgv
       ? helperShotHandle({
           job,
           argv: shotArgv,

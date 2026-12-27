@@ -229,7 +229,7 @@ function lines(cmd: string, args: string[], done: () => void) {
   };
 }
 
-const out = (cmd: string, args: string[]) => new Promise<string>((ok, no) => execFile(cmd, args, { timeout: ANSWER_MS, maxBuffer: 16 << 20 }, (e, stdout, stderr) => (e ? no(new Error(`${path.basename(cmd)}: ${(stderr || e.message).trim().slice(0, 300)}`)) : ok(stdout))));
+const out = (cmd: string, args: string[]) => new Promise<string>((ok, no) => execFile(cmd, args, { timeout: ANSWER_MS, maxBuffer: 16 << 20, windowsHide: true }, (e, stdout, stderr) => (e ? no(new Error(`${path.basename(cmd)}: ${(stderr || e.message).trim().slice(0, 300)}`)) : ok(stdout))));
 
 /** macOS: the processes in the group that the app was started as, without ended ones that nobody has collected yet. */
 async function group(root: number): Promise<number[]> {
