@@ -154,6 +154,7 @@ The commands in this group:
 - [maison logs](#maison-logs): a job's output: its start and end, with the omitted lines counted
 - [maison artifacts](#maison-artifacts): download a job's kept files
 - [maison cancel](#maison-cancel): stop a job, or every job of a group
+- [maison bisect](#maison-bisect): find the commit that broke a test, a command or a build
 - [maison artifacts list](#maison-artifacts-list): the names and sizes of a job's kept files
 - [maison artifacts forget](#maison-artifacts-forget): delete a job's kept files now, before the 7 days are up
 
@@ -187,6 +188,56 @@ Exit codes:
 - 3: still running: the output ends with the command to keep waiting
 
 See also: `maison logs`, `maison cancel`.
+
+### maison bisect
+
+Find the commit that broke a test, a command or a build.
+
+```sh
+maison bisect ID [--good REF] [--test NAME]
+maison bisect --good REF (--test NAME | --command CMD) [--os OS]
+```
+
+Examples:
+
+```sh
+# from a failed job, back to where the pool last saw it pass
+maison bisect j-3f2a9c41d0
+# back to a commit you know worked
+maison bisect j-3f2a9c41d0 --good v1.2
+# this folder and a command: anything but 0 means broken
+maison bisect --good v1.2 --command "python check.py" --os linux
+```
+
+Options:
+
+- `--good REF`: a commit, tag or branch where it worked. The default is the newest one where the pool saw it pass.
+- `--test NAME`: the test, when several failed or no job is given
+- `--command CMD`: a command that fails when it's broken. It ends with 125 when a commit can't be tested.
+- `--os OS`: the system to test on, when it failed on several. One of: `macos`, `linux`, `windows`.
+- `--runs N`: run each commit N times, for a test that fails only now and then
+- `--wait SEC`: wait up to SEC seconds for it to finish. At a terminal it waits until the end, and Ctrl-C stops waiting. Elsewhere the default is 25, and the most is 50.
+- `--json`: print JSON instead of text. Its fields are stable.
+
+Advanced options:
+
+- `--type T`: the kind of project, such as node or dotnet. Without an ID it's worked out from the files.
+- `--action A`: build, test or run. The default is test.
+- `--arg A`: an argument for the build or test tool, as typed. Give it more than once.
+- `--cwd DIR`: the folder in the repository to run in
+- `--repo NAME`: the repository's name on the coordinator. The default is the folder's name.
+- `--timeout SEC`: cancel a run after SEC seconds
+
+Maison tests several commits at once, one on each machine of that system, and goes on when this computer is off. At the end it runs the commit it found and the one before it three more times each. Only the main line of history is searched: when a merge broke it, the output has the command that looks inside.
+
+Exit codes:
+
+- 0: the commit is found
+- 1: it fails, but no single commit is to blame: the output lists the commits left, or says that the result is unsteady
+- 2: it couldn't be done: it passes now, the good commit doesn't pass, no machine can run it, or it was cancelled
+- 3: still running: the output ends with the command to keep waiting
+
+See also: `maison run`, `maison job`, `maison cancel`, [how-to/find-the-commit.md](how-to/find-the-commit.md).
 
 ### maison logs
 

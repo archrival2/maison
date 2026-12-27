@@ -217,6 +217,44 @@ export const COMMANDS: CommandDef[] = [
     seeAlso: ["maison logs", "maison cancel"],
   },
   {
+    name: "bisect",
+    group: "Jobs",
+    summary: "find the commit that broke a test, a command or a build",
+    usage: ["maison bisect ID [--good REF] [--test NAME]", "maison bisect --good REF (--test NAME | --command CMD) [--os OS]"],
+    args: [0, 1, "a job or group ID"],
+    examples: [
+      ["maison bisect j-3f2a9c41d0", "from a failed job, back to where the pool last saw it pass"],
+      ["maison bisect j-3f2a9c41d0 --good v1.2", "back to a commit you know worked"],
+      ["maison bisect --good v1.2 --command \"python check.py\" --os linux", "this folder and a command: anything but 0 means broken"],
+    ],
+    options: [
+      { flag: "--good REF", desc: "a commit, tag or branch where it worked. The default is the newest one where the pool saw it pass." },
+      { flag: "--test NAME", desc: "the test, when several failed or no job is given" },
+      { flag: "--command CMD", desc: "a command that fails when it's broken. It ends with 125 when a commit can't be tested." },
+      { flag: "--os OS", desc: "the system to test on, when it failed on several", values: ["macos", "linux", "windows"] },
+      { flag: "--runs N", desc: "run each commit N times, for a test that fails only now and then" },
+      WAIT(`At a terminal it waits until the end, and Ctrl-C stops waiting. Elsewhere the default is ${DEFAULT_WAIT_SEC}, and the most is ${MAX_WAIT_SEC}.`),
+      JSON_OPT,
+      { flag: "--type T", desc: "the kind of project, such as node or dotnet. Without an ID it's worked out from the files.", advanced: true },
+      { flag: "--action A", desc: "build, test or run. The default is test.", advanced: true },
+      { flag: "--arg A", desc: "an argument for the build or test tool, as typed. Give it more than once.", advanced: true },
+      { flag: "--cwd DIR", desc: "the folder in the repository to run in", advanced: true },
+      { flag: "--repo NAME", desc: "the repository's name on the coordinator. The default is the folder's name.", advanced: true },
+      { flag: "--timeout SEC", desc: "cancel a run after SEC seconds", advanced: true },
+    ],
+    notes: [
+      "Maison tests several commits at once, one on each machine of that system, and goes on when this computer is off. At the end it runs the commit it found and the one before it three more times each. Only the main line of history is searched: when a merge broke it, the output has the command that looks inside.",
+    ],
+    exitCodes: [
+      [0, "the commit is found"],
+      [1, "it fails, but no single commit is to blame: the output lists the commits left, or says that the result is unsteady"],
+      [2, "it couldn't be done: it passes now, the good commit doesn't pass, no machine can run it, or it was cancelled"],
+      [3, "still running: the output ends with the command to keep waiting"],
+    ],
+    seeAlso: ["maison run", "maison job", "maison cancel"],
+    docs: "docs/how-to/find-the-commit.md",
+  },
+  {
     name: "logs",
     group: "Jobs",
     summary: "a job's output: its start and end, with the omitted lines counted",
@@ -1169,7 +1207,7 @@ for (const k of COMMANDS.filter((c) => c.name === "keys" || c.name.startsWith("k
 /** `maison` with no arguments: the groups, and the commands in each. The rest are in `maison help --all`. */
 export const OVERVIEW: [Group, string[]][] = [
   ["Start here", ["login", "run", "workers", "setup"]],
-  ["Jobs", ["job", "logs", "artifacts", "cancel"]],
+  ["Jobs", ["job", "logs", "artifacts", "cancel", "bisect"]],
   ["Bigger work", ["plugin", "agent", "schedule"]],
   ["The pool", ["worker", "models", "discover"]],
   ["Setup and admin", ["doctor", "gpus", "config", "keys", "secrets", "dashboard", "indicator", "proxy", "completion", "update", "version"]],

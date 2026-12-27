@@ -6,7 +6,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { builtinAdapters, planAdapter } from "../../packages/worker/dist/adapters.js";
 import { jobEnv } from "../../packages/worker/dist/runner.js";
-import { FakeWorker, git, makeRepo, rmQuiet, startCoordinator, tmpDir, waitFor } from "../helpers.mjs";
+import { FakeWorker, git, makeRepo, rmQuiet, runCli, startCoordinator, tmpDir, waitFor, SLOW } from "../helpers.mjs";
+import { findBrowser, launchBrowser } from "../browser.mjs";
 
 const T = "Sim.Tests net10.0\tGame.PassRush.Sack_ends_play";
 const CAPS = [{ type: "dotnet", versions: ["10.0.100"], actions: ["build", "test"], tools: {} }, { type: "node", versions: ["24.0.0"], actions: ["test"], tools: {} }];
@@ -388,4 +389,109 @@ test("only the test's class, file or package runs, as a split run's piece would;
   assert.match(plan("node", node("node --test test/*.test.mjs"), ["test/a.test.mjs"]), / test\/a\.test\.mjs$/);
   assert.doesNotMatch(plan("node", node("jest"), ["test/a.test.mjs"]), /a\.test\.mjs/, "a runner Maison can't take apart runs everything");
   assert.equal(jobEnv("/c", { jobId: "j-1", type: "dotnet", action: "test", args: [], only: ["Ns.A"] }).TESTINGPLATFORM_EXITCODE_IGNORE, "8", "the other test projects are empty then");
+});
+
+test("maison bisect: anywhere with a job's id, a tag only this computer has, and the exit codes", async () => {
+  const p = await pool({ n: 8, rule: (i) => (i < 5 ? "passed" : "failed") });
+  const { c, repo, coord } = p;
+  const j = await p.job(c[8]);
+  const away = tmpDir("bm-away-");
+  const bisect = (args, cwd = away) => runCli(["bisect", ...args], { url: coord.url, cwd });
+  const found = await bisect([j, "--good", c[1].slice(0, 12), "--wait", "30"]);
+  assert.equal(found.code, 0, found.err);
+  assert.match(found.out.split("\n")[1], said(c[5], "Change 5"));
+  // The tag is made after the push: the pool never saw it.
+  repo.git("tag", "v0.9", c[2]);
+  const tagged = await bisect([j, "--good", "v0.9", "--wait", "30", "--json"], repo.dir);
+  assert.equal(tagged.code, 0, tagged.err);
+  const v = JSON.parse(tagged.out);
+  assert.deepEqual([v.verdict, v.exitCode, v.bisect.commits.length, v.bisect.commits[0].sha], ["passed", 0, 7, c[2]]);
+  const no = await bisect([j, "--good", "v0.8"], repo.dir);
+  assert.deepEqual([no.code, /v0\.8/.test(no.err)], [2, true], no.err);
+
+  p.rule = (i) => (i === 4 ? "nobuild" : i < 4 ? "passed" : "failed");
+  const listed = await bisect([j, "--good", c[1], "--wait", "30"]);
+  assert.equal(listed.code, 1, listed.out + listed.err);
+  assert.match(listed.out, /one of these 2 commits/);
+  p.rule = () => "passed";
+  const now = await bisect([j, "--good", c[1], "--wait", "30"]);
+  assert.equal(now.code, 2);
+  assert.match(now.out, /it passes now/);
+  p.rule = () => "hang";
+  const open = await bisect([j, "--good", c[1], "--wait", "0"]);
+  assert.equal(open.code, 3, open.err);
+  const id = /maison job (g-[0-9a-f]+) --wait \d+/.exec(open.out)[1];
+  assert.equal((await runCli(["cancel", id], { url: coord.url, cwd: away })).code, 0);
+  assert.equal((await runCli(["job", id], { url: coord.url, cwd: away })).code, 2, "cancelled");
+
+  for (const [args, why] of [[[j, "--test", "a", "--command", "b"], /--test or --command, not both/], [[j, "--runs", "0"], /--runs/], [["x-1"], /not a job/], [["--good", c[1]], /what to test/]]) {
+    const r = await bisect(args);
+    assert.deepEqual([r.code, why.test(r.err)], [2, true], r.err);
+  }
+  await p.close();
+});
+
+test("maison bisect in a folder: its files as they are, with a test or a command", async () => {
+  const p = await pool({ n: 4, files: { "package.json": JSON.stringify({ scripts: { test: "node --test" } }) }, rule: (i, job) => (i < 2 ? (job.command ? 0 : "passed") : job.command ? 1 : "failed") });
+  const { c, repo, coord } = p;
+  fs.writeFileSync(path.join(repo.dir, "new.txt"), "x");
+  const run = (...args) => runCli(["bisect", ...args, "--good", "HEAD~3", "--os", "windows", "--repo", "game", "--wait", "30"], { url: coord.url, cwd: repo.dir });
+  const byName = await run("--test", "Sack_ends_play");
+  assert.equal(byName.code, 0, byName.out + byName.err);
+  assert.match(byName.out.split("\n")[0], /: 4 commits from .* with your uncommitted changes \(failed\)/);
+  assert.match(byName.out.split("\n")[1], said(c[2], "Change 2"));
+  assert.equal(p.ran[0].job.type, "node", "worked out from the folder, as maison run does");
+  p.ran.length = 0;
+  const byCommand = await run("--command", "node check.mjs", "--type", "node", "--action", "test");
+  assert.equal(byCommand.code, 0, byCommand.out + byCommand.err);
+  assert.ok(p.ran.every((r) => r.job.command === "node check.mjs"));
+  await p.close();
+});
+
+test("its page gets the commits, each with its state and its jobs", async () => {
+  const p = await pool({ n: 6, rule: (i) => (i < 3 ? "passed" : "failed") });
+  const g = await p.ask({ job: await p.job(p.c[6]), good: p.c[0] });
+  await p.end(g.groupId);
+  const v = await (await fetch(`${p.coord.url}/api/groups/${g.groupId}?page=1`)).json();
+  assert.equal(v.page.kind, "bisect");
+  assert.match(v.text.split("\n")[1], said(p.c[3], "Change 3"));
+  assert.deepEqual([v.commits[3].state, v.commits[3].jobs.length, v.commits[3].subject], ["failed", 4, "Change 3"]);
+  await p.close();
+});
+
+test("the page: what was found, and each commit with its state and a link to its run", { timeout: 60_000 * SLOW, skip: findBrowser() ? false : "no Chrome, Edge or Chromium on this machine" }, async (t) => {
+  const p = await pool({ rule: (i) => (i === 12 ? "nobuild" : i < 14 ? "passed" : "failed") });
+  const { c } = p;
+  const b = await launchBrowser({ width: 1200, height: 900 });
+  t.after(async () => (await b.close(), await p.close()));
+  const shot = (n) => process.env.MAISON_TEST_SHOTS && b.screenshot(path.join(process.env.MAISON_TEST_SHOTS, `bisect-${n}.png`), { full: true });
+  const text = () => b.eval(`document.querySelector("main").innerText`);
+  const j = await p.job(c[24]);
+  p.rule = ((was) => (i, ...x) => (i > 1 && i < 24 ? "hang" : was(i, ...x)))(p.rule);
+  const g = await p.ask({ job: j, good: c[1] });
+  await waitFor(() => p.ran.length >= 4, { what: "the first round" });
+  await b.open(`${p.coord.url}/groups/${g.groupId}`);
+  await waitFor(async () => /Looking for what broke Game\.PassRush\.Sack_ends_play/.test(await text()), { timeoutMs: 20_000 * SLOW, what: "the page" });
+  assert.match(await text(), /23 commits on Windows, .* so far\./);
+  assert.match(await text(), /Running/);
+  await shot("running");
+  await fetch(`${p.coord.url}/api/groups/${g.groupId}/cancel`, { method: "POST" });
+  for (const r of p.ran.filter((x) => x.i > 1 && x.i < 24)) p.machines[r.on].send({ type: "job_done", jobId: r.job.jobId, durationMs: 5, status: "cancelled", exitCode: null, summary: { failures: [], errors: [], steps: [] } });
+
+  p.rule = (i) => (i === 12 ? "nobuild" : i < 14 ? "passed" : "failed");
+  const h = await p.ask({ job: j, good: c[1] });
+  await p.end(h.groupId);
+  await b.open(`${p.coord.url}/groups/${h.groupId}`);
+  await waitFor(async () => /Found what broke/.test(await text()), { timeoutMs: 20_000 * SLOW, what: "the result" });
+  const said = await text();
+  assert.match(said, new RegExp(`Broken by ${short(c[14])} "Change 14"`));
+  assert.match(said, new RegExp(`${short(c[14])}\\s+Change 14\\s+Failed, 4 runs`));
+  assert.match(said, /Not needed/);
+  assert.equal(await b.eval(`document.querySelectorAll(".pieces > a").length`), 24);
+  assert.match(await b.eval(`[...document.querySelectorAll(".pieces > a")].find((a) => a.innerText.includes("Change 14")).getAttribute("href")`), /^\/jobs\/j-/);
+  await shot("found");
+  await b.open(`${p.coord.url}/jobs`);
+  await waitFor(async () => /Which commit broke Game/.test(await text()), { timeoutMs: 20_000 * SLOW, what: "the list" });
+  assert.match(await text(), /Found\n/);
+  await shot("list");
 });

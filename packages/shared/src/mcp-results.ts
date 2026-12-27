@@ -215,6 +215,7 @@ export const MCP_OUTPUTS: Record<string, z.ZodObject<any>> = {
   submit_job: JobResult,
   delegate: JobResult,
   compete_fixes: JobResult,
+  bisect: JobResult,
   agent_pipeline: JobResult,
   run_plugin: JobResult,
   workers: WorkersResult,

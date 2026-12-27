@@ -1091,7 +1091,7 @@ export function startServer(c: Coordinator, cfg: CoordinatorConfig, opts: { tls?
         if (url.searchParams.get("page") !== "1") return json(res, 200, g);
         // The page asks every 2 seconds: of each piece only what it draws (static/split.js).
         const jobs = g.jobs.map((j) => ({ jobId: j.jobId, status: j.status, os: j.os, worker: j.worker, durationSec: j.durationSec, runningForSec: j.runningForSec, frames: j.frames, shard: j.shard && { index: j.shard.index, label: j.shard.label }, artifacts: j.artifacts && { status: j.artifacts.status } }));
-        return json(res, 200, { ...g, jobs, text: undefined, page: views.group(m[1]) });
+        return json(res, 200, { ...g, jobs, text: (g as { kind?: string }).kind === "bisect" ? g.text : undefined, page: views.group(m[1]) });
       }
 
       // The whole split job again, as it was asked for.

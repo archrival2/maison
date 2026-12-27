@@ -546,7 +546,7 @@ export class Bisects {
         : `  round ${s.rounds || 1}: ${count(hi - lo)} left in question`;
     // A long history: those that were tested, and those still in question.
     const shown = rows.length > 300 ? rows.filter((r, i) => r.jobs.length || (!s.end && i >= lo && i <= hi)).slice(0, 300) : rows;
-    return { groupId, kind: "bisect" as const, jobs: views, commits: shown, total: last, label: s.label, os: s.os, done: !!s.end, ...(s.end ? { headline: s.end.headline } : {}), text: [s.end ? head : `running: ${head}`, ...(s.end?.lines ?? [now])].join("\n").slice(0, 2000) };
+    return { groupId, kind: "bisect" as const, jobs: views, commits: shown, total: last, label: s.label, os: s.os, done: !!s.end, verdict: s.end?.state ?? "running", ...(s.end ? { headline: s.end.headline } : {}), text: [s.end ? head : `running: ${head}`, ...(s.end?.lines ?? [now])].join("\n").slice(0, 2000) };
   }
 
   /** With the jobs it is made of. */

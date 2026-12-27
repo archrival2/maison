@@ -10,7 +10,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { MAX_WAIT_SEC, DEFAULT_WAIT_SEC, buildInfo, MCP_TOOLS, MCP_OUTPUTS, JobResult, allows, instructionsFor, jobResult, msessionText, pluginsListText, pluginsResult, sessionResult, mcpOk as ok, mcpFail as fail, mcpNext as NEXT, mcpWait as wait } from "@maison/shared";
-import { MaisonError, api, apiTry, clientConfig, coordinatorList, coordinatorTool, pushDir, getArtifacts, groupOutcome, outcomeOf, runTask, uncommittedDiff, waitGroup, waitJob, type Hints } from "./core.js";
+import { MaisonError, api, apiTry, clientConfig, coordinatorList, coordinatorTool, bisectTask, pushDir, getArtifacts, groupOutcome, outcomeOf, runTask, uncommittedDiff, waitGroup, waitJob, type Hints } from "./core.js";
 import { pluginNamed, plugins, pluginsData, pluginTask, sentLine, type PluginInfo } from "./plugin.js";
 
 
@@ -161,6 +161,12 @@ export async function serveMcp() {
         const p = r.push;
         const note = `(pushed ${p.top} as ${p.repoName} @ ${p.headSha.slice(0, 12)}${p.dirty ? " with uncommitted changes" : ""}; ran ${r.task.type}/${r.task.action}, ${r.task.from}${a.path && !path.isAbsolute(a.path) ? `; "${a.path}" resolved against ${where.base}` : !a.path ? `; path defaulted to ${where.base}` : ""})`;
         return ok(`${r.text}\n${note}`, asResult(r.job));
+      }),
+    bisect: (a) =>
+      guard(async () => {
+        const { dir } = await resolveDir(a.path);
+        const r = await bisectTask({ dir, job: a.job, good: a.good, test: a.test, command: a.command, os: a.os, runs: a.runs, type: a.type, timeoutSec: a.timeout, waitSec: a.wait ?? DEFAULT_WAIT_SEC, hints: HINTS });
+        return ok(r.text, asResult(r.job));
       }),
     // An agent's task: the snapshot of path, the agent's verdict and findings or answer back.
     delegate: (a) =>
