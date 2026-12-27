@@ -1,7 +1,7 @@
 // An open app on the desktop: which of its windows are in a picture, and the picture made of them. Each window is
 // photographed by itself, so nothing of another program can be in it; where the app has no window (beside a menu that
 // reaches past it), the picture is black.
-import type { Image } from "../imgdiff.js";
+import { shrink, type Image } from "@maison/shared/png";
 
 export type Box = { x: number; y: number; w: number; h: number };
 /** One of the app's windows. popup: a menu, a list or a tooltip, not a window with a frame. */
@@ -39,27 +39,6 @@ const ANSWER_SIDE = 1400;
 export function answerSize(w: number, h: number): { w: number; h: number } {
   const by = Math.min(1, ANSWER_SIDE / Math.max(w, h));
   return { w: Math.max(1, Math.round(w * by)), h: Math.max(1, Math.round(h * by)) };
-}
-
-/** Each pixel is the average of the ones it stands for. */
-function shrink(img: Image, width: number, height: number): Image {
-  if (width === img.width && height === img.height) return img;
-  const rgba = Buffer.alloc(width * height * 4, 255);
-  for (let y = 0; y < height; y++) {
-    const y0 = Math.floor((y * img.height) / height);
-    const y1 = Math.max(y0 + 1, Math.floor(((y + 1) * img.height) / height));
-    for (let x = 0; x < width; x++) {
-      const x0 = Math.floor((x * img.width) / width);
-      const x1 = Math.max(x0 + 1, Math.floor(((x + 1) * img.width) / width));
-      let r = 0, g = 0, b = 0;
-      for (let v = y0; v < y1; v++)
-        for (let i = (v * img.width + x0) * 4, end = (v * img.width + x1) * 4; i < end; i += 4) (r += img.rgba[i]!), (g += img.rgba[i + 1]!), (b += img.rgba[i + 2]!);
-      const n = (y1 - y0) * (x1 - x0);
-      const o = (y * width + x) * 4;
-      (rgba[o] = Math.round(r / n)), (rgba[o + 1] = Math.round(g / n)), (rgba[o + 2] = Math.round(b / n));
-    }
-  }
-  return { width, height, rgba };
 }
 
 /** The parts' pictures (front to back) put together: in full, and as an agent is shown it. */
