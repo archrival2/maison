@@ -10,7 +10,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import { fourAtOnce, shardLabel, type JobStatus, type JobSummary } from "@maison/shared";
+import { fourAtOnce, shardLabel, skippedPath, type JobStatus, type JobSummary } from "@maison/shared";
 import { readArchive } from "./artifacts.js";
 import type { AssetEntry } from "./assets.js";
 import { artifactsView, jobView, type Coordinator, type SubmitParams } from "./core.js";
@@ -318,6 +318,7 @@ export class Stages {
     const by = new Map<string, AssetEntry>();
     for (const j of from)
       for (const f of await this.toAssets(j.id, "", true)) {
+        if (skippedPath(f.path)) continue; // never sent either: Blender's run.blend1 beside run.blend
         const same = by.get(f.path.toLowerCase());
         if (same && same.sha256 !== f.sha256) throw no(409, `several jobs of ${id} kept ${f.path}: give the j- ID of one`);
         by.set(f.path.toLowerCase(), same ?? f);

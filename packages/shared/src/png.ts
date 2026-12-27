@@ -6,10 +6,9 @@ import zlib from "node:zlib";
 export type Image = { width: number; height: number; rgba: Buffer };
 
 const SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const MAX_PIXELS = 200_000_000;
 
-/** Decode a PNG (any colour type, bit depths 1-16, not interlaced) to 8-bit RGBA. */
-export function decodePng(buf: Buffer): Image {
+/** Decode a PNG (any colour type, bit depths 1-16, not interlaced) to 8-bit RGBA. One of more than `most` pixels is refused. */
+export function decodePng(buf: Buffer, most = 200_000_000): Image {
   if (buf.length < 8 || !buf.subarray(0, 8).equals(SIG)) throw new Error("not a PNG file");
   let pos = 8;
   let width = 0;
@@ -38,14 +37,15 @@ export function decodePng(buf: Buffer): Image {
     else if (kind === "IEND") break;
   }
   if (!width || !height) throw new Error("the PNG has no size (no IHDR)");
-  if (width * height > MAX_PIXELS) throw new Error(`the PNG is too big to compare (${width}x${height})`);
+  if (width * height > most) throw new Error(`the PNG is too big (${width}x${height})`);
   if (interlace) throw new Error("interlaced PNGs are not supported");
   const channels = ({ 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 } as Record<number, number>)[type];
   if (!channels || ![1, 2, 4, 8, 16].includes(depth)) throw new Error(`unsupported PNG (colour type ${type}, ${depth} bits)`);
   if (type === 3 && !palette) throw new Error("the PNG has a palette colour type but no palette");
-  const raw = zlib.inflateSync(Buffer.concat(idat));
   const bpp = Math.max(1, (channels * depth) >> 3);
   const stride = Math.ceil((width * channels * depth) / 8);
+  // (Some programs write a little more than the picture. A file that unpacks to far more is refused.)
+  const raw = zlib.inflateSync(Buffer.concat(idat), { maxOutputLength: height * (stride + 1) + 65536 });
   if (raw.length < height * (stride + 1)) throw new Error("the PNG's image data is cut short");
   const px = Buffer.alloc(height * stride);
   for (let y = 0; y < height; y++) {

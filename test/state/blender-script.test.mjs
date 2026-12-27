@@ -41,6 +41,17 @@ y = = 2
 a = sys.argv[-1]
 sys.exit(int(a) if a.isdigit() else a)
 `,
+  "scripts/exists.py": `import os
+os.makedirs("data")
+`,
+  "scripts/moved.py": `import os
+os.chdir(os.environ["MAISON_OUT"])
+print("step 1 ", end="", flush=True)
+1 / 0
+`,
+  "scripts/reads.py": `import os
+print(sorted(os.listdir("data")), "blender-out" in os.listdir("."))
+`,
   "scripts/left.py": `open("data/new.npz", "w").write("x")
 `,
   "data/x.json": `{"pose": "carry"}`,
@@ -84,6 +95,11 @@ test("a script gets its arguments as typed, imports its neighbours, reads the fo
   assert.equal(s.code, 0, s.out);
   assert.equal(s.read("blend/run.blend"), "scene carry");
   assert.doesNotMatch(s.out, /not kept/);
+  // The folder for the results is sent too when the user names it: a script may read there what it then replaces.
+  const both = await runCli(["blender", "scripts/reads.py", "--inputs", ".", "--out", "data"], { url: p.co.url, home: p.home, cwd: p.work, merge: true });
+  assert.equal(both.code, 0, both.out);
+  const log = await runCli(["logs", p.co.c.listJobs(1)[0].id], { url: p.co.url, home: p.home, cwd: p.work, merge: true });
+  assert.match(log.out, /\['x\.json'\] False/);
   // Without a folder named, the results go to blender-out.
   const d = await runCli(["blender", "scripts/args.py"], { url: p.co.url, home: p.home, cwd: p.work, merge: true });
   assert.equal(d.code, 0, d.out);
@@ -103,8 +119,11 @@ test("a script that fails says where, once; one that leaves files elsewhere name
     assert.doesNotMatch(r.out, /run\.py|runpy/);
   };
   await fails("bad", [], /scripts\/lib\/cloth\.py:3: ValueError: no pose "q" in the file/);
-  // An error inside Python's own library: the script's line that led there.
+  // An error inside Python's own library, also in a part that has no file (<frozen os>): the script's line that led there.
+  await fails("exists", [], /scripts\/exists\.py:2: FileExistsError/);
   await fails("deep", [], /scripts\/deep\.py:2: .*JSONDecodeError/);
+  // From another folder, and after a line that hasn't ended.
+  await fails("moved", [], /^scripts\/moved\.py:4: ZeroDivisionError/m);
   await fails("syntax", [], /scripts\/syntax\.py:2: SyntaxError: invalid syntax/);
   await fails("exit", ["3"], /scripts\/exit\.py:3: the script ended with exit code 3/);
   await fails("exit", ["no such pose"], /scripts\/exit\.py:3: no such pose/);

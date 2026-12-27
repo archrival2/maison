@@ -5,6 +5,7 @@ import os, runpy, sys, traceback
 
 at = sys.argv.index("--") + 1
 script = os.path.abspath(sys.argv.pop(at))
+root = os.path.realpath(os.getcwd()) + os.sep  # now: the script may change folder
 sys.path.insert(0, os.path.dirname(script))
 sys.dont_write_bytecode = True
 for stream in (sys.stdout, sys.stderr):  # on Windows, a name in another alphabet would end the script
@@ -14,14 +15,14 @@ for stream in (sys.stdout, sys.stderr):  # on Windows, a name in another alphabe
 
 def fail(what, frames, code=1):
     """Says what went wrong and where: the last line that is in the files sent, not in Blender's own."""
-    root = os.path.realpath(os.getcwd()) + os.sep
     where = ""
     for name, line in frames:
         full = os.path.realpath(name)
-        if full.startswith(root):
+        if full.startswith(root) and os.path.isfile(full):  # (Python's own can be "<frozen os>".)
             where = "%s:%s: " % (full[len(root):].replace(os.sep, "/"), line)
     sys.stdout.flush()
-    print("MAISON_SCRIPT_ERROR %s%s" % (where, " ".join(what.split())), flush=True)
+    # On a line of its own, also after a line that the script hasn't ended.
+    print("\nMAISON_SCRIPT_ERROR %s%s" % (where, " ".join(what.split())), flush=True)
     sys.stderr.flush()
     os._exit(code)
 

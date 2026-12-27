@@ -489,6 +489,7 @@ export async function pluginTask(p: PluginParams): Promise<Outcome & { sent?: Se
   const links: string[] = [];
   p.files = p.files && expandFiles(p.files, (l) => links.push(l));
   const fileParams = Object.entries(p.params).filter(([k]) => def.params[k]?.type === "file");
+  const start = Date.now();
   const kept = p.from ? await keptBy(p.from, def, p) : undefined;
   if (!kept) for (const [k, v] of fileParams) if (!fs.existsSync(v) || !fs.statSync(v).isFile()) throw new MaisonError(`${k}: no such file ${v}`);
   for (const f of p.files ?? []) if (!fs.existsSync(f) || !fs.statSync(f).isFile()) throw new MaisonError(`no such file ${f}`);
@@ -531,7 +532,9 @@ export async function pluginTask(p: PluginParams): Promise<Outcome & { sent?: Se
     });
     if (!check.ok && (check.status === 409 || check.status === 422)) throw new MaisonError(`the coordinator refused it: ${check.error}`);
   }
-  const sent = root ? await sendAssets(root, [out], p.progress, only, { early: true, named: [...fileParams.map(([, v]) => rel(v)), ...(files ?? []), ...ptFiles.map(rel)] }) : undefined;
+  // Results that came back before aren't sent. But a script may read the folder that the user names for them.
+  const skip = def.ownFolder && p.out ? [] : [out];
+  const sent = root ? await sendAssets(root, skip, p.progress, only, { early: true, named: [...fileParams.map(([, v]) => rel(v)), ...(files ?? []), ...ptFiles.map(rel)] }) : undefined;
   if (sent && links.length) sent.links = links;
   const shards = p.frames ? { frames: p.frames } : p.items ? { items: p.items } : files ? { files } : undefined;
   const pluginSent = fromRepo ? await sendAssets(fromRepo.dir, [], p.progress, undefined, { hidden: true }) : undefined;
@@ -565,7 +568,7 @@ export async function pluginTask(p: PluginParams): Promise<Outcome & { sent?: Se
   const measuring = sub.data.stages?.some((s: any) => s.stage === "length") && !sub.data.jobs?.length;
   p.progress?.(`${sent ? `${sentLine(sent)}; ` : ""}${id}${measuring ? ": measuring the input first" : sub.data.jobs ? `: ${sub.data.jobs.length} pieces` : ""}${sub.data.note ? ` (${sub.data.note})` : ""}`);
   // Wait, a call at a time, printing progress when it changes.
-  const deadline = p.waitSec === undefined ? Infinity : Date.now() + p.waitSec * 1000;
+  const deadline = p.waitSec === undefined ? Infinity : (kept ? start : Date.now()) + p.waitSec * 1000; // (keptBy may have waited for the files.)
   let g = sub.data;
   const isGroup = !!sub.data.groupId;
   const finished = (x: any) => (isGroup ? x.done : ["passed", "failed", "error", "cancelled", "timeout"].includes(x.status));

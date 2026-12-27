@@ -71,6 +71,24 @@ test("a scene that a run kept is rendered, and nothing is sent", { timeout: 120_
   assert.match((await call("render", { scene: "blend/run.blend", from: run, frames: "1-2", wait: 40 })).text, /^passed/);
 });
 
+test("files that are never sent don't keep the others from a render, and waiting for a run's files is part of --wait", { timeout: 120_000 }, async (t) => {
+  const p = await pool(t);
+  // Blender leaves the earlier save of a scene beside it.
+  const run = await p.make(["blend/run.blend=two", "blend/run.blend1=one", "blend/node_modules/a.txt=x"], { keep: "blend/**" });
+  const r = await p.render("blend/run.blend", run);
+  assert.equal(r.code, 0, r.out);
+  assert.ok(r.text[0].startsWith(sha("two")));
+  const { stages } = p.co.c;
+  const real = stages.keptFiles.bind(stages);
+  stages.keptFiles = async (id) => (await new Promise((r) => setTimeout(r, 7000)), real(id));
+  const start = Date.now();
+  const slow = await p.cli(["render", "blend/run.blend", "--from", run, "--frames", "1-2000", "--out", path.join(p.dir, "slow"), "--wait", "7"]);
+  const took = Date.now() - start;
+  assert.equal(slow.code, 3, slow.out);
+  assert.ok(took < 12_500, `${took} ms`);
+  await p.cli(["cancel", /\bg-[0-9a-f]{10}\b/.exec(slow.out)[0]]);
+});
+
 test("the pieces of a split run each kept a scene: all are there, and two with one name are refused", { timeout: 120_000 }, async (t) => {
   const p = await pool(t);
   const both = await p.make(["blend/{n}.blend=scene-{n}", "blend/same.txt=x"], { more: ["--over", "n=a,b"] });

@@ -8,6 +8,8 @@ import { api, download, resultsOf, waitArtifacts, MaisonError } from "./core.js"
 /** What AI apps take: a longer side makes them shrink the picture, and more bytes make some refuse it. */
 const SIDE = 2000;
 const BYTES = 3.5 * 1048576;
+/** One larger than this is only named (8K has 33 million): in memory it takes 12 bytes a pixel. */
+const PIXELS = 64_000_000;
 const GAP = 8;
 /** The narrowest place, so that a label can be read under a tiny picture. */
 const NARROW = 120;
@@ -90,11 +92,17 @@ export function pickShots(names: string[], most: number): string[] {
   return Array.from({ length: most }, (_, i) => all[Math.round((i * (all.length - 1)) / (most - 1))]!);
 }
 
+/** Their names, with their folders when two are called the same: front/0001.png, back/0001.png. */
+function shortNames(names: string[]): string[] {
+  const short = names.map((n) => path.posix.basename(n));
+  return new Set(short).size === names.length ? short : names;
+}
+
 /** What each is called on the sheet: its frame number when that is all they differ in, else its name. */
 export function labels(names: string[]): string[] {
   const parts = names.map((n) => /^(.*?)(\d+)\.png$/i.exec(n));
   const frames = names.length > 1 && parts.every((m) => m && m[1] === parts[0]![1]);
-  return names.map((n, i) => (frames ? String(Number(parts[i]![2])) : path.posix.basename(n).replace(/\.png$/i, "")));
+  return shortNames(names).map((n, i) => (frames ? String(Number(parts[i]![2])) : n.replace(/\.png$/i, "")));
 }
 
 /** Transparent pixels over mid grey, and no larger than a sheet can show. */
@@ -141,7 +149,7 @@ export async function sheetOf(id: string, o: { compare?: string; until: number }
       if (Date.now() > o.until) throw new MaisonError(`not enough time for the picture: call job with ${id}`);
       const body = await buffer((await download(`/api/jobs/${job}/artifacts/file?path=${encodeURIComponent(file)}`)).body);
       try {
-        return ready(decodePng(body));
+        return ready(decodePng(body, PIXELS));
       } catch (e: any) {
         notes.push(`${file} can't be shown: ${e.message}`);
         return "can't be shown";
@@ -159,7 +167,7 @@ export async function sheetOf(id: string, o: { compare?: string; until: number }
       const old = before.get(name);
       shots.push([{ label: `${called[i]} before`, image: old ? await read(old, name) : `not in ${o.compare}` }, { label: `${called[i]} now`, image }]);
     }
-    const shown = `picture: ${names.length < now.size ? `${names.length} of ` : ""}${now.size} image${now.size === 1 ? "" : "s"} (${names.map((n) => path.posix.basename(n)).join(", ")})${before ? `, each below the one from ${o.compare}` : ""}`;
+    const shown = `picture: ${names.length < now.size ? `${names.length} of ` : ""}${now.size} image${now.size === 1 ? "" : "s"} (${shortNames(names).join(", ")})${before ? `, each below the one from ${o.compare}` : ""}`;
     if (!shots.length) return { text: ["no picture", ...notes].join("; ") };
     return { png: drawSheet(shots), text: [shown, ...notes].join("; ") };
   } catch (e: any) {

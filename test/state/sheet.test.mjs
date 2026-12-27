@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 import { drawSheet, labels, pickShots } from "../../packages/cli/dist/sheet.js";
 import { decodePng, encodePng } from "../../packages/shared/dist/png.js";
 import { ROOT, rmQuiet, runCli, startCoordinator, startRealWorker, stdioClient, tmpDir, waitFor } from "../helpers.mjs";
@@ -41,6 +42,7 @@ test("which frames are taken, in what order, and what they are called", () => {
   assert.deepEqual(labels(["o/frame_0001.png", "o/frame_0012.png"]), ["1", "12"]);
   assert.deepEqual(labels(["o/carry_front.png", "o/carry_20.png"]), ["carry_front", "carry_20"]);
   assert.deepEqual(labels(["pads_20.png"]), ["pads_20"]);
+  assert.deepEqual(labels(["o/front/0001.png", "o/back/0001.png"]), ["o/front/0001", "o/back/0001"]);
 });
 
 test("the sheet: every picture whole and in order, as large as fits, never enlarged", () => {
@@ -86,6 +88,23 @@ test("a sheet of noise is made small enough for an AI app, and an opaque PNG rea
   for (let i = 0; i < one.rgba.length; i += 4) if (one.rgba.readUIntBE(i, 3) !== back.rgba.readUIntBE(i, 3) || back.rgba[i + 3] !== 255) assert.fail(`pixel ${i / 4}`);
 });
 
+test("a small file that says it is a small picture, or a huge one, can't fill the memory", () => {
+  const png = encodePng({ width: 1, height: 1, rgba: Buffer.alloc(4) });
+  const at = png.indexOf("IDAT") - 4;
+  const data = zlib.deflateSync(Buffer.alloc(300 * 1048576));
+  const head = Buffer.alloc(8);
+  head.writeUInt32BE(data.length, 0);
+  head.write("IDAT", 4, "latin1");
+  const bomb = Buffer.concat([png.subarray(0, at), head, data, Buffer.alloc(4)]);
+  const before = process.memoryUsage().rss;
+  assert.throws(() => decodePng(bomb), /larger than/);
+  assert.ok(process.memoryUsage().rss - before < 100 * 1048576);
+  const wide = Buffer.from(png);
+  wide.writeUInt32BE(9000, 16);
+  wide.writeUInt32BE(9000, 20);
+  assert.throws(() => decodePng(wide, 64_000_000), /too big \(9000x9000\)/);
+});
+
 /** A pool with the stand-in Blender (real pictures, each frame of its own colour), and an agent's client. */
 async function pool(t) {
   const dir = tmpDir("bm-sheet-");
@@ -93,6 +112,12 @@ async function pool(t) {
   for (const blue of [10, 20]) fs.writeFileSync(path.join(dir, `s${blue}.blend`), JSON.stringify({ blue }));
   fs.writeFileSync(path.join(dir, "exr.py"), 'import os; open(os.path.join(os.environ["MAISON_OUT"], "a.exr"), "w").write("x")\n');
   fs.writeFileSync(path.join(dir, "bad.py"), 'import os; open(os.path.join(os.environ["MAISON_OUT"], "a.png"), "w").write("x")\n');
+  fs.writeFileSync(path.join(dir, "sides.py"), `import os, shutil
+for side in ("front", "back"):
+    os.makedirs(os.path.join(os.environ["MAISON_OUT"], side))
+    shutil.copy("one.png", os.path.join(os.environ["MAISON_OUT"], side, "0001.png"))
+`);
+  fs.writeFileSync(path.join(dir, "one.png"), encodePng(plain(200, 100, colour(1))));
   fs.writeFileSync(path.join(dir, "fails.py"), "raise ValueError()\n");
   const co = await startCoordinator();
   const w = startRealWorker(co.url, { workerId: "w", maxJobs: 2, env: { FAKE_BLENDER_PNG: "1" }, config: { tools: { blender: [{ path: blender }] }, findTools: false, jobEnv: { pass: ["FAKE_*"] } } });
@@ -149,6 +174,8 @@ test("without pictures to show, the answer is the text it always was", { timeout
   assert.match(p.text(exr), /^passed/);
   assert.equal(p.image(exr), undefined);
   assert.doesNotMatch(p.text(exr), /picture/);
+  const sides = await p.call("blender", { script: "sides.py", inputs: ".", wait: 45 });
+  assert.match(p.text(sides), /picture: 2 images \(back\/0001\.png, front\/0001\.png\)/);
   const bad = await p.call("blender", { script: "bad.py", wait: 45 });
   assert.match(p.text(bad), /^passed[^]*no picture; a\.png can't be shown: not a PNG file/);
   assert.equal(p.image(bad), undefined);

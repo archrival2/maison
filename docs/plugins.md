@@ -60,7 +60,8 @@ brushes and nodes that come with Blender don't have to be sent: each machine use
 `maison blender SCRIPT.py -- ARGS` runs a script in Blender on one machine, without a window and with Blender's factory
 settings. The script runs on the processor: no graphics card is reserved for it. It gets a copy of the files sent, so it
 may write among them, but only what it writes to the folder in `MAISON_OUT` comes back. An error fails the job with the
-script's file and line, and isn't tried on another machine.
+script's file and line, and isn't tried on another machine. The folder that `--out` names is sent too when it is among
+the files, so a script may read there what it then replaces.
 
 `maison render SCENE --from ID` renders a scene that a job or group kept. The files stay on the pool. `--from` works
 with each plugin that is given a file, except those that change it (`ownFolder`) and `maison ffmpeg`.

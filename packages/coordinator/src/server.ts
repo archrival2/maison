@@ -1132,7 +1132,7 @@ export function startServer(c: Coordinator, cfg: CoordinatorConfig, opts: { tls?
         return json(res, r.ok ? 200 : 404, r);
       }
 
-      if (p.startsWith("/api/assets/")) return await assetsRoute(req, res, p, who);
+      if (p.startsWith("/api/assets/")) return await assetsRoute(req, res, p, who, prof);
 
       m = p.match(/^\/api\/groups\/(g-[0-9a-f]+)$/);
       if (m && req.method === "GET") {
@@ -1426,7 +1426,7 @@ export function startServer(c: Coordinator, cfg: CoordinatorConfig, opts: { tls?
    *   POST /api/assets/manifests {from: "j-..." or "g-..."} -> {manifestId, files: [path]}  what a run kept
    *   GET  /api/assets/manifests/<id>
    */
-  async function assetsRoute(req: Req, res: Res, p: string, who?: Principal) {
+  async function assetsRoute(req: Req, res: Res, p: string, who: Principal | undefined, prof: Applied) {
     if (p === "/api/assets/missing" && req.method === "POST") {
       const b = JSON.parse(await readBody(req, 8 * 1024 * 1024));
       const hashes: string[] = Array.isArray(b.hashes) ? b.hashes.filter((h: unknown) => typeof h === "string" && SHA256.test(h)) : [];
@@ -1491,6 +1491,8 @@ export function startServer(c: Coordinator, cfg: CoordinatorConfig, opts: { tls?
         if (typeof b.from === "string") {
           // The answer names a run's files, and with them the job may do anything: what reading them needs.
           if (cfg.requireAuth && !Auth.ok(who, "read")) return json(res, 403, { error: `this key (${who?.name}) may not read what a run kept; it has: ${who?.scopes.join(", ")}` });
+          const why = profileRefuses(["list_artifacts", "fetch_artifacts"], prof);
+          if (why) return json(res, 403, { error: why });
           const files = await c.stages.keptFiles(b.from);
           const r = c.assets.putManifest(files, true);
           if (!r.id) return json(res, 409, { error: `the files that ${b.from} kept were just deleted; run it again` });
