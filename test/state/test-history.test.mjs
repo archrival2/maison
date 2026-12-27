@@ -207,8 +207,8 @@ test("the text under a failure: a job, a run on all systems, a split run, an AI 
   assert.ok(mine.includes("new: it passed") && !mine.includes("bisect"), mine);
   assert.ok(!formatVerdict(failedJob({ failures: [failure({ history: { state: "before", text: "failed before: on windows at b2c3d4e, 5 commits back" } })] })).includes("bisect"));
   // Several failures: which one. A name a shell would take apart is given without its arguments, or quoted.
-  const two = formatVerdict(failedJob({ failures: [failure(), failure({ name: 'Ns.C.Adds(x: "$1")' }), failure({ name: "adds two numbers" })] }));
-  for (const t of ["--test PassRushTests.Sack_ends_play\n", "--test Ns.C.Adds\n", '--test "adds two numbers"\n']) assert.ok(two.includes(`maison bisect j-3c4d5e6f7a ${t}`), two);
+  const two = formatVerdict(failedJob({ failures: [failure(), failure({ name: 'Ns.C.Adds(x: "$1")' }), failure({ name: "adds two numbers" }), failure({ name: "parse(null) throws" })] }));
+  for (const t of ['--test "parse(null) throws"\n', "--test PassRushTests.Sack_ends_play\n", "--test Ns.C.Adds\n", '--test "adds two numbers"\n']) assert.ok(two.includes(`maison bisect j-3c4d5e6f7a ${t}`), two);
   // The same failure on two systems: what each knows, and one way on.
   const both = formatGroup({ groupId: "g-1", jobs: [failedJob(), failedJob({ jobId: "j-linux", os: "linux", failures: [failure({ history: { ...NEW, text: "new: it passed on linux at a1b2c3d, 23 commits back" } })] })] });
   assert.equal(both.match(/new: it passed on/g).length, 2);

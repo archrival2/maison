@@ -421,7 +421,7 @@ export function parseTestOutput(raw: string[]): { tests?: TestCounts; first?: Te
   lines.forEach((l, i) => {
     const m = l.match(/^FAILED (\S+)(?: - (.*))?$/);
     if (m) {
-      if (!seen.has(m[1])) failures.push({ name: m[1], message: m[2] ? clip(m[2]) : undefined });
+      if (!seen.has(m[1])) failures.push({ name: m[1], id: testId("", m[1]), message: m[2] ? clip(m[2]) : undefined });
       seen.add(m[1]);
     }
   });

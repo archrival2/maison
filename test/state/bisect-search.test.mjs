@@ -2,7 +2,8 @@
 // its commit. Commit 0 is the good end, the last one the bad end.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answer, judge, nextCommits, testMatcher } from "../../packages/coordinator/dist/bisect-search.js";
+import { parseTestOutput } from "@maison/shared";
+import { answer, bareName, judge, nextCommits, testMatcher } from "../../packages/coordinator/dist/bisect-search.js";
 
 /** Search `count` commits where `is(i)` says what a run of commit i gives; returns the answer and how it was found. */
 function search(count, is, atOnce) {
@@ -67,6 +68,25 @@ test("an earlier commit can build the test's project for another .NET, or name t
   assert.equal(judge({ test: now }, run({ status: "failed", exitCode: 1, summary: names([now], [then]) })).is, "passed", "its own project counts where it's there");
 });
 
+test("a runner that names only the tests that failed (Jest, pytest's own output): the others passed", () => {
+  const is = (o) => judge({ test: "\tadds" }, run(o)).is;
+  const said = (total, failed, names) => ({ tests: { total, passed: total - failed, failed, skipped: 0 }, failures: names.map((n) => ({ name: n, id: `\t${n}` })), ...(names.length ? { outcomes: { from: "output", passed: [], failed: names.map((n) => `\t${n}`) } } : {}) });
+  assert.equal(is({ summary: said(3, 0, []) }), "passed");
+  assert.equal(is({ status: "failed", exitCode: 1, summary: said(3, 1, ["subtracts"]) }), "passed");
+  assert.equal(is({ status: "failed", exitCode: 1, summary: said(3, 1, ["adds"]) }), "failed");
+  assert.equal(is({ status: "failed", exitCode: 1, summary: said(30, 22, ["subtracts"]) }), "unknown", "not every failure has a name");
+  assert.equal(is({ summary: said(0, 0, []) }), "unknown");
+  assert.equal(parseTestOutput(["FAILED tests/test_a.py::test_x - assert 1 == 2", "=== 1 failed, 1 passed in 0.10s ==="]).failures[0].id, "\ttests/test_a.py::test_x");
+});
+
+test("what one run says about its commit, for a test run that failed without a failed test", () => {
+  const is = (o) => judge({ suite: true }, run(o)).is;
+  const tests = { total: 3, passed: 3, failed: 0, skipped: 0 };
+  assert.equal(is({ summary: { tests } }), "passed");
+  assert.equal(is({ status: "failed", exitCode: 3, summary: { tests } }), "failed", "a coverage limit, a crash at the end");
+  assert.deepEqual(judge({ suite: true }, run({ status: "failed", exitCode: 1, summary: { errors: ["no"] } })), { is: "unknown", why: "it doesn't build" });
+});
+
 test("what one run says about its commit, for a command, a build and a time limit", () => {
   const cmd = (o, want = { command: true }) => judge(want, run({ ...o, summary: { steps: [{ name: "command", exitCode: o.exitCode, durationMs: 1 }], ...o.summary } })).is;
   assert.equal(cmd({}), "passed");
@@ -90,6 +110,9 @@ test("a test named by hand: its shown name, its class and name, all cases of a t
   for (const want of ["Ns.PassRush.Sack", "PassRush.Sack", "Sack", A]) assert.ok(m(want, A), want);
   assert.ok(!m("Rush.Sack", A) && !m("Ns.PassRush", A) && !m("sack", A));
   assert.ok(m("PassRush.Adds", "x\tNs.PassRush.Adds(x: 1)") && m("Ns.PassRush.Adds(x: 1)", "x\tNs.PassRush.Adds(x: 1)") && !m("PassRush.Adds(x: 2)", "x\tNs.PassRush.Adds(x: 1)"));
+  // Only a method's argument list is taken off, not a "(" in a test's title.
+  assert.deepEqual(["x\tNs.A.Adds(x: 1)", "x\tNs.A.Adds<int>(s: \"a)b\")", "\ta.T.adds(int, int)[1]", "\tparse(null) throws", "\tparse(null)", "\tapi.parse(null) throws"].map(bareName), ["x\tNs.A.Adds", "x\tNs.A.Adds<int>", "\ta.T.adds", "\tparse(null) throws", "\tparse(null)", "\tapi.parse(null) throws"]);
+  assert.ok(!m("parse", "\tparse(null) throws") && m("parse(null) throws", "\tparse(null) throws"));
   assert.ok(m("adds two numbers", "\tadds two numbers") && m("TestUpper", "ex/a\tTestUpper/b"));
   // Several cases: one that failed makes it failed.
   assert.equal(judge({ test: "PassRush.Adds" }, run({ status: "failed", exitCode: 1, summary: names(["x\tNs.PassRush.Adds(x: 1)"], ["x\tNs.PassRush.Adds(x: 2)"]) })).is, "failed");

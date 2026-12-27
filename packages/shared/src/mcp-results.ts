@@ -32,6 +32,7 @@ export const JobResult = z.object({
   errors: z.array(z.string()).optional().describe("The first compiler or tool errors"),
   error: z.string().optional().describe("Why it couldn't run, for an error"),
   waitingBecause: z.string().optional().describe("Why a queued job is waiting"),
+  answer: z.string().optional().describe("For a search for the commit that broke something: what it found. passed then means that the commit was found, not that the tests pass"),
   jobs: z.array(GroupJob).optional().describe("A group's jobs"),
   next: z.string().optional().describe("What to call next, while it isn't over"),
 });
@@ -278,6 +279,7 @@ export function jobResult(v: any, next?: string): JobResult {
       task: str(v.task),
       tests: v.tests && typeof v.tests === "object" ? v.tests : undefined,
       error: v.same && v.same.state !== "passed" ? [v.same.head, ...v.same.lines.slice(0, 20)].join("\n").slice(0, 2000) : undefined,
+      answer: v.kind === "bisect" ? str(v.text) : undefined,
       jobs: jobs.map((j: any) => drop({ jobId: j.jobId, status: String(j.status), verdict: verdictOf(j.status), os: str(j.os), worker: str(j.worker) })),
       next: verdict === "running" || verdict === "queued" ? next : undefined,
     });

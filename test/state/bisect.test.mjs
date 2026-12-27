@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { builtinAdapters, planAdapter } from "../../packages/worker/dist/adapters.js";
+import { ApiError } from "../../packages/coordinator/dist/api.js";
 import { jobEnv } from "../../packages/worker/dist/runner.js";
 import { FakeWorker, git, makeRepo, rmQuiet, runCli, startCoordinator, tmpDir, waitFor, SLOW } from "../helpers.mjs";
 import { findBrowser, launchBrowser } from "../browser.mjs";
@@ -17,7 +18,7 @@ const short = (sha) => sha.slice(0, 7);
 /**
  * Commits c[0..n] and two windows machines and a linux one. `rule(i, job, machine)` is what happens at commit i
  * (Infinity: uncommitted changes): "passed", "failed", "nobuild", "none" (the test isn't there), "hang", "lost", or a
- * number, an exit code.
+ * number, an exit code. A list: the names that fail. An object: what the machine says.
  */
 async function pool({ n = 24, rule = (i) => (i < 14 ? "passed" : "failed"), files, make, features = {}, max = 1, home, repo = makeRepo(files), names = [T], coordinator = {} } = {}) {
   const coord = await startCoordinator({ home, ...coordinator });
@@ -36,9 +37,10 @@ async function pool({ n = 24, rule = (i) => (i < 14 ? "passed" : "failed"), file
     fw.send({ type: "job_started", jobId: job.jobId });
     if (r === "hang") return;
     if (r === "lost") return fw.ws.terminate();
+    if (r?.summary) return fw.send({ type: "job_done", jobId: job.jobId, durationMs: 5, exitCode: r.status === "passed" ? 0 : 1, ...r, summary: { failures: [], errors: [], steps: [{ name: job.command ? "command" : "test", exitCode: 1, durationMs: 5 }], ...r.summary } });
     const ids = job.command || r === "nobuild" || r === "none" ? [] : p.names;
-    const ok = r === "passed" || r === 0 || (r === "none" && !job.command);
-    const failed = r === "failed" ? ids : [];
+    const ok = r === "passed" || r === 0 || r?.length === 0 || (r === "none" && !job.command);
+    const failed = r === "failed" ? ids : Array.isArray(r) ? r : [];
     fw.send({
       type: "job_done", jobId: job.jobId, durationMs: 5, status: ok ? "passed" : "failed", exitCode: ok ? 0 : typeof r === "number" ? r : 1,
       summary: {
@@ -145,6 +147,12 @@ test("without a good commit: the last one where the pool saw it pass, or a quest
   assert.match(no.error, /no earlier run is known where it passed on windows: name a commit where it worked \(--good\)/);
   await p.job(c[5]);
   assert.match((await p.find({ job: j }))[0], new RegExp(`19 commits from ${short(c[5])} \\(passed\\)`));
+  // Not one where another case of the test failed.
+  const [A, B] = ["x\tNs.Sum.Adds(x: 1)", "x\tNs.Sum.Adds(x: 2)"];
+  p.names.splice(0, 1, A, B);
+  p.rule = (i) => [...(i < 14 ? [] : [A]), ...(i < 8 ? [] : [B])];
+  for (const i of [6, 10]) await p.job(c[i]);
+  assert.match((await p.find({ job: await p.job(c[24]) }))[0], new RegExp(`18 commits from ${short(c[6])} \\(passed\\)`));
   await p.close();
 });
 
@@ -251,6 +259,90 @@ test("which test, and which system: asked when a job had several", async () => {
   assert.ok(p.ran.every((r) => r.on === "linux-box"));
   p.rule = () => "passed";
   assert.match((await p.ask({ job: await p.job(c[6]), good: c[0] })).error, /passed: there is no failure to look into/);
+  await p.close();
+});
+
+test("a title with brackets is a test of its own, and one case of a test can be looked into alone", async () => {
+  const [N, X] = ["\tparse(null) throws", "\tparse(text) gives a tree"];
+  const p = await pool({ n: 10, names: [N, X], rule: (i) => [...(i < 8 ? [] : [N]), ...(i < 3 ? [] : [X])] });
+  const { c } = p;
+  const j = await p.job(c[10], { type: "node" });
+  assert.match((await p.ask({ job: j, good: c[0] })).error, /^2 tests failed in/);
+  const one = await p.find({ job: j, good: c[0], test: "parse(null) throws" });
+  assert.match(one[0], /^parse\(null\) throws on windows/);
+  assert.match(one[1], said(c[8], "Change 8"));
+
+  const [A, B] = ["x\tNs.Sum.Adds(x: 1)", "x\tNs.Sum.Adds(x: 2)"];
+  p.names.splice(0, 2, A, B);
+  p.rule = (i) => [...(i < 6 ? [] : [A]), ...(i < 3 ? [] : [B])];
+  const k = await p.job(c[10]);
+  assert.match((await p.find({ job: k, good: c[0] }))[1], said(c[3], "Change 3"), "any of its cases");
+  const alone = await p.find({ job: k, good: c[0], test: "Adds(x: 1)" });
+  assert.match(alone[0], /^Ns\.Sum\.Adds\(x: 1\) on windows/);
+  assert.match(alone[1], said(c[6], "Change 6"));
+  assert.deepEqual(p.ran.at(-1).only, ["Ns.Sum"]);
+  await p.close();
+});
+
+test("a test that behaves otherwise when only its class runs: the whole suite decides", async () => {
+  const p = await pool({ n: 8, rule: (i, job) => (job.only || i < 4 ? "passed" : "failed") });
+  const { c } = p;
+  const j = await p.job(c[8]);
+  assert.match((await p.find({ job: j, good: c[0] }))[1], said(c[4], "Change 4"), "alone it never fails");
+  p.rule = (i, job) => (job.only || i >= 4 ? "failed" : "passed");
+  assert.match((await p.find({ job: j, good: c[0] }))[1], said(c[4], "Change 4"), "alone it always fails");
+  assert.ok(!p.ran.at(-1).only);
+  await p.close();
+});
+
+test("a runner that names only failures, and a test run that fails without a failed test", async () => {
+  const tests = (failed) => ({ total: 3, passed: 3 - failed, failed, skipped: 0 });
+  const jest = (i) => (i < 4 ? { status: "passed", summary: { tests: tests(0) } } : { status: "failed", summary: { tests: tests(1), failures: [{ name: "adds", id: "\tadds" }], outcomes: { from: "output", passed: [], failed: ["\tadds"] } } });
+  const p = await pool({ n: 8, rule: jest });
+  const { c } = p;
+  const lines = await p.find({ job: await p.job(c[8], { type: "node" }), good: c[0] });
+  assert.match(lines[0], /^adds on windows/);
+  assert.match(lines[1], said(c[4], "Change 4"));
+
+  p.rule = (i) => (i === 3 ? "nobuild" : { status: i < 5 ? "passed" : "failed", summary: { tests: tests(0) } });
+  const run = await p.find({ job: await p.job(c[8]), good: c[0] });
+  assert.match(run[0], /^the dotnet test run on windows/);
+  assert.match(run[1], said(c[5], "Change 5"));
+  await p.close();
+});
+
+test("a command given for a failed job runs as given, without the job's own arguments", async () => {
+  const p = await pool({ n: 4, rule: (i, job) => (i < 2 ? (job.command ? 0 : "passed") : job.command ? 1 : "failed") });
+  const { c } = p;
+  const j = await p.job(c[4], { args: ["-c", "Release"], env: { SEED: "1" } });
+  assert.match((await p.find({ job: j, good: c[0], command: "python check.py" }))[1], said(c[2], "Change 2"));
+  assert.ok(p.ran.every((r) => r.job.args.length === 0 && r.job.env.SEED === "1"), JSON.stringify(p.ran.map((r) => r.job.args)));
+  await p.close();
+});
+
+test("runs that can't be queued any more end the search with the reason; a last check that can't run is said once", async () => {
+  const p = await pool({ n: 8, rule: (i) => (i < 4 ? "passed" : "failed") });
+  const { c, coord } = p;
+  const j = await p.job(c[8]);
+  const real = coord.c.submitJobs.bind(coord.c);
+  let calls = 0;
+  coord.c.submitJobs = (jobs) => {
+    if (calls++) throw new ApiError(403, "the secret KEY isn't there any more");
+    return real(jobs);
+  };
+  const g = await p.ask({ job: j, good: c[0] });
+  const v = await p.end(g.groupId);
+  assert.equal(v.verdict, "error");
+  assert.match(v.text, /\nit stopped: the secret KEY isn't there any more$/);
+  coord.c.submitJobs = real;
+
+  // Nothing may run the last check: not a loop, but an answer that says so.
+  const eligible = coord.c.eligible.bind(coord.c);
+  coord.c.eligible = (job, w) => !job.clean && eligible(job, w);
+  coord.c.bisects.free = () => undefined;
+  const lines = await p.find({ job: j, good: c[0] });
+  assert.match(lines[1], new RegExp(`^probably broken by ${short(c[4])}`));
+  assert.match(lines.at(-1), /in \d rounds?$/);
   await p.close();
 });
 

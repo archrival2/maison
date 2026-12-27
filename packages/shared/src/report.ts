@@ -60,10 +60,16 @@ type FailureLike = { name: string; message?: string; location?: string; history?
 /** How to find the commit that broke a test: a command, or a tool call. `test` only when the job had more than one. */
 export type BisectHint = (jobId: string, test?: string) => string;
 
+/**
+ * A test's name, or its id, without its arguments: "Sum.Adds(x: 1)" is one case of "Sum.Adds". Only behind a class's
+ * method, as .NET and Java write it: a title such as "parse(null) throws" is a name of its own.
+ */
+export const bareName = (name: string) => name.replace(/^((?:[^\t]*\t)?(?:[^\s.(]+\.)+[^\s(]+)\(.*\)(?:\[\d+\])?$/s, "$1");
+
 /** A test's name for a command line: a name that a shell would take apart goes without its arguments, or in quotes. */
 function testArg(name: string): string {
   const plain = /^[\w.:/+-]+$/;
-  const bare = name.replace(/\(.*$/s, "");
+  const bare = bareName(name);
   return plain.test(name) ? name : plain.test(bare) ? bare : `"${name.replace(/["\\$`]/g, "\\$&")}"`;
 }
 const bisectCommand: BisectHint = (id, test) => `find the commit: maison bisect ${id}${test ? ` --test ${testArg(test)}` : ""}`;

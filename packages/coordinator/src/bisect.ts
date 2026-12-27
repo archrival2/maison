@@ -101,7 +101,7 @@ export class Bisects {
     const pin = from?.job.requirements.workerId;
     const workerId = pin && c.workers.get(pin)?.info.placement === "on-request" ? pin : undefined;
     const base: SubmitInput = from
-      ? { type: from.job.type, action: from.job.action, command: input.command ?? from.job.command, args: from.job.args, cwd: from.job.cwd, env: from.job.env, requirements: { ...from.job.requirements, workerId, sdk: undefined } as SubmitInput["requirements"], timeoutSec: input.timeoutSec ?? from.job.timeoutSec }
+      ? { type: from.job.type, action: from.job.action, command: input.command ?? from.job.command, args: input.command ? [] : from.job.args, cwd: from.job.cwd, env: from.job.env, requirements: { ...from.job.requirements, workerId, sdk: undefined } as SubmitInput["requirements"], timeoutSec: input.timeoutSec ?? from.job.timeoutSec }
       : { type: input.type, action: input.action, command: input.command, args: input.args, cwd: input.cwd, env: input.env, requirements: input.requirements, timeoutSec: input.timeoutSec };
     const job = JSON.parse(JSON.stringify(o.narrow?.(base) ?? base)) as SubmitInput; // (without the undefined ones)
     const bundle = from ? undefined : input.bundleId ? c.getBundle(input.bundleId) : undefined;
@@ -121,7 +121,7 @@ export class Bisects {
     if (!good) throw new ApiError(400, `no earlier run is known where it passed on ${os}: name a commit where it worked (--good)`);
     const { commits, note } = this.between(repo, good, code, input.good);
 
-    const label = "test" in want ? named(want.test) : "command" in want ? `"${(job.command ?? "").split("\n")[0]!.slice(0, 100)}"` : `the ${job.type} build`;
+    const label = "test" in want ? named(want.test) : "command" in want ? `"${(job.command ?? "").split("\n")[0]!.slice(0, 100)}"` : `the ${job.type} ${"suite" in want ? "test run" : "build"}`;
     const s: State = {
       repo, input: job, ...(o.by ? { by: o.by } : {}), origin: o.origin, want, label, os,
       ...(from?.job.workerId ? { machine: from.job.workerId } : {}),
@@ -176,10 +176,15 @@ export class Bisects {
   private want(input: BisectInput, from?: ReturnType<Bisects["failedJob"]>): Want {
     const late = from?.job.status === "timeout" ? { timedOut: true } : {};
     if (input.command) return { command: true, ...late };
-    // All cases of a test with arguments: another of them may fail in an earlier commit.
-    if (from?.failure) return { test: bare(from.failure.id ?? from.failure.name), ...late };
+    // All cases of a test with arguments: another of them may fail in an earlier commit. Or the one that was named.
+    if (from?.failure) return { test: this.whole(from.failure.id ?? from.failure.name, input.test), ...late };
     if (input.test) return { test: input.test, ...late };
-    return from?.job.command ? { command: true, ...late } : { build: true, ...late };
+    if (from?.job.command) return { command: true, ...late };
+    return from?.job.summary?.tests?.total ? { suite: true, ...late } : { build: true, ...late };
+  }
+  /** The test without its arguments, unless `asked` has some. */
+  private whole(id: string, asked = ""): string {
+    return /\(.*\)(\[\d+\])?$/s.test(asked) ? id : bare(id);
   }
 
   private oneOs(os: string | undefined, job: SubmitInput): OsFamily {
@@ -230,7 +235,7 @@ export class Bisects {
   private unitsOf(s: State, commits: Commit[], location?: string): string[] | undefined {
     const unit = this.c.defs.adapters.get(s.input.type!)?.shard?.unit;
     if (!("test" in s.want) || !s.want.test.includes("\t") || s.input.command || s.input.action !== "test" || !unit || s.input.args?.some((a) => CHOOSES.test(a))) return undefined;
-    const [where, name] = [s.want.test.slice(0, s.want.test.indexOf("\t")), named(s.want.test)];
+    const [where, name] = [s.want.test.slice(0, s.want.test.indexOf("\t")), named(bare(s.want.test))];
     if (unit === "package") return where ? [where] : undefined;
     const owner = name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : "";
     if (unit === "class") return /^[\w.+`$]+$/.test(owner) ? [owner] : undefined;
@@ -289,8 +294,13 @@ export class Bisects {
     if (!now || now.end) return;
     s.results = { ...now.results, ...s.results };
     this.save(groupId, s);
-    if (jobs.length) this.c.submitJobs(jobs);
-    else this.again.add(groupId);
+    if (!jobs.length) return void this.again.add(groupId);
+    try {
+      this.c.submitJobs(jobs);
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e;
+      this.end(groupId, s, { state: "error", headline: `the search for what broke ${s.label} stopped`, lines: [`it stopped: ${e.message}`] });
+    }
   }
 
   /** A machine's result for one of its jobs, before the names of the tests are taken out of it. */
@@ -357,8 +367,8 @@ export class Bisects {
 
     // Both ends first.
     const [bad, good] = [at(last), at(0)];
-    if ((bad.is === "unknown" || good.is === "unknown") && s.only) {
-      // The test isn't in what was thought to be its class, file or package, or was elsewhere then.
+    if (s.only && (bad.is === "unknown" || bad.is === "passed" || good.is === "unknown" || good.is === "failed")) {
+      // The test isn't in what was thought to be its class, file or package, or needs the others to pass or to fail.
       drop(jobs);
       s.only = undefined;
       s.refused = [];
@@ -369,7 +379,7 @@ export class Bisects {
     if (bad.is === "unknown") return this.end(groupId, s, { state: "error", headline: `${s.label} can't be tested`, lines: [`${B} can't be tested: ${bad.why}`] });
     if (bad.is === "failed" && "test" in s.want && !s.want.test.includes("\t")) {
       // Named by hand: which of the tests it is, now that one run has named them all.
-      const ids = [...new Set(jobs.flatMap((j) => (j.bisect!.at === last ? (s.results[j.id]?.tests ?? []) : [])).map(bare))];
+      const ids = [...new Set(jobs.flatMap((j) => (j.bisect!.at === last ? (s.results[j.id]?.tests ?? []) : [])).map((id) => this.whole(id, "test" in s.want ? s.want.test : "")))];
       if (ids.length > 1) return this.end(groupId, s, { state: "error", headline: `${s.label} is the name of ${ids.length} tests`, lines: [`${s.label} is the name of ${ids.length} tests that fail: name one of them`, ...ids.slice(0, 10).map((id) => `  ${id.replace("\t", " ").trim()}`)] });
       if (ids[0]?.includes("\t")) {
         s.want = { ...s.want, test: ids[0] };
@@ -410,7 +420,7 @@ export class Bisects {
     const n = s.runs > 1 ? s.runs : SURE;
     const [mine, parent] = [this.verdict(s, jobs, f, "sure", n), this.verdict(s, jobs, f - 1, "sure", n)];
     const started = mine.passed + mine.failed + parent.passed + parent.failed + mine.lost + parent.lost + mine.open.length + parent.open.length > 0;
-    if (!started && !s.refused.some((r) => r.at === f && s.sureOn)) {
+    if (!started && !s.refused.some((r) => r.at === f)) {
       const ran = jobs.filter((j) => j.workerId && (j.bisect!.at === f || j.bisect!.at === f - 1)).map((j) => j.workerId!);
       s.sureOn = [...(s.moved ? [] : [s.machine]), ...ran, ...this.machines(jobs[0] as SubmitParams & Job).map((w) => w.info.workerId)].find((w) => w && w !== s.sureOn && this.free(s, w)) ?? s.sureOn;
       return queue([{ at: f, n, worker: s.sureOn }, { at: f - 1, n, worker: s.sureOn }], "sure");

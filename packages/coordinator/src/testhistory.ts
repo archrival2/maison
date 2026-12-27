@@ -64,7 +64,9 @@ export class TestHistory {
     const at: Place = { ...code, dirty: code.dirty ? 1 : 0, os, worker: "", scope: scopeOf(job, os) };
     const runs = this.runs(at.scope);
     const names = is ? (this.db.prepare("SELECT test FROM test_results WHERE scope=?").all(at.scope) as { test: string }[]).map((r) => r.test) : [];
-    const passed = names.length ? names.filter(is!).flatMap((id) => this.results(at.scope, id, runs).passed) : [...runs.values()].filter((r) => r.whole);
+    const cases = names.filter(is!).map((id) => this.results(at.scope, id, runs));
+    const failed = new Set(cases.flatMap((r) => r.failed.map((x) => x.id)));
+    const passed = names.length ? cases.flatMap((r) => r.passed).filter((r) => !failed.has(r.id)) : [...runs.values()].filter((r) => r.whole);
     const [near] = this.nearest(at, passed, this.ancestors(job.repoName, at.base));
     return near && { sha: near.base, dirty: !!near.dirty };
   }

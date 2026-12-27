@@ -1,10 +1,10 @@
 // The search behind `maison bisect`, without any I/O. Commit 0 is the good end, the last one the bad end; between them
 // the first commit that fails is looked for, several at a time.
-import type { JobStatus, JobSummary } from "@maison/shared";
+import { bareName, type JobStatus, type JobSummary } from "@maison/shared";
 
 export type Known = "passed" | "failed" | "unknown";
-/** `timedOut`: the job that is being looked into reached its time limit, so here that is failing too. */
-export type Want = ({ test: string } | { command: true } | { build: true }) & { timedOut?: boolean };
+/** `suite`: a test run that failed without a failed test. `timedOut`: the job that is being looked into reached its time limit, so here that is failing too. */
+export type Want = ({ test: string } | { command: true } | { build: true } | { suite: true }) & { timedOut?: boolean };
 /** The commit, or the last one that passed and the first that failed, with only untestable ones between. */
 export type Answer = { found: number } | { between: [number, number] };
 
@@ -45,12 +45,11 @@ export function testMatcher(want: string): (id: string) => boolean {
   return (id) => {
     const name = id.slice(id.indexOf("\t") + 1);
     const it = want.includes("\t") ? id : name;
-    if (it === want || (it.startsWith(want) && /^[(/[]/.test(it.slice(want.length)))) return true;
+    if (it === want || (it.startsWith(want) && /^([/[]|\(.*\)(\[\d+\])?$)/s.test(it.slice(want.length)))) return true;
     return bareName(name).endsWith(`.${want}`) || name.endsWith(`.${want}`);
   };
 }
-/** A test's name without its arguments: "Adds(x: 1)" is one case of "Adds". */
-export const bareName = (name: string) => name.replace(/(?<=\S)\(.*$/s, "");
+export { bareName };
 
 /**
  * The matcher for one run's tests. A full id that isn't there is looked for by name alone: the project may have been
@@ -73,8 +72,12 @@ export function judge(want: Want, r: { status: JobStatus; exitCode: number | nul
     return r.exitCode === 125 ? { is: "unknown", why: "the command ended with 125" } : { is: r.status };
   }
   if ("build" in want) return { is: r.status === "passed" || s.tests?.total ? "passed" : "failed" };
+  if ("suite" in want) return s.tests?.total ? { is: r.status } : { is: "unknown", why: r.status === "failed" ? "it doesn't build" : "it ran no tests" };
   const is = matcherIn(want.test, s);
   if (s.outcomes?.failed.some((id) => is(id) && !s.outcomes!.passed.includes(id)) || s.failures.some((f) => f.id && is(f.id))) return { is: "failed" };
   if (s.outcomes?.passed.some(is)) return { is: "passed" };
+  // Jest, and pytest's own output, name only the tests that failed. When all of those have a name, this one didn't fail.
+  const { passed = 0, failed = 0 } = s.tests ?? {};
+  if (passed && s.outcomes?.from !== "report" && !s.outcomes?.passed.length && failed <= (s.outcomes?.failed.length ?? 0)) return { is: "passed" };
   return { is: "unknown", why: s.tests?.total ? "the test isn't among those that ran" : r.status === "failed" ? "it doesn't build" : "it ran no tests" };
 }

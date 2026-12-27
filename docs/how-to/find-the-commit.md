@@ -6,8 +6,7 @@ that broke it, while you do something else.
 ## Before you start
 
 You need a pool, and a project that is a git repository. Its tests are .NET, Java, Swift, Python, Go, Rust or
-`node --test` tests. For anything else, such as Jest or a script of your own, you
-[give a command](#use-your-own-command).
+Node tests. For anything else, such as a script of your own, you [give a command](#use-your-own-command).
 
 ## Start from the failed run
 
@@ -50,7 +49,8 @@ branch where it worked:
 maison bisect j-dd9ce5d8b8 --good v1.2
 ```
 
-If several tests failed, add `--test` with the name of one. If a run failed on more than one system, add `--os`.
+If several tests failed, add `--test` with the name of one. For a single case of a test with arguments, add the
+arguments too, in quotes: `--test "Adds(x: 1)"`. If a run failed on more than one system, add `--os`.
 
 ## Use your own command
 

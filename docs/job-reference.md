@@ -205,6 +205,7 @@ and the failing code. This is what counts as broken:
 | Given | Broken when | Can't be tested when |
 | --- | --- | --- |
 | a test | that test failed | it isn't among the tests that ran, or the code didn't build |
+| a test run with no failed test | the run failed, such as for low coverage | the code didn't build |
 | `--command` | the command ended with anything but 0 | it ended with 125 |
 | a failed build | the build failed | |
 
@@ -212,8 +213,11 @@ and the failing code. This is what counts as broken:
   time limit doesn't either, unless the job you started from did too.
 - Each commit is a job like any other. It waits its turn, gets the SDK that its own `global.json` asks for, and runs in
   the sandbox if the project does.
+- A runner that names only its failures, such as Jest, never says that a test is missing. A commit from before the
+  test was written counts as passed then.
 - For .NET, Java, Swift, Python, Go and `node --test`, only the test's own class, file or package runs, when Maison can
-  tell which it is. If the job's arguments already choose the tests, they are used as they are.
+  tell which it is. If the test behaves otherwise without the others, the whole suite runs. If the
+  job's arguments already choose the tests, they are used as they are.
 - With one machine for a system, two commits run at once if it takes several jobs. With more, there is one on each.
 - At most 5,000 commits can lie between the two ends.
 - Files in Git LFS are only placeholders in earlier commits, and submodule folders are empty. The first line says so.
