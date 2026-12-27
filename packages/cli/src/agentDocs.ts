@@ -14,6 +14,8 @@ Build and test this project on the Maison build pool, not on this machine:
 - If the job is still running, call \`job\` with its jobId (in a shell: \`maison job ID --wait 50\`) until it finishes.
   No call waits more than 50 seconds.
 - Fix what \`run\` reports, then \`run\` again until it passes.
+- When a failed test comes with "new" and "find the commit", and the cause isn't plain from your changes, call \`bisect\`
+  with that job (in a shell: \`maison bisect ID --wait 50\`). It names the commit that broke the test.
 - To run a command over many values (a parameter sweep, seeds, a list of inputs), make one \`run\` call with \`command\`,
   \`over\` and \`out\`, e.g. \`over: "n=1..200"\`, \`command: "python sweep.py --n {n}"\`, \`out: "results"\` (in a shell:
   \`maison run --over n=1..200 --command "python sweep.py --n {n}" --out results\`). The pool splits it across its

@@ -12,6 +12,11 @@ New in this version:
   machine has one, it says what each machine has.
 - `maison run --all-os --same GLOB` passes only if every system wrote the same files. It names the files that differ,
   and says when only the line endings do. AI apps and schedules can use it too.
+- A failed test now says whether it is new, and at which commit it last passed. It also says when the test failed
+  before, when it both passes and fails on the same code, and when only one machine fails it. The pool remembers the
+  results for 90 days.
+- `maison bisect` finds the commit that broke a test, a command or a build. It tests several commits at once on your
+  machines, and goes on when your computer is off. AI apps have it as the tool `bisect`.
 
 It also fixes these problems:
 
