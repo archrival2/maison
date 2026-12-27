@@ -320,6 +320,10 @@ export const PluginDef = z
       .boolean()
       .default(true)
       .describe("Send the other files of a file parameter's folder too (textures, linked files); false: only the files the parameters name"),
+    ownFolder: z
+      .boolean()
+      .default(false)
+      .describe("The program may write in the folder of files sent: each run gets its own copy, and starts in it. Files it leaves there are named in the result, not kept (without this, jobs that sent the same files share one folder)"),
     needs: z.array(z.string()).default([]).describe("Further needs, e.g. [\"blender>=4.2\"]"),
     params: z.record(z.string().regex(/^[a-z][a-z0-9_]{0,31}$/), Param).default({}),
     oneOf: z.array(z.array(z.string()).min(2)).default([]).describe("Sets of parameters of which a job gives exactly one each (e.g. a page sent or a web address)"),

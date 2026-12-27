@@ -53,8 +53,8 @@ export async function isolateJob<S extends Step>(o: {
   const readOnly = job.type === "agent" && job.agent?.mode !== "patch";
   // (The checkout is inside the job folder, so then only the job folder's own working folders are writable.)
   const tmp = o.tmp ?? path.join(o.jobDir, "tmp");
-  // Input files: the same folder serves other jobs, so this one only reads it.
-  const shared = job.source.kind === "assets";
+  // Input files: the same folder serves other jobs, so this one only reads it (one of its own is in the job folder).
+  const shared = job.source.kind === "assets" && !o.checkout.startsWith(o.jobDir + path.sep);
   const writable = readOnly ? [path.join(o.jobDir, "sandbox"), tmp, o.resultsDir, o.cache] : [...(shared ? [] : [o.checkout]), o.jobDir, tmp, o.cache];
   let agent: AgentCli | undefined;
   let gitDirOf: string | undefined;

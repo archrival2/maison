@@ -646,6 +646,11 @@
           "description": "Send the other files of a file parameter's folder too (textures, linked files); false: only the files the parameters name",
           "type": "boolean"
         },
+        "ownFolder": {
+          "default": false,
+          "description": "The program may write in the folder of files sent: each run gets its own copy, and starts in it. Files it leaves there are named in the result, not kept (without this, jobs that sent the same files share one folder)",
+          "type": "boolean"
+        },
         "needs": {
           "default": [],
           "description": "Further needs, e.g. [\"blender>=4.2\"]",

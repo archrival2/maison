@@ -246,6 +246,9 @@ These plugin fields decide where a piece runs and what it gets:
   the sessions open on the GPU now, by any program, leave room under the worker's `maxEncoderSessions` (default 8).
 - `sendFolder` (default `true`): send the other files of a file parameter's folder, such as textures and linked
   files. `false` sends only the files named, which suits a video encode that needs only its video.
+- `ownFolder` (default `false`): each run gets its own copy of the files sent, so the program may write among them.
+  Without it, jobs that sent the same files share one folder. Files the program leaves in its copy aren't kept, and the
+  result names them. Results go to `{out}`, which is also in the environment as `MAISON_OUT`.
 - `outputSize` (default 1): the outputs' size as a multiple of the inputs'. It is used for the free-space check
   before placing: inputs plus outputs plus the worker's margin.
 - `stream`, on a `file` or `args` parameter: the program reads that input where it is, by URL, a part at a time,

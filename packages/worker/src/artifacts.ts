@@ -127,11 +127,20 @@ export function collect(roots: { dir: string; prefix: string }[], globs: string[
 
 type Roots = Parameters<typeof collect>[0];
 
+const written = (f: TarFile) => `${f.mtimeMs} ${f.size} `;
 /** How a file looks. Its change time (ctime) also moves when a copy keeps the source's own time. */
-const look = (f: TarFile) => `${f.mtimeMs} ${f.size} ${fs.statSync(f.abs, { throwIfNoEntry: false })?.ctimeMs}`;
+const look = (f: TarFile) => `${written(f)}${fs.statSync(f.abs, { throwIfNoEntry: false })?.ctimeMs}`;
 
 /** The files that match before the job's steps start: which of them the run writes shows in how they look after it. */
 export const noteFiles = (roots: Roots, globs: string[]) => new Map(collect(roots, globs).files.map((f) => [f.rel, look(f)]));
+
+/** What a run with a folder of its own (ownFolder) wrote there instead of among its results: a note, or nothing. */
+export function leftBehind(roots: Roots, before: Map<string, string>): string | undefined {
+  // (Not by the change time: on Windows a virus scan can move it.)
+  const left = collect(roots, ["**"]).files.filter((f) => !before.get(f.rel)?.startsWith(written(f)) && !/(^|\/)__pycache__\//.test(f.rel)).map((f) => f.rel);
+  if (!left.length) return undefined;
+  return `not kept: ${left.slice(0, 5).join(", ")}${left.length > 5 ? ` (and ${left.length - 5} more)` : ""}. Write ${left.length > 1 ? "them" : "it"} to the folder in MAISON_OUT`;
+}
 
 /** --same: the hashes of the files that match after the job. */
 export async function hashFiles(roots: Roots, globs: string[], before: Map<string, string>): Promise<SameFiles> {
