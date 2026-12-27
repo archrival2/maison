@@ -255,10 +255,11 @@ test("the page itself: a switch, the code, a folder, and a form that keeps what 
 
   await click("Let agents open and look at your apps");
   await waitFor(() => b.eval("!!document.querySelector('.row input[aria-label=Folder]')"), { what: "the question for its folder" });
-  await click("Add");
   await has("Also open programs that jobs send");
-  await b.eval(`document.querySelector("main .more input[type=checkbox]").click()`);
+  // Ticked while the folder is still being saved: the tick waits for it, and isn't lost.
+  await b.eval(`(() => { [...document.querySelectorAll("main button")].find((x) => x.textContent === "Add").click(); document.querySelector("main .more input[type=checkbox]").click(); })()`);
   await waitFor(() => m.settings().features.apps.sent, { what: "the tick" });
+  assert.deepEqual(m.settings().features.apps.folders, [path.join(m.home, "Projects")]);
   await shot("apps");
 
   // What is typed stays, and so does the cursor, when the page changes under it.

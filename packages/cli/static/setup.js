@@ -55,10 +55,11 @@ const mine = { form: "", choosing: "", folder: null, typed: null, address: "", j
 let view = null;
 let shown = "";
 
-/** Send a choice, then show what changed. What went wrong is shown on the same page. */
+/** Send a choice, then show what changed. What went wrong is shown on the same page. A second click is ignored. */
 async function act(path, body = {}) {
   if (mine.busy) return;
-  mine.busy = true;
+  let done;
+  mine.busy = new Promise((r) => (done = r));
   mine.error = "";
   try {
     const r = await call(path, body);
@@ -69,6 +70,7 @@ async function act(path, body = {}) {
     mine.error = e.status ? e.message : ["Setup has closed. ", ...again()];
   } finally {
     mine.busy = false;
+    done();
     await refresh();
     wake();
   }
@@ -500,6 +502,11 @@ const form = (name, values = {}) => () => {
   main.querySelector(".row input")?.focus();
   main.querySelector(".more:has(input)")?.scrollIntoView({ block: "nearest" });
 };
+/** For a tick, which the browser has already shown: it waits for the change before it, and isn't lost. */
+async function tick(path, body) {
+  while (mine.busy) await mine.busy;
+  return act(path, body);
+}
 /** Sends a form; it closes when the answer was right. */
 const send = (path, body) => async () => {
   await act(path, body());
@@ -546,7 +553,7 @@ function extraRows(v) {
     part("shots", "Take screenshots of your apps", "For jobs that compare an app's appearance across machines.", "Add the folder that contains your apps.", "Folders:"),
     x.apps && row(looks, "For AI agents that check their work. An app opens only when nobody has used this computer for 5 minutes, and closes when you're back.", flip(looks, x.apps.on, turn("apps", !x.apps.on)), [
       folderPart(v, "apps", "Add the folder that contains your apps.", "Folders:"),
-      x.apps.on && h("div", { class: "more" }, h("label", { class: "check" }, h("input", { type: "checkbox", checked: x.apps.sent, onchange: (e) => act("/api/extras/sent", { on: e.target.checked }) }), h("span", { class: "grow" }, h("span", { class: "name" }, "Also open programs that jobs send"), h("span", { class: "sub" }, "They run under your account. Anyone who may submit jobs to the pool can send one.")))),
+      x.apps.on && h("div", { class: "more" }, h("label", { class: "check" }, h("input", { type: "checkbox", checked: x.apps.sent, onchange: (e) => tick("/api/extras/sent", { on: e.target.checked }) }), h("span", { class: "grow" }, h("span", { class: "name" }, "Also open programs that jobs send"), h("span", { class: "sub" }, "They run under your account. Anyone who may submit jobs to the pool can send one.")))),
     ]),
     (v.word !== "Mac" || x.comfy.folder) && row(
       comfy,
