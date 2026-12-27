@@ -402,17 +402,19 @@ async function cmdServe() {
   // (Not waited for: on Windows one that a program still uses is tried for some seconds.)
   for (const n of fs.existsSync(shotsDir) ? fs.readdirSync(shotsDir) : []) void removeTree(path.join(shotsDir, n)).catch((e) => say(`screenshots: ${e.message}`));
   /** A program sent with a job: its folder's files fetched from the coordinator into `dir`. Returns the program's path. */
-  async function fetchSent(manifest: string, choose: (sent: string[]) => string, dir: string): Promise<string> {
+  async function fetchSent(manifest: string, choose: (sent: string[]) => string, dir: string, stop: () => void = () => {}): Promise<string> {
     if (!currentBase) throw new Error("not connected to the coordinator");
     const auth = cfg.key ? { authorization: `Bearer ${cfg.key}` } : undefined;
     const r = await fetch(`${currentBase}/api/assets/manifests/${manifest}`, { headers: auth });
     if (r.status !== 200) throw new Error(`the job's files: HTTP ${r.status}`);
     const files = ((await r.json()) as { files: { path: string; sha256: string; size: number; mode?: number }[] }).files;
     const rel = choose(files.map((f) => f.path));
-    const top = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/") + 1) : "";
+    // (A Mac app needs its whole folder, not only the one with its program.)
+    const top = /^.*\.app\/(?=Contents\/MacOS\/[^/]+$)/.exec(rel)?.[0] ?? (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/") + 1) : "");
     const mine = files.filter((f) => f.path.startsWith(top));
     if (!mine.some((f) => f.path === rel)) throw new Error(`${rel} is not among the files sent`);
     for (const f of mine) {
+      stop();
       const dest = path.join(dir, ...f.path.split("/"));
       if (!path.resolve(dest).startsWith(path.resolve(dir) + path.sep)) throw new Error(`a file outside its folder: ${f.path}`);
       fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -429,12 +431,14 @@ async function cmdServe() {
   // pool ends, whatever ended it.
   type Opened = { jobId: string; sock: WebSocket; app?: OpenApp; closing?: string; closed: Promise<void> };
   let openApp: Opened | undefined;
-  async function closeApp(why: string, jobId = openApp?.jobId) {
+  /** Says so when it couldn't be. */
+  async function closeApp(why: string, jobId = openApp?.jobId): Promise<string | undefined> {
     const a = openApp;
-    if (!a || a.jobId !== jobId) return;
+    if (!a || a.jobId !== jobId) return undefined;
     a.closing ??= why;
-    await a.app?.close(why);
+    const failed = await a.app?.close(why);
     await a.closed;
+    return failed;
   }
   async function sendPicture(jobId: string, n: number, png: Buffer, full: boolean) {
     const r = await fetch(`${currentBase}/api/jobs/${jobId}/picture?n=${n}${full ? "&full=1" : ""}`, { method: "POST", headers: { authorization: `Bearer ${cfg.key}`, "content-type": "application/octet-stream" }, body: new Uint8Array(png) });
@@ -458,25 +462,32 @@ async function cmdServe() {
     };
     try {
       let program = String(body.program ?? "");
-      if (typeof body.manifest === "string" && body.manifest) {
-        if (!f.sent) throw new Error("this helper opens only programs inside its folders (features.apps.sent is off)");
+      const manifest = typeof body.manifest === "string" && body.manifest;
+      const pick = (files: string[], name: string) => {
+        const p = pickProgram(files, name);
+        if (typeof p !== "string") throw new Error(p.why);
+        return p;
+      };
+      const wanted = () => {
+        if (me.closing) throw new NotNow(me.closing);
+      };
+      const fetched = async () => {
         fs.mkdirSync(shotsDir, { recursive: true });
         dir = fs.mkdtempSync(path.join(shotsDir, "app-"));
-        program = await fetchSent(
-          body.manifest,
-          (sent) => {
-            const p = pickProgram(sent, String(body.program));
-            if (typeof p !== "string") throw new Error(p.why);
-            return p;
-          },
-          dir,
-        );
+        return fetchSent(manifest as string, (sent) => pick(sent, program), dir, wanted);
+      };
+      if (manifest) {
+        if (!f.sent) throw new Error("this helper opens only programs inside its folders (features.apps.sent is off)");
+      } else if (process.platform === "darwin" && /\.app\/?$/.test(program) && inFolders(program, f.folders)) {
+        const app = path.basename(program);
+        const inside = path.join(program, "Contents", "MacOS");
+        program = path.join(path.dirname(program), pick((fs.existsSync(inside) ? fs.readdirSync(inside) : []).map((n) => `${app}/Contents/MacOS/${n}`), app));
       } else if (!inFolders(program, f.folders)) throw new Error(`${program} is not inside the folders whose programs may be opened (${(f.folders ?? []).join(", ") || "none listed"})`);
       // MAISON_HELPER_DESK (tests): a stand-in for the desktop, so that no window is shown and no screen is read.
       const desk = process.env.MAISON_HELPER_DESK ? ((await import(pathToFileURL(process.env.MAISON_HELPER_DESK).href)) as { openDesk: typeof openDesk }).openDesk() : openDesk();
       const pictures: AppResult["pictures"] = [];
       const app = await OpenApp.open({
-        program,
+        program: manifest ? fetched : program,
         args: Array.isArray(body.args) ? body.args.map(String) : [],
         desk,
         cancelled: () => me.closing,
@@ -756,8 +767,8 @@ async function cmdServe() {
         try {
           if (m.action === "app.open") return void reply({ ok: true, app: await startApp(sock, m.name, b) });
           if (m.action === "app.close") {
-            await closeApp(String(b.why ?? "closed"), m.name);
-            return void reply({ ok: true });
+            const failed = await closeApp(String(b.why ?? "closed"), m.name);
+            return void reply(failed ? { ok: false, error: failed } : { ok: true });
           }
           if (openApp?.jobId !== m.name || !openApp.app) throw new Error("the app isn't open any more");
           const steps = (Array.isArray(b.steps) ? b.steps : []).map((s) => parseStep(String(s)));

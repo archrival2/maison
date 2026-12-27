@@ -6,7 +6,7 @@ import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { AppInput, MAX_APP_STEPS, parseStep, plural, type AppResult } from "@maison/shared";
+import { AppInput, MAX_APP_STEPS, NOT_CLOSED, parseStep, plural, type AppResult } from "@maison/shared";
 import { ApiError } from "./api.js";
 import type { Coordinator, LiveWorker, SubmitParams } from "./core.js";
 import type { Job } from "./db.js";
@@ -63,16 +63,11 @@ export class Apps {
     return this.c.slotFree({}, w) ? undefined : "it's busy with other jobs";
   }
 
-  async open(i: AppInput, by: Pick<SubmitParams, "by" | "origin">): Promise<string> {
-    const c = this.c;
-    if (i.manifest && !c.assets.manifest(i.manifest)) throw new ApiError(404, "the coordinator doesn't have these files; send them again");
-    if (!i.manifest && !i.from && !path.posix.isAbsolute(i.program) && !path.win32.isAbsolute(i.program)) throw new ApiError(400, `${i.program}: without files, give the program's full path on the machine`);
-    for (const m of i.machines ?? []) if (!c.workers.has(m)) throw new ApiError(404, `no machine is called ${m}`);
-    const kept = i.from ? await this.keptBy(i.from) : undefined;
-    // From here to the jobs nothing else gets a turn: of two that ask for one machine, the second hears about the first.
+  /** The machines that can open it now, and why the others can't. */
+  private able(i: AppInput, kept?: Map<string, string>) {
     const able: LiveWorker[] = [];
     const leftOut: AppJob["leftOut"] = [];
-    for (const w of [...c.workers.values()].sort((a, b) => a.info.workerId.localeCompare(b.info.workerId))) {
+    for (const w of [...this.c.workers.values()].sort((a, b) => a.info.workerId.localeCompare(b.info.workerId))) {
       const { workerId: machine, os } = w.info;
       if (i.machines ? !i.machines.includes(machine) : i.os?.length && !i.os.some((o) => o === os.family)) continue;
       const why = this.whyNot(w, !!(i.manifest || i.from), !!i.machines) ?? (kept && !kept.has(os.family) ? `${i.from} kept no files from ${os.family}` : undefined);
@@ -80,6 +75,20 @@ export class Apps {
       else able.push(w);
     }
     if (!able.length) throw new ApiError(409, `no machine can open it now${leftOut.length ? `: ${leftOut.map((l) => `${l.machine}: ${l.why}`).join("; ")}` : ""}`);
+    return { able, leftOut };
+  }
+
+  async open(i: AppInput, by: Pick<SubmitParams, "by" | "origin">): Promise<string> {
+    const c = this.c;
+    if (i.manifest && !c.assets.manifest(i.manifest)) throw new ApiError(404, "the coordinator doesn't have these files; send them again");
+    if (!i.manifest && !i.from && !path.posix.isAbsolute(i.program) && !path.win32.isAbsolute(i.program)) throw new ApiError(400, `${i.program}: without files, give the program's full path on the machine`);
+    for (const m of i.machines ?? []) if (!c.workers.has(m)) throw new ApiError(404, `no machine is called ${m}`);
+    const runs = i.from?.startsWith("g-") ? c.groupJobs(i.from) : [i.from && c.getJob(i.from)].filter((j) => !!j);
+    if (i.from && !runs.length) throw new ApiError(404, `no run ${i.from}`);
+    // The files are unpacked for the systems that need them. Meanwhile things may have changed, so then it looks again;
+    // from there to the jobs nothing else gets a turn: of two that ask for one machine, the second hears about the first.
+    const kept = i.from ? await this.keptBy(i.from, runs, new Set(this.able(i).able.map((w) => w.info.os.family))) : undefined;
+    const { able, leftOut } = this.able(i, kept);
     const groupId = "g-" + crypto.randomBytes(5).toString("hex");
     const app: AppJob = { program: i.program, leftOut };
     c.db.prepare("INSERT INTO app_steps (group_id, n, steps, results) VALUES (?, 0, '[]', '{}')").run(groupId);
@@ -111,18 +120,25 @@ export class Apps {
     return groupId;
   }
 
-  /** The files that a run kept, as a manifest for each system. */
-  private async keptBy(id: string): Promise<Map<string, string>> {
-    const jobs = id.startsWith("g-") ? this.c.groupJobs(id) : [this.c.getJob(id)].filter((j) => !!j);
-    if (!jobs.length) throw new ApiError(404, `no run ${id}`);
-    const out = new Map<string, string>();
-    for (const j of jobs) {
+  /** The files that a run kept, as a manifest for each of these systems. */
+  private async keptBy(id: string, runs: Job[], systems: Set<string>): Promise<Map<string, string>> {
+    const from = new Map<string, Job>();
+    for (const j of runs) {
       const os = j.requirements?.os ?? (j.workerId ? this.c.workers.get(j.workerId)?.info.os.family : undefined);
-      if (!os || out.has(os) || j.artifactRecord?.status !== "stored") continue;
+      if (os && !from.has(os) && j.artifactRecord?.status === "stored") from.set(os, j);
+    }
+    if (!from.size) throw new ApiError(409, `${id} has no kept files (run it with --artifacts, and open the app before they're deleted)`);
+    for (const os of from.keys()) if (!systems.has(os)) from.delete(os);
+    try {
+      this.c.stages.roomFor([...from.values()]);
+    } catch (e) {
+      throw new ApiError(409, (e as Error).message);
+    }
+    const out = new Map<string, string>();
+    for (const [os, j] of from) {
       const m = this.c.assets.putManifest(await this.c.stages.toAssets(j.id, "", true), true);
       if (m.id) out.set(os, m.id);
     }
-    if (!out.size) throw new ApiError(409, `${id} has no kept files (run it with --artifacts, and open the app before they're deleted)`);
     return out;
   }
 
@@ -242,7 +258,7 @@ export class Apps {
       open.map(async (l) => {
         if (!l.begun) return void this.c.cancelJob(l.jobId, "closed before it opened");
         const r: HelperResult = l.end ? { ok: true } : await this.send(l, "app.close", { why: "closed" }, 60_000);
-        this.end(l, { status: "passed", why: r.ok ? "closed" : `closed, but ${r.error}` });
+        this.end(l, r.ok ? { status: "passed", why: "closed" } : { status: "failed", why: r.error?.includes(NOT_CLOSED) ? r.error : `${NOT_CLOSED}: ${r.error}` });
       }),
     );
     // Its machine is free for the next app when its job is over.

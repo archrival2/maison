@@ -1,14 +1,11 @@
-// Which part of the screen belongs to an open app (packages/worker/src/helper/desk.ts). A picture must never show
-// another program's window.
+// Which windows of an open app are in a picture, and how it is put together (packages/worker/src/helper/desk.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { aim, answerSize, compose } from "../../packages/worker/dist/helper/desk.js";
 
-const SCREEN = { x: 0, y: 0, w: 1920, h: 1080 };
-const win = (title, x, y, w, h, o = {}) => ({ id: title, title, x, y, w, h, own: true, popup: false, ...o });
-const other = (title, x, y, w, h) => win(title, x, y, w, h, { own: false });
+const win = (title, x, y, w, h, o = {}) => ({ id: title, title, x, y, w, h, popup: false, ...o });
 const popup = (x, y, w, h) => win("", x, y, w, h, { popup: true });
-const at = (windows, title, screens = [SCREEN]) => aim({ windows, screens }, title);
+const at = aim;
 const box = (x, y, w, h) => ({ x, y, w, h });
 
 test("the app's front window is the picture, and its other windows are named", () => {
@@ -28,37 +25,9 @@ test("a window is chosen by its title: the whole title first, then a part of it"
   assert.deepEqual(at(windows, "Options"), { why: 'the app has no window titled "Options"; it has "Save as copy", "Save as", "Game"' });
 });
 
-test("a chosen window behind another one of the app's has to come to the front", () => {
-  const windows = [win("Save as", 300, 200, 400, 300), win("Game", 100, 100, 800, 600)];
-  assert.equal(at(windows, "Game").raise, "Game");
-  assert.equal(at(windows).raise, undefined);
-  assert.equal(at([win("Tools", 1000, 100, 200, 600), windows[1]], "Game").raise, undefined, "beside it");
-});
-
-test("no picture while another program covers any part of it, and its title isn't given away", () => {
-  const covered = { why: "another program's window is in front of the app", raise: "Game" };
-  const game = win("Game", 100, 100, 800, 600);
-  assert.deepEqual(at([other("Chat with Sam", 850, 650, 300, 200), game]), covered);
-  assert.deepEqual(at([other("Chat with Sam", 950, 150, 50, 50), popup(850, 120, 200, 300), game]), covered, "over the menu, outside the window");
-  assert.deepEqual(at([popup(200, 120, 200, 300), other("Chat with Sam", 700, 150, 50, 50), game]), covered, "between the menu and the window");
-  for (const [windows, what] of [
-    [[game, other("Mail", 0, 0, 1920, 1080)], "behind"],
-    [[other("Mail", 900, 100, 300, 300), game], "touching"],
-    [[popup(850, 120, 200, 300), game, other("Mail", 900, 500, 300, 300)], "in the box, behind, where the app has no window: it stays black"],
-  ])
-    assert.equal(at(windows).title, "Game", what);
-});
-
-test("what is outside the screens is cut off, on a second screen to the left too", () => {
-  const screens = [SCREEN, { x: -1280, y: 0, w: 1280, h: 1024 }];
-  assert.deepEqual(at([win("Game", -1400, 100, 800, 600)], undefined, screens).box, box(-1280, 100, 680, 600));
-  assert.deepEqual(at([win("Game", -32000, -32000, 160, 30)]), { why: "the app's window is outside the screen, or minimized" });
-  assert.equal(at([other("Chat", -100, 0, 50, 50), win("Game", -200, 0, 400, 300)]).title, "Game", "a cover where nothing is photographed");
-});
-
 test("an app without a framed window gives its largest one; one without any says so", () => {
   assert.deepEqual(at([popup(5, 5, 20, 20), popup(0, 0, 1920, 1080)]).box, box(0, 0, 1920, 1080));
-  assert.deepEqual(at([win("", 0, 0, 1, 1), other("Mail", 0, 0, 500, 500)]), { why: "the app shows no window" });
+  assert.deepEqual(at([win("", 0, 0, 1, 1)]), { why: "the app shows no window" });
 });
 
 test("the picture in the answer is at most 1400 pixels on its longer side, and never enlarged", () => {

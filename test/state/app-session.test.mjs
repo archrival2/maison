@@ -6,12 +6,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { tmpDir, waitFor, rmQuiet } from "../helpers.mjs";
 import { decodePng, encodePng } from "../../packages/worker/dist/imgdiff.js";
-import { OpenApp } from "../../packages/worker/dist/helper/apps.js";
+import { NotNow, OpenApp } from "../../packages/worker/dist/helper/apps.js";
 import { parseStep } from "../../packages/shared/dist/app-steps.js";
 
-const SCREENS = [{ x: 0, y: 0, w: 800, h: 600 }];
-const GAME = { id: "1", title: "Game", x: 10, y: 10, w: 60, h: 40, own: true, popup: false };
-const CHAT = { id: "2", title: "Chat with Sam", x: 0, y: 0, w: 30, h: 30, own: false, popup: false };
+const GAME = { id: "1", title: "Game", x: 10, y: 10, w: 60, h: 40, popup: false };
 const lives = (pid) => {
   try {
     return process.kill(pid, 0);
@@ -22,21 +20,20 @@ const lives = (pid) => {
 
 /** A desktop that the test controls. The app's processes are the first one and those that it notes in the file `pids`. */
 function desktop(dir, o = {}) {
-  const d = { windows: [GAME], idleSec: 3600, locked: false, shots: 0, raised: [], ended: 0, closed: 0, onShot: () => {}, ...o };
+  const d = { windows: [GAME], idleSec: 3600, locked: false, shots: 0, ended: 0, closed: 0, onShot: () => {}, ...o };
   const pids = (root) => [root, ...(fs.existsSync(path.join(dir, "pids")) ? fs.readFileSync(path.join(dir, "pids"), "utf8").split("\n").filter(Boolean).map(Number) : [])];
+  // As the real ones do: nothing is answered after close.
+  const there = () => assert.equal(d.closed, 0, "the program that reads the desktop ended (exit code 0)");
   d.desk = {
-    look: async (root) => ({ windows: root ? d.windows : d.windows.filter((w) => !w.own), screens: SCREENS, idleSec: d.idleSec, locked: d.locked, alive: !!root && pids(root).some(lives) }),
+    look: async (root) => (there(), d.onLook?.(), { windows: root ? d.windows : [], idleSec: d.idleSec, locked: d.locked, alive: !!root && pids(root).some(lives) }),
     shoot: async (box, file) => {
       d.shots++;
       d.onShot();
       const rgba = Buffer.alloc(box.w * box.h * 4, 120);
       fs.writeFileSync(file, encodePng({ width: box.w, height: box.h, rgba }));
     },
-    raise: async (id) => {
-      d.raised.push(id);
-      d.onRaise?.();
-    },
     end: async (root) => {
+      there();
       d.ended++;
       for (const p of pids(root)) if (lives(p)) process.kill(p, "SIGKILL");
     },
@@ -45,14 +42,15 @@ function desktop(dir, o = {}) {
   return d;
 }
 
-const LIMITS = { windowMs: 5000, settleMs: 0, coverMs: 600, stepMs: 60_000, totalMs: 60_000, pollMs: 50 };
+const LIMITS = { windowMs: 5000, settleMs: 0, lookMs: 600, stepMs: 60_000, totalMs: 60_000, pollMs: 50 };
 async function opened(t, script, o = {}, limits = {}) {
   const dir = tmpDir("bm-open-");
   const d = desktop(dir, o);
+  o.d = d;
   fs.writeFileSync(path.join(dir, "app.mjs"), script);
   const pictures = [];
   const over = [];
-  const app = await OpenApp.open({ program: process.execPath, args: [path.join(dir, "app.mjs")], cwd: dir, desk: d.desk, picture: async (p) => void pictures.push(p), ended: (why) => over.push(why), limits: { ...LIMITS, ...limits } }).catch((e) => e);
+  const app = await OpenApp.open({ program: o.program ?? process.execPath, args: [path.join(dir, "app.mjs")], cwd: dir, desk: d.desk, picture: async (p) => void pictures.push(p), ended: (why) => over.push(why), cancelled: o.cancelled, limits: { ...LIMITS, ...limits } }).catch((e) => e);
   t.after(async () => {
     if (app instanceof OpenApp) await app.close("the test is over");
     rmQuiet(dir);
@@ -156,35 +154,37 @@ for (const [what, set, why] of [
     assert.deepEqual([fs.existsSync(path.join(dir, "started")), d.closed], [false, 1]);
   });
 
-test("another program in front: no picture for a while, then one when it's gone", async (t) => {
+test("a title that changes all the time is no reason for no picture; windows that move are", async (t) => {
   const { app, d } = await opened(t, STAYS);
-  const shots = d.shots;
-  d.windows = [CHAT, GAME];
+  let n = 0;
+  d.onLook = () => (d.windows = [{ ...GAME, title: `Game - ${++n} FPS` }]);
   const r = await app.steps([{ do: "look" }]);
-  assert.deepEqual([r.pictures, r.why, d.shots], [[], "no picture: another program's window is in front of the app", shots]);
-  const later = app.steps([{ do: "look" }]);
-  setTimeout(() => (d.windows = [GAME]), 200);
-  assert.equal((await later).pictures.length, 1);
+  assert.match(r.pictures[0]?.title ?? r.why, /^Game - \d+ FPS$/);
+  d.onLook = () => (d.windows = [{ ...GAME, x: ++n }]);
+  assert.equal((await app.steps([{ do: "look" }])).why, "no picture: the app's windows keep moving");
 });
 
-test("an app behind other windows is brought to the front, once for each look", async (t) => {
-  const { app, d } = await opened(t, STAYS);
-  d.windows = [CHAT, GAME];
-  d.onRaise = () => (d.windows = [GAME, CHAT]);
-  assert.equal((await app.steps([{ do: "look" }])).pictures.length, 1);
-  d.onRaise = undefined;
-  d.windows = [CHAT, GAME];
-  assert.match((await app.steps([{ do: "look" }])).why, /in front of the app/);
-  assert.deepEqual(d.raised, ["1", "1"]);
+test("the program is fetched only when nobody is there, and not started when it isn't wanted any more", async (t) => {
+  const started = `import fs from "node:fs"; fs.writeFileSync("started", ""); ${STAYS}`;
+  let fetched = 0;
+  const program = async () => (fetched++, process.execPath);
+  const used = await opened(t, started, { idleSec: 3, program });
+  assert.match(used.app.message, /^someone is using this machine/);
+  assert.equal(fetched, 0);
+  // While it's fetched: cancelled, or someone comes back.
+  let why;
+  const off = await opened(t, started, { cancelled: () => why, program: async () => ((why = "switched off"), process.execPath) });
+  assert.deepEqual([off.app.message, off.app instanceof NotNow], ["switched off", true]);
+  const o = { program: async () => ((o.d.idleSec = 1), process.execPath) };
+  const back = await opened(t, started, o);
+  assert.match(back.app.message, /^someone is using this machine/);
+  for (const x of [used, off, back]) assert.ok(!fs.existsSync(path.join(x.dir, "started")));
 });
 
-test("one that comes while the picture is taken: that picture is thrown away", async (t) => {
-  const { app, d, pictures } = await opened(t, STAYS);
-  const before = pictures.length;
-  d.onShot = () => (d.windows = [CHAT, GAME]);
-  const r = await app.steps([{ do: "look" }]);
-  assert.match(r.why, /another program's window/);
-  assert.equal(pictures.length, before);
+test("one that ends, or whose user is back, during the first picture says only that", async (t) => {
+  const o = { onShot: () => (o.d.idleSec = 1) };
+  const back = await opened(t, STAYS, o);
+  assert.deepEqual([back.app.message, back.app instanceof NotNow, back.d.ended, back.d.closed], ["someone is using this machine", true, 1, 1]);
 });
 
 test("it closes when no step comes, and after its time in all", async (t) => {
@@ -211,7 +211,7 @@ test("a desktop that stops answering ends it", async (t) => {
 });
 
 test("an app that can't be ended is reported, and nothing else breaks", async (t) => {
-  const { d, over } = await opened(t, STAYS);
+  const { app, d, over } = await opened(t, STAYS);
   const end = d.desk.end;
   d.desk.end = async (root) => {
     await end(root);
@@ -220,4 +220,5 @@ test("an app that can't be ended is reported, and nothing else breaks", async (t
   d.idleSec = 0;
   await waitFor(() => over.length, { what: "its end" });
   assert.deepEqual([over, d.closed], [["someone is using this machine; it couldn't be closed: access is denied"], 1]);
+  assert.equal(await app.close("closed"), "it couldn't be closed: access is denied", "whoever closes it hears it too");
 });

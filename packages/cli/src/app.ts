@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { buffer } from "node:stream/consumers";
-import { DEFAULT_WAIT_SEC, plural, type AppPicture, type AppResult } from "@maison/shared";
+import { DEFAULT_WAIT_SEC, NOT_CLOSED, plural, type AppPicture, type AppResult } from "@maison/shared";
 import { MaisonError, api, download, resolveUrl, stillThere, waitDeadline, waitLeft } from "./core.js";
 import { sendAssets } from "./plugin.js";
 
@@ -81,7 +81,11 @@ const shots = (v: AppView, all: boolean) => (all ? v.steps : [last(v)]).flatMap(
 
 export async function appClosed(v: AppView) {
   const n = v.steps.length - 1, p = shots(v, true).length;
-  return { code: 0 as const, text: `closed. ${n} ${plural("step", n)}, ${p} ${plural("picture", p)}: ${await pageOf(v)}` };
+  const left = v.machines.filter((m) => m.why?.includes(NOT_CLOSED));
+  return {
+    code: left.length ? (1 as const) : (0 as const),
+    text: [`${left.length ? "not closed everywhere" : "closed"}. ${n} ${plural("step", n)}, ${p} ${plural("picture", p)}: ${await pageOf(v)}`, ...left.map((m) => `  ${m.machine}: ${m.why} (maison logs ${m.jobId})`)].join("\n"),
+  };
 }
 
 const picture = async (v: AppView, file: string) => buffer((await download(`/api/apps/${v.groupId}/pictures/${file}`)).body);

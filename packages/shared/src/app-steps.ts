@@ -16,6 +16,9 @@ export function parseStep(text: string): AppStep | { why: string } {
   return { why: `${word ? `${word} isn't available: an open app can only be looked at` : `"${t.slice(0, 100)}" isn't a step`}. The steps are look, look "TITLE" and wait MS (at most ${MAX_WAIT_MS})` };
 }
 
+/** How a machine says that the app is still there after it was closed. */
+export const NOT_CLOSED = "it couldn't be closed";
+
 /** One picture. w, h: its size as the agent sees it. others: the titles of the app's other windows. */
 export const AppPicture = z.object({ n: z.number().int().min(1), title: z.string().max(300), others: z.array(z.string().max(300)).max(30), w: z.number().int(), h: z.number().int() });
 export type AppPicture = z.infer<typeof AppPicture>;

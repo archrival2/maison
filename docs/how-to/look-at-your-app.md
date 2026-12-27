@@ -76,7 +76,6 @@ A machine that can't open the app is listed with the reason. These are the usual
 - "Someone is using this machine": leave its mouse and keyboard alone for 5 minutes.
 - "The screen is locked": sign in, and set the machine to lock later.
 - The helper opens only programs in its folders: tick "Also open programs that jobs send", as in step 4 above.
-- "Another program's window is in front of the app": close that window, or move it.
 - The app closed by itself: the answer has its exit code and what it printed.
 
 [The helper](../helper.md#open-apps) has the settings behind the switch.

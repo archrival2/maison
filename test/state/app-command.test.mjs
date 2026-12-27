@@ -75,6 +75,13 @@ test("maison app: open, look, close, with pictures as files and exit codes that 
   assert.ok(all > files.length);
   const late = await p.cli("app", "do", id, "look");
   assert.deepEqual([late.code, /isn't open any more on a \(the app ended/.test(late.err)], [2, true], late.err);
+
+  // One that can't be closed is no success.
+  const open2 = /: (g-[0-9a-f]+)$/m.exec((await p.cli("app", "open", "Game", "--inputs", "out", "--on", "b")).out)[1];
+  p.set("b", { stuck: true });
+  const stuck = await p.cli("app", "close", open2);
+  assert.equal(stuck.code, 1, stuck.out + stuck.err);
+  assert.match(stuck.out, /^not closed everywhere\..*\n {2}b: it couldn't be closed: access is denied \(maison logs j-/m);
 });
 
 test("use_app: the agent sees the pictures, six at most, and the rest as addresses", { timeout: 240_000 * SLOW }, async (t) => {

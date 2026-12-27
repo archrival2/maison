@@ -54,11 +54,6 @@ test("an app opens on each machine that can, takes steps, and closes; every pict
   assert.match(s1.results.a.printed, /the game is up --level 2/);
   const one = await p.do(v.groupId, { steps: ["look"], on: ["b"] });
   assert.deepEqual(Object.keys(one.body.steps.at(-1).results), ["b"]);
-  p.set("a", { cover: true });
-  const covered = (await p.do(v.groupId, { steps: ["look"], on: ["a"] })).body.steps.at(-1).results.a;
-  assert.equal(covered.pictures.length, 0);
-  assert.match(covered.why, /^no picture: /);
-  assert.doesNotMatch(JSON.stringify(covered), /Private chat/);
   for (const [body, why] of [[{ steps: ["click 1,2"] }, /click isn't available/], [{ steps: [] }, /1 to 20 steps/], [{ steps: Array(21).fill("look") }, /1 to 20 steps/], [{ steps: ["look"], on: ["zz"] }, /zz: not in/]]) {
     const no = await p.do(v.groupId, body);
     assert.equal(no.status, 400, JSON.stringify(no.body));
@@ -124,7 +119,21 @@ test("the files that an earlier run kept are opened, each machine its own system
   await waitFor(() => p.co.c.getJob(built.id).artifactRecord?.status === "stored", { what: "the kept files", timeoutMs: 60_000 * SLOW }).catch((e) => {
     throw new Error(`${e.message}\n${p.log(built.id)}`);
   });
-  const r = await p.open({ program: "out/Game", from: group });
+  // Nothing is unpacked for a machine that can't open it, nor without room for it.
+  const { toAssets } = p.co.c.stages;
+  let unpacked = 0;
+  p.co.c.stages.toAssets = function (...a) {
+    unpacked++;
+    return toAssets.apply(this, a);
+  };
+  p.co.c.workers.get("a").info.placement = "paused";
+  assert.match((await p.open({ program: "Game", from: group })).body.error, /a: it's paused/);
+  p.co.c.workers.get("a").info.placement = "any";
+  Object.defineProperty(p.co.c, "artifactMinFreeMB", { value: 1e12, configurable: true });
+  const full = await p.open({ program: "Game", from: group });
+  assert.deepEqual([full.status, /MB free and keeps/.test(full.body.error), unpacked], [409, true, 0], JSON.stringify(full.body));
+  delete p.co.c.artifactMinFreeMB;
+  const r = await p.open({ program: "Game", from: group });
   assert.equal(r.body.machines?.[0].state, "open", JSON.stringify(r.body) + p.logs());
   assert.equal((await p.open({ program: "out/Game", from: "g-9999999999" })).status, 404);
 });
@@ -162,6 +171,13 @@ test("whatever ends the job closes the app, and the job says why", { timeout: 30
   assert.match(p.log(x.jobId), /no such player/);
   fs.rmSync(path.join(p.desks.a, "crash"));
 
+  // Closed, but it couldn't be: that isn't "passed".
+  x = await open("a");
+  p.set("a", { stuck: true });
+  await p.call(`/api/apps/${x.id}/close`, {});
+  await over(x, "a", "failed", /it couldn't be closed: access is denied/);
+  p.set("a", {});
+
   // The helper goes, then the worker, then the coordinator: never started a second time.
   x = await open("b");
   await p.helpers.b.stop();
@@ -171,7 +187,7 @@ test("whatever ends the job closes the app, and the job says why", { timeout: 30
   await p.workers.a.stop({ keep: true });
   await over(x, "a", "cancelled", /worker/);
   p.workers.a = startRealWorker(p.co.url, { workerId: "a", maxJobs: 2, home: p.workers.a.home });
-  await waitFor(() => p.co.c.workers.get("a")?.ws, { what: "the worker again", timeoutMs: 60_000 * SLOW });
+  await waitFor(() => ((w) => w?.ws && w.status === "online")(p.co.c.workers.get("a")), { what: "the worker again", timeoutMs: 60_000 * SLOW });
   x = await open("a");
   await p.restart(() => waitFor(() => p.ended("a").length > x.was, { what: "the app to close without its pool", timeoutMs: 30_000 * SLOW }));
   await over(x, "a", "cancelled", /the coordinator restarted/);

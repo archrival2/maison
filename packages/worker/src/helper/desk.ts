@@ -1,36 +1,27 @@
-// An open app on the desktop: which part of the screen is the app, and the picture made of it. A picture holds only the
-// app's own windows. When another program's window is in front of one of them, there is no picture; and where the app has
-// no window (beside a menu that reaches past it), the picture is black.
+// An open app on the desktop: which of its windows are in a picture, and the picture made of them. Each window is
+// photographed by itself, so nothing of another program can be in it; where the app has no window (beside a menu that
+// reaches past it), the picture is black.
 import type { Image } from "../imgdiff.js";
 
 export type Box = { x: number; y: number; w: number; h: number };
-/** own: the app's. popup: a menu, a list or a tooltip, not a window with a frame. */
-export type Win = Box & { id: string; title: string; own: boolean; popup: boolean };
-/** The windows that can be seen, front to back. */
-export type Screen = { windows: Win[]; screens: Box[] };
+/** One of the app's windows. popup: a menu, a list or a tooltip, not a window with a frame. */
+export type Win = Box & { id: string; title: string; popup: boolean };
 export type Part = Box & { id: string };
-/**
- * parts: the app's windows inside the box, front to back; only they are photographed. raise: this window is behind
- * another one, so it has to come to the front first.
- */
-export type Aim = { box: Box; parts: Part[]; title: string; others: string[]; raise?: string } | { why: string; raise?: string };
+/** parts: the windows in the picture, front to back. */
+export type Aim = { box: Box; parts: Part[]; title: string; others: string[] } | { why: string };
 
-const cut = (a: Box, b: Box): Box | undefined => {
-  const x = Math.max(a.x, b.x);
-  const y = Math.max(a.y, b.y);
-  const w = Math.min(a.x + a.w, b.x + b.w) - x;
-  const h = Math.min(a.y + a.h, b.y + b.h) - y;
-  return w > 0 && h > 0 ? { x, y, w, h } : undefined;
-};
 const around = (all: Box[]): Box => {
   const x = Math.min(...all.map((b) => b.x));
   const y = Math.min(...all.map((b) => b.y));
   return { x, y, w: Math.max(...all.map((b) => b.x + b.w)) - x, h: Math.max(...all.map((b) => b.y + b.h)) - y };
 };
 
-/** What to photograph: the app's front window, or the one titled `title`, with its open menus; or why there's no picture. */
-export function aim(s: Screen, title?: string): Aim {
-  const own = s.windows.filter((w) => w.own && w.w > 1 && w.h > 1);
+/**
+ * What to photograph, from the app's windows that can be seen, front to back: the front one, or the one titled `title`,
+ * with its open menus; or why there's no picture.
+ */
+export function aim(windows: Win[], title?: string): Aim {
+  const own = windows.filter((w) => w.w > 1 && w.h > 1);
   if (!own.length) return { why: "the app shows no window" };
   const framed = own.filter((w) => !w.popup);
   const want = title?.toLowerCase();
@@ -39,15 +30,8 @@ export function aim(s: Screen, title?: string): Aim {
     : // A splash screen, or a game that fills the screen, has no frame.
       (framed[0] ?? own.reduce((a, b) => (b.w * b.h > a.w * a.h ? b : a)));
   if (!chosen) return { why: `the app has no window titled "${title}"; it has ${framed.map((w) => `"${w.title}"`).join(", ") || "none with a title"}` };
-  const desk = around(s.screens);
-  const last = s.windows.indexOf(chosen);
-  const shown = s.windows.slice(0, last + 1).flatMap((w, at) => (own.includes(w) && (w.popup || w === chosen) ? [{ at, w, part: cut(w, desk) }] : []));
-  if (!shown.find((x) => x.w === chosen)!.part) return { why: "the app's window is outside the screen, or minimized" };
-  const parts = shown.flatMap((x) => (x.part ? [{ at: x.at, part: { ...x.part, id: x.w.id } }] : []));
-  if (s.windows.some((w, at) => !w.own && parts.some((p) => at < p.at && cut(w, p.part)))) return { why: "another program's window is in front of the app", raise: chosen.id };
-  const others = framed.filter((w) => w !== chosen);
-  const behind = others.some((w) => s.windows.indexOf(w) < last && cut(w, chosen));
-  return { box: around(parts.map((p) => p.part)), parts: parts.map((p) => p.part), title: chosen.title, others: others.flatMap((w) => w.title || []), ...(behind ? { raise: chosen.id } : {}) };
+  const parts = own.slice(0, own.indexOf(chosen) + 1).flatMap((w) => (w.popup || w === chosen ? [{ x: w.x, y: w.y, w: w.w, h: w.h, id: w.id }] : []));
+  return { box: around(parts), parts, title: chosen.title, others: framed.flatMap((w) => (w !== chosen && w.title) || []) };
 }
 
 /** The longer side of the picture that an agent is shown. */

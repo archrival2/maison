@@ -11,7 +11,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { MAX_WAIT_SEC, DEFAULT_WAIT_SEC, buildInfo, MCP_TOOLS, MCP_OUTPUTS, JobResult, allows, instructionsFor, jobResult, msessionText, pluginsListText, pluginsResult, sessionResult, mcpOk as ok, mcpFail as fail, mcpNext as NEXT, mcpWait as wait } from "@maison/shared";
 import { MaisonError, api, apiTry, clientConfig, coordinatorList, coordinatorTool, bisectTask, pushDir, getArtifacts, groupOutcome, outcomeOf, runTask, uncommittedDiff, waitGroup, waitJob, type Hints } from "./core.js";
-import { APP_TOOL_PICTURES, appAnswer, appPictures, closeApp, doInApp, openApp } from "./app.js";
+import { APP_TOOL_PICTURES, appAnswer, appClosed, appPictures, closeApp, doInApp, openApp } from "./app.js";
 import { pluginNamed, plugins, pluginsData, pluginTask, sentLine, type PluginInfo } from "./plugin.js";
 
 
@@ -185,7 +185,7 @@ export async function serveMcp() {
         const o = v && (await appAnswer(v));
         const images = v ? await appPictures(v, APP_TOOL_PICTURES) : [];
         if (a.close && !(o?.code === 3)) v = await closeApp(a.app);
-        const end = !a.close ? "" : o?.code === 3 ? "\nIt isn't closed yet: a machine is still at work. Call use_app with app and close again." : `${o ? "\n" : ""}closed`;
+        const end = !a.close ? "" : o?.code === 3 ? "\nIt isn't closed yet: a machine is still at work. Call use_app with app and close again." : `${o ? "\n" : ""}${((c) => (c.code ? c.text : "closed"))(await appClosed(v!))}`;
         const data = (await appAnswer(v!)).data;
         return { content: [{ type: "text", text: `${o?.text ?? ""}${end}` }, ...images.map((data) => ({ type: "image" as const, data: data.toString("base64"), mimeType: "image/png" }))], structuredContent: { ...data, ...(o ? { step: o.data.step, pictures: o.data.pictures } : { pictures: [] }) } };
       }),

@@ -281,7 +281,8 @@ The picture is of the window only. A borderless window keeps each OS's title bar
 
 With `apps` on, this helper can open a program as this user, keep it open and take pictures of its windows. `maison app`
 and the AI tool `use_app` ask for that, and [Let an agent look at your app](how-to/look-at-your-app.md) shows how. It
-works on Windows and macOS, and takes its pictures the way [desktop screenshots](#desktop-screenshots) do.
+works on Windows and macOS. A Mac needs the same Screen Recording permission as for
+[desktop screenshots](#desktop-screenshots).
 
 These settings decide which programs may be opened:
 
@@ -296,10 +297,10 @@ The helper keeps to these rules, and no setting changes them:
 - An app opens only when nobody has used the mouse or keyboard for 5 minutes and the screen is unlocked.
 - The helper closes the app and everything it started as soon as someone uses the machine or the screen locks. It also
   does so when nobody asked for a step in 10 minutes, after an hour, and when it loses its connection to the
-  coordinator.
+  coordinator. If the helper itself stops, the app closes too.
 - One app is open at a time. A `screenshot-app` job waits until it's closed.
-- A picture has the app's own windows only, and the rest of it is black. When another program is in front of the app,
-  the helper tries again for 10 seconds and then takes no picture.
+- A picture has the app's own windows only, and the rest of it is black. Each window is taken by itself, so another
+  program in front of it or behind it isn't in the picture.
 
 Each machine's part is a job, with its steps in the log. The pictures are kept as long as other results.
 
