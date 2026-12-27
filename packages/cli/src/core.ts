@@ -10,7 +10,7 @@ import { Readable } from "node:stream";
 import {
   configDir, readJsonFile, resolveCoordinatorUrl, ensureTrusted, verifiableUrl, PinMismatch, spkiPin, writeSecretJson, type CoordinatorTrust, push as pushSnapshot, PushError, type PushResult, type Api, type ApiResult,
   decompressor, protectedDir, readTar, safeRelative, whileAway, fourAtOnce, type Encoding, type TarEntry,
-  formatVerdict, formatGroup, formatShards, exitCodeFor, inferTask, workerLine, MAX_WAIT_SEC, DEFAULT_WAIT_SEC, TERMINAL_STATUSES, parseOver, agentsListText, uncommittedDiff as snapshotDiff, type AgentOfferLike, type AgentName, type AgentChoice } from "@maison/shared";
+  formatVerdict, formatGroup, formatShards, exitCodeFor, inferTask, workerLine, MAX_WAIT_SEC, DEFAULT_WAIT_SEC, TERMINAL_STATUSES, parseOver, agentsListText, uncommittedDiff as snapshotDiff, type AgentOfferLike, type AgentName, type AgentChoice, type BisectHint } from "@maison/shared";
 
 
 /** An error the CLI reports: what happened and what to do. `detail` (the HTTP request) is shown with --verbose. */
@@ -370,7 +370,7 @@ async function tailFor(j: any): Promise<string[]> {
 }
 
 export type Outcome = { code: 0 | 1 | 2 | 3; verdict: string; job: any; text: string };
-export type Hints = { continueHint?: (jobId: string) => string; logHint?: (jobId: string) => string };
+export type Hints = { bisectHint?: BisectHint; continueHint?: (jobId: string) => string; logHint?: (jobId: string) => string };
 
 /** A job's verdict and exit code; a job no worker can ever take is cancelled (and is an error). */
 export async function outcomeOf(j: any, hints: Hints = {}): Promise<Outcome> {
@@ -655,7 +655,7 @@ export function groupOutcome(g: any, hints: Hints = {}): Outcome {
   const continueHint = (id: string) => hints.continueHint?.(id) ?? `still running: maison job ${id} --wait ${DEFAULT_WAIT_SEC}`;
   // A multi-agent flow: the coordinator writes its text (at most 2,000 characters) and verdict.
   if (g.kind === "agents") return { code, verdict, job: g, text: g.done ? g.text : `${g.text}\n${continueHint(g.groupId)}` };
-  const text = g.kind === "shards" ? formatShards(g, { continueHint }) : formatGroup(g, { continueHint });
+  const text = g.kind === "shards" ? formatShards(g, { ...hints, continueHint }) : formatGroup(g, { ...hints, continueHint });
   return { code, verdict, job: g, text };
 }
 

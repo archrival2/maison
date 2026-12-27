@@ -15,6 +15,7 @@ import { pluginNamed, plugins, pluginsData, pluginTask, sentLine, type PluginInf
 
 
 const HINTS: Hints = {
+  bisectHint: (id, test) => `find the commit: call bisect with job "${id}"${test ? ` and test "${test}"` : ""}`,
   continueHint: (id) => `job ${id} is still running: call the job tool with jobId "${id}" (it waits up to ${MAX_WAIT_SEC} s) until it reports passed, failed or error.`,
   logHint: (id) => `job ${id}; the full log: \`maison logs ${id}\` in a shell`,
 };

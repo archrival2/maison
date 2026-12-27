@@ -3571,7 +3571,7 @@ export function jobView(c: Coordinator, j: Job, told?: Map<string, string>) {
   }
   if (j.exitCode != null) view.exitCode = j.exitCode;
   if (s?.tests) view.tests = s.tests;
-  if (s?.failures.length) view.failures = s.failures.slice(0, 10).map((f) => ({ name: f.name, message: f.message?.slice(0, 400), ...(f.location ? { location: f.location } : {}) }));
+  if (s?.failures.length) view.failures = s.failures.slice(0, 10).map((f) => ({ name: f.name, message: f.message?.slice(0, 400), ...(f.location ? { location: f.location } : {}), ...(f.history ? { history: f.history } : {}) }));
   if (s && s.failures.length > 10) view.failureCount = s.failures.length;
   if (s?.errors.length) view.errors = s.errors.slice(0, 8).map((e) => e.slice(0, 300));
   if (s?.tail?.length && !s.failures.length && !s.errors.length) view.outputTail = s.tail.slice(-15);

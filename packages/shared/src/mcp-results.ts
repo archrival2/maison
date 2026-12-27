@@ -4,7 +4,7 @@
 import { z } from "zod";
 
 const Tests = z.object({ total: z.number(), passed: z.number(), failed: z.number(), skipped: z.number() }).partial();
-const Failure = z.object({ name: z.string(), location: z.string().optional().describe("file:line, when the runner says"), message: z.string().optional() });
+const Failure = z.object({ name: z.string(), location: z.string().optional().describe("file:line, when the runner says"), message: z.string().optional(), history: z.string().optional().describe("Whether it is new, failed before or is unsteady, from the pool's earlier runs") });
 
 /** passed, failed or error once it's over; queued or running before; accepted for a dry run. */
 export const VERDICTS = ["passed", "failed", "error", "queued", "running", "accepted"] as const;
@@ -293,7 +293,7 @@ export function jobResult(v: any, next?: string): JobResult {
     attempts: num(v?.attempts) ?? (v?.worker ? 1 : undefined),
     retriedBecause: num(v?.attempts) && v.attempts > 1 ? str(v?.retriedBecause) : undefined,
     tests: v?.tests && typeof v.tests === "object" ? v.tests : undefined,
-    failures: Array.isArray(v?.failures) ? v.failures.map((f: any) => drop({ name: String(f.name ?? ""), location: str(f.location), message: str(f.message) })) : undefined,
+    failures: Array.isArray(v?.failures) ? v.failures.map((f: any) => drop({ name: String(f.name ?? ""), location: str(f.location), message: str(f.message), history: str(f.history?.text) })) : undefined,
     errors: Array.isArray(v?.errors) ? v.errors.map(String) : undefined,
     error: str(v?.error) ?? (v?.noMatchingWorker ? str(v.waitingBecause) : undefined),
     waitingBecause: verdict === "queued" ? str(v?.waitingBecause) : undefined,

@@ -186,3 +186,55 @@ test("a run of 20,000 tests is stored without holding up the coordinator", async
   assert.ok(ms < 5000, `${ms} ms`); // (what it takes on a machine with nothing else to do is well below a second)
   await p.close();
 });
+
+const { formatVerdict, formatGroup, formatShards, jobResult } = await import("../../packages/shared/dist/index.js");
+const NEW = { state: "new", text: "new: it passed on windows at a1b2c3d, 23 commits back", commit: "a1b2c3d", suspects: 23 };
+const failure = (o) => ({ name: "PassRushTests.Sack_ends_play", location: "PassRushTests.cs:41", message: "Expected 3, got 2", history: NEW, ...o });
+const failedJob = (o) => ({ jobId: "j-3c4d5e6f7a", repo: "game", task: "dotnet/test", status: "failed", worker: "office-pc", os: "windows", durationSec: 3, failures: [failure()], ...o });
+const passedJob = (os) => ({ jobId: `j-${os}`, repo: "game", task: "dotnet/test", status: "passed", worker: os, os, durationSec: 3 });
+
+test("the text under a failure: a job, a run on all systems, a split run, an AI app", () => {
+  const all = formatGroup({ groupId: "g-1", jobs: [failedJob(), passedJob("linux"), passedJob("macos")] });
+  assert.ok(all.includes(`fails on windows only:
+  - PassRushTests.Sack_ends_play (PassRushTests.cs:41): Expected 3, got 2
+    new: it passed on windows at a1b2c3d, 23 commits back
+    find the commit: maison bisect j-3c4d5e6f7a
+`), all);
+  const one = formatVerdict(failedJob());
+  assert.ok(one.includes("  Expected 3, got 2\n  new: it passed on windows at a1b2c3d, 23 commits back\n  find the commit: maison bisect j-3c4d5e6f7a\n"), one);
+  // Your uncommitted changes, or the one commit since: nothing to search.
+  const mine = formatVerdict(failedJob({ failures: [failure({ history: { ...NEW, suspects: 1 } })] }));
+  assert.ok(mine.includes("new: it passed") && !mine.includes("bisect"), mine);
+  assert.ok(!formatVerdict(failedJob({ failures: [failure({ history: { state: "before", text: "failed before: on windows at b2c3d4e, 5 commits back" } })] })).includes("bisect"));
+  // Several failures: which one. A name a shell would take apart is given without its arguments, or quoted.
+  const two = formatVerdict(failedJob({ failures: [failure(), failure({ name: 'Ns.C.Adds(x: "$1")' }), failure({ name: "adds two numbers" })] }));
+  for (const t of ["--test PassRushTests.Sack_ends_play\n", "--test Ns.C.Adds\n", '--test "adds two numbers"\n']) assert.ok(two.includes(`maison bisect j-3c4d5e6f7a ${t}`), two);
+  // The same failure on two systems: what each knows, and one way on.
+  const both = formatGroup({ groupId: "g-1", jobs: [failedJob(), failedJob({ jobId: "j-linux", os: "linux", failures: [failure({ history: { ...NEW, text: "new: it passed on linux at a1b2c3d, 23 commits back" } })] })] });
+  assert.equal(both.match(/new: it passed on/g).length, 2);
+  assert.equal(both.match(/maison bisect/g).length, 1, both);
+  const split = formatShards({ groupId: "g-1", kind: "shards", tests: true, jobs: [0, 1].map((index) => ({ ...(index ? passedJob("windows") : failedJob()), shard: { index, count: 2, label: "1 class", tests: true } })) });
+  assert.ok(split.includes("    new: it passed on windows at a1b2c3d, 23 commits back\n    find the commit: maison bisect j-3c4d5e6f7a\n"), split);
+  assert.equal(formatVerdict(failedJob(), { bisectHint: (id) => `find the commit: call bisect with job "${id}"` }).match(/find the commit.*/)[0], 'find the commit: call bisect with job "j-3c4d5e6f7a"');
+  assert.deepEqual(jobResult(failedJob()).failures[0].history, NEW.text);
+});
+
+test("many failures: every one is shown before any gets its history", () => {
+  const failures = Array.from({ length: 10 }, (_, i) => failure({ name: `PassRushTests.Test_number_${i}_with_a_long_name_of_its_own`, message: "m".repeat(150) }));
+  const plain = failures.map(({ history, ...f }) => f);
+  const shown = (t) => t.split("\n").filter((l) => /Test_number_\d+_with.* m|✖|^  - /.test(l)).length;
+  const [a, b] = [formatVerdict(failedJob({ failures })), formatVerdict(failedJob({ failures: plain }))];
+  assert.equal(shown(a), shown(b));
+  const g = (fs) => formatGroup({ groupId: "g-1", jobs: [failedJob({ failures: fs }), passedJob("linux")] });
+  assert.equal(shown(g(failures)), shown(g(plain)));
+  assert.ok(a.length <= 2000 && g(failures).length <= 4000, `${a.length} ${g(failures).length}`);
+});
+
+test("the coordinator's own answer and job page have the history", async () => {
+  const p = await pool(3);
+  await p.run(p.c[1], { pass: [T] });
+  const j = await p.run(p.c[3], { fail: [T] });
+  const v = await (await fetch(`${p.coord.url}/api/jobs/${j.id}`)).json();
+  assert.equal(v.failures[0].history.text, `new: it passed on windows at ${p.short(p.c[1])}, 2 commits back`);
+  await p.close();
+});
