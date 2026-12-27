@@ -78,7 +78,9 @@ for (const f of frames) {
   await sleep(ms);
   const file = out.replace(/#+/, (h) => String(f).padStart(h.length, "0")) + ".png";
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `${sha} frame ${f}\n`);
+  // FAKE_BLENDER_PNG: real pictures, each frame of its own colour.
+  if (process.env.FAKE_BLENDER_PNG === "1") fs.writeFileSync(file, (await import("../../../packages/shared/dist/png.js")).encodePng({ width: 320, height: 200, rgba: Buffer.alloc(320 * 200 * 4, Buffer.from([f * 20, 200 - f * 10, Number(spec.blue ?? 0), 255])) }));
+  else fs.writeFileSync(file, `${sha} frame ${f}\n`);
   const line = (s) => console.log(process.env.FAKE_BLENDER_LOG === "4" ? s : `00:00.${String(f % 1000).padStart(3, "0")}  render           | ${s}`);
   line(`Fra: ${f} | Mem: 12M | Sample 4/4`);
   line(`Saved: '${file}'`);

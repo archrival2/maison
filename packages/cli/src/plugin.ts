@@ -217,7 +217,7 @@ export type PluginInfo = {
   tool: string;
   hash?: string;
   params: Record<string, { type: string; description: string; required?: boolean; default?: unknown; values?: string[]; ext?: string[] }>;
-  expose?: { command: string; summary: string; description?: string; positional?: string; rest?: string; out?: string; passthrough?: string };
+  expose?: { command: string; summary: string; description?: string; positional?: string; rest?: string; out?: string; pictures?: boolean; passthrough?: string };
   idempotent?: boolean;
   /** false: send only the files the parameters name, not the rest of their folder. */
   sendFolder?: boolean;
@@ -278,7 +278,7 @@ export function pluginCommandSpec(r: PluginInfo) {
     ...(rangeOpt ? [rangeOpt] : []),
     ...(split.includes("list") && !byParam && rangeOpt !== "--items" ? ["--items"] : []),
     ...(split.includes("files") ? ["--files"] : []),
-    "--param", "--out", "-o", "--inputs", ...(takesFrom(r) ? ["--from"] : []), "--chunk", "--worker", "--needs", "--timeout", "--wait",
+    "--param", "--out", "-o", "--inputs", ...(takesFrom(r) ? ["--from"] : []), "--chunk", "--worker", "--needs", "--timeout", "--wait", ...(e.pictures ? ["--sheet", "--compare"] : []),
   ];
   const bools = [...params.filter(([, p]) => p.type === "bool").map(([k]) => paramOption(k)), "--no-download", "--force", "--json"];
   const posName = pos ? pos.toUpperCase() + (r.params[pos]?.type === "file" ? "_FILE" : "") : repo ? "PATH" : "";
@@ -298,6 +298,7 @@ export function pluginCommandSpec(r: PluginInfo) {
       ? `  --out DIR: download the outputs there (only when given: the run is in your project, among its sources; maison artifacts GROUP -o DIR later)`
       : `  --out DIR: where the outputs go (default ./${e.out ?? `${r.name}-out`}); --inputs DIR: the folder whose files are sent`,
     ...(takesFrom(r) ? [`  --from ID: use the files that a run kept instead of sending any; the ${Object.keys(r.params).find((k) => r.params[k]!.type === "file")} is then a path among them`] : []),
+    ...(e.pictures ? ["  --sheet FILE: also the PNG pictures as one, for a quick look (12 of them at most); --compare ID: with those of an earlier run above them"] : []),
     `  --needs FACT, --chunk N, --timeout SEC, --wait SEC, --no-download, --json: as for maison plugin run`,
     `  No machine needs naming (--worker only when you must have that one). Exit code: 0 passed, 1 a piece failed, 2 error, 3 still running.`,
   ].join("\n");

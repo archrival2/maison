@@ -3,8 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { drawSheet, labels, pickShots } from "../../packages/cli/dist/sheet.js";
 import { decodePng, encodePng } from "../../packages/shared/dist/png.js";
+import { ROOT, rmQuiet, runCli, startCoordinator, startRealWorker, stdioClient, tmpDir, waitFor } from "../helpers.mjs";
 
 const plain = (width, height, [r, g, b]) => {
   const rgba = Buffer.alloc(width * height * 4, 255);
@@ -81,4 +84,78 @@ test("a sheet of noise is made small enough for an AI app, and an opaque PNG rea
   const one = noise();
   const back = decodePng(encodePng(one, { opaque: true }));
   for (let i = 0; i < one.rgba.length; i += 4) if (one.rgba.readUIntBE(i, 3) !== back.rgba.readUIntBE(i, 3) || back.rgba[i + 3] !== 255) assert.fail(`pixel ${i / 4}`);
+});
+
+/** A pool with the stand-in Blender (real pictures, each frame of its own colour), and an agent's client. */
+async function pool(t) {
+  const dir = tmpDir("bm-sheet-");
+  const blender = path.join(ROOT, "test/fixtures/fake-blender/blender" + (process.platform === "win32" ? ".cmd" : ""));
+  for (const blue of [10, 20]) fs.writeFileSync(path.join(dir, `s${blue}.blend`), JSON.stringify({ blue }));
+  fs.writeFileSync(path.join(dir, "exr.py"), 'import os; open(os.path.join(os.environ["MAISON_OUT"], "a.exr"), "w").write("x")\n');
+  fs.writeFileSync(path.join(dir, "bad.py"), 'import os; open(os.path.join(os.environ["MAISON_OUT"], "a.png"), "w").write("x")\n');
+  fs.writeFileSync(path.join(dir, "fails.py"), "raise ValueError()\n");
+  const co = await startCoordinator();
+  const w = startRealWorker(co.url, { workerId: "w", maxJobs: 2, env: { FAKE_BLENDER_PNG: "1" }, config: { tools: { blender: [{ path: blender }] }, findTools: false, jobEnv: { pass: ["FAKE_*"] } } });
+  t.after(async () => {
+    await w.stop();
+    await co.close();
+    rmQuiet(dir);
+  });
+  await waitFor(() => co.c.workers.get("w")?.info.tools?.length, { timeoutMs: 60_000, what: "the worker and Blender" });
+  const { call } = await stdioClient(t, co.url, dir);
+  const image = (r) => {
+    const all = r.content.filter((c) => c.type === "image");
+    assert.ok(all.length <= 1);
+    assert.equal(all[0]?.mimeType ?? "image/png", "image/png");
+    return all[0] && decodePng(Buffer.from(all[0].data, "base64"));
+  };
+  const text = (r) => r.content[0].text;
+  const id = (r) => /\bg-[0-9a-f]{10}\b/.exec(text(r))[0];
+  return { co, dir, call, image, text, id, cli: (...a) => runCli(a, { url: co.url, home: path.join(dir, "home"), cwd: dir, merge: true }) };
+}
+const frame = (f, blue) => [f * 20, 200 - f * 10, blue];
+
+test("a render answers with its frames as one picture, also through job, and beside an earlier run's", { timeout: 180_000 }, async (t) => {
+  const p = await pool(t);
+  const first = await p.call("render", { scene: "s10.blend", frames: "1-3", wait: 45 });
+  assert.match(p.text(first), /^passed/);
+  assert.match(p.text(first), /picture: 3 images \(frame_0001\.png, frame_0002\.png, frame_0003\.png\)/);
+  for (const f of [1, 2, 3]) assert.equal(find(p.image(first), frame(f, 10)).w, 320);
+  // A render that outlasted its call: job has the picture.
+  const later = await p.call("render", { scene: "s20.blend", frames: "2-4", wait: 0 });
+  assert.equal(p.image(later), undefined);
+  const g = p.id(later);
+  const done = await p.call("job", { jobId: g, wait: 45, compare: p.id(first) });
+  assert.match(p.text(done), /each below the one from/);
+  const pic = p.image(done);
+  assert.ok(find(pic, frame(2, 10)).y < find(pic, frame(2, 20)).y);
+  assert.throws(() => find(pic, frame(1, 10)), /nothing in/, "a frame that only the earlier run has isn't shown");
+  find(pic, frame(4, 20));
+  const wrong = await p.call("job", { jobId: g, compare: "g-0123456789" });
+  assert.match(p.text(wrong), /not compared with g-0123456789: /);
+  find(p.image(wrong), frame(4, 20));
+  // At the command line, as a file.
+  const file = path.join(p.dir, "look.png");
+  const made = await p.cli("render", "s10.blend", "--frames", "1-2", "--sheet", "look.png", "--compare", g);
+  assert.equal(made.code, 0, made.out);
+  find(decodePng(fs.readFileSync(file)), frame(2, 20));
+  assert.match((await p.cli("render", "s10.blend", "--frames", "1-2", "--sheet", "look.png")).out, /look\.png exists/);
+  assert.match((await p.cli("render", "s10.blend", "--frames", "1-2", "--compare", g)).out, /--compare goes with --sheet/);
+});
+
+test("without pictures to show, the answer is the text it always was", { timeout: 180_000 }, async (t) => {
+  const p = await pool(t);
+  const exr = await p.call("blender", { script: "exr.py", wait: 45 });
+  assert.match(p.text(exr), /^passed/);
+  assert.equal(p.image(exr), undefined);
+  assert.doesNotMatch(p.text(exr), /picture/);
+  const bad = await p.call("blender", { script: "bad.py", wait: 45 });
+  assert.match(p.text(bad), /^passed[^]*no picture; a\.png can't be shown: not a PNG file/);
+  assert.equal(p.image(bad), undefined);
+  const fails = await p.call("blender", { script: "fails.py", wait: 45 });
+  assert.match(p.text(fails), /^failed/);
+  assert.equal(p.image(fails), undefined);
+  const none = await p.cli("blender", "exr.py", "--sheet", "none.png");
+  assert.equal(none.code, 2, none.out);
+  assert.match(none.out, /no picture: the run made no PNG files/);
 });

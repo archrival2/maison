@@ -13,7 +13,8 @@
     "summary": "Render frames of a Blender scene across the pool",
     "description": "Render frames of a .blend file with Blender (e.g. frames 1-120). The file and the other files in its folder (textures, linked libraries) are sent by content hash, so a re-render after a change sends only the changed files. The frames are cut into small pieces that the pool hands to whichever suitable machine has room; there is no machine to choose. When it has passed, call fetch_artifacts with the id to bring all frames into one folder.",
     "positional": "scene",
-    "out": "renders"
+    "out": "renders",
+    "pictures": true
   },
   // A piece only writes its own frames: a copy of a late piece on an idle machine is harmless.
   "idempotent": true,

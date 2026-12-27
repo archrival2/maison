@@ -612,6 +612,10 @@
               "description": "Default folder for the outputs (default <plugin>-out)",
               "type": "string"
             },
+            "pictures": {
+              "description": "The outputs are pictures to look at: an agent gets the PNG files of a run as one picture in the answer",
+              "type": "boolean"
+            },
             "passthrough": {
               "description": "An args parameter that takes the command's arguments as typed (maison ffmpeg -i in.mov ... out.mp4): local files among them are sent, the last one names the output when it is no file",
               "type": "string"

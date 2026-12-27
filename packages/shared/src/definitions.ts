@@ -297,6 +297,7 @@ export const PluginDef = z
         positional: z.string().optional().describe("A parameter given as the command's first argument, e.g. the scene file"),
         rest: z.string().optional().describe("An args parameter that takes what follows two dashes on the command line, as typed"),
         out: z.string().optional().describe("Default folder for the outputs (default <plugin>-out)"),
+        pictures: z.boolean().optional().describe("The outputs are pictures to look at: an agent gets the PNG files of a run as one picture in the answer"),
         passthrough: z
           .string()
           .optional()

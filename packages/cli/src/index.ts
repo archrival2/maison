@@ -15,6 +15,7 @@ import { serveMcp } from "./mcp.js";
 import { completionScript, SHELLS, type Shell } from "./completion.js";
 import { waitsUntilDone } from "./waitmode.js";
 import { paramOption, pluginCommandSpec, pluginForCommand, pluginTask, pluginsData, pluginsText, sentLine, type PluginInfo, type PluginParams } from "./plugin.js";
+import { sheetOf } from "./sheet.js";
 import { checkPlugin, newPlugin, nextStep } from "./plugin-new.js";
 import { initAgentDocs } from "./agentDocs.js";
 import { login, AGENTS } from "./access.js";
@@ -374,6 +375,9 @@ async function pluginCommand(r: PluginInfo) {
   }
   if (cut >= 0 && cut + 1 < argv.length) params[r.expose!.rest!] = JSON.stringify(argv.slice(cut + 1));
   const wait = opt("--wait");
+  const sheet = opt("--sheet");
+  if (opt("--compare") && !sheet) die("--compare goes with --sheet FILE, the picture to make", 2);
+  if (sheet && fs.existsSync(sheet) && !flag("--force")) die(`${sheet} exists (--force replaces it)`, 2);
   const res = await pluginTask({
     plugin: r.name,
     params,
@@ -393,6 +397,12 @@ async function pluginCommand(r: PluginInfo) {
     download: !flag("--no-download"),
     progress: progress(),
   });
+  if (sheet && res.code === 0) {
+    const made = await sheetOf(res.job.groupId ?? res.job.jobId, { compare: opt("--compare"), until: Date.now() + 120_000 });
+    if (made.png) fs.writeFileSync(sheet, made.png);
+    else res.code = 2;
+    res.text += `\n${made.png ? `${made.text} -> ${path.resolve(sheet)}` : made.text || "no picture: the run made no PNG files"}`;
+  }
   if (flag("--json")) console.log(JSON.stringify({ verdict: res.verdict, exitCode: res.code, sent: res.sent, result: res.job, download: res.download }, null, 2));
   else console.log(paint([res.text, ...(res.download ? [res.download] : []), ...(res.sent ? [sentLine(res.sent)] : [])].join("\n")));
   process.exitCode = res.code;
