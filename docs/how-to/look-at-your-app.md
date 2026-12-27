@@ -7,7 +7,8 @@ Windows PC and your Mac and looks at its window. It sees for itself whether a ch
 
 You need these things:
 
-- A PC with Windows or a Mac in your pool, with you signed in. Maison can't keep an app open on Linux yet.
+- A PC with Windows or a Mac in your pool, with you signed in and the screen unlocked. Maison can't keep an app open on
+  Linux yet.
 - An AI app that has [Maison's tools](let-an-agent-check-its-work.md). You can also do it yourself, with commands.
 - A pool that asks for keys. Pools do, unless you turned that off.
 
@@ -34,6 +35,9 @@ your app has an argument to start on a certain screen, tell the agent about it.
 
 You can follow it on the dashboard. The app's page has every picture, with the machines beside each other, and a button
 to close the app.
+
+![The page of an open app: for each step, the game's window on macbook and office-pc side by side, and both machines
+below with their logs](../images/app.png)
 
 ## Do it yourself
 
@@ -74,7 +78,8 @@ Your machine stays yours:
 A machine that can't open the app is listed with the reason. These are the usual ones:
 
 - "Someone is using this machine": leave its mouse and keyboard alone for 5 minutes.
-- "The screen is locked": sign in, and set the machine to lock later.
+- "The screen is locked": sign in, and set the machine to lock later. Over Remote Desktop, leave the connection open:
+  Windows locks the screen when you disconnect.
 - The helper opens only programs in its folders: tick "Also open programs that jobs send", as in step 4 above.
 - The app closed by itself: the answer has its exit code and what it printed.
 
