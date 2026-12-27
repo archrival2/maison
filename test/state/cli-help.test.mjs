@@ -21,7 +21,7 @@ test("maison, maison --help, -h and help print the same short overview, grouped"
   assert.equal(r.status, 0);
   for (const a of [["--help"], ["-h"], ["help"]]) assert.equal(cli(...a).stdout, r.stdout, a.join(" "));
   const lines = r.stdout.trimEnd().split("\n");
-  assert.ok(lines.length <= 41, `${lines.length} lines`);
+  assert.ok(lines.length <= 42, `${lines.length} lines`);
   assert.equal(lines[0], "maison: build, test and render on your own machines");
   for (const [group, names] of OVERVIEW) {
     const at = lines.indexOf(group);

@@ -311,12 +311,12 @@ export async function pushDir(dir: string, opts: { repo?: string; full?: boolean
  * tail and the printing to fit, so the whole call returns within its --wait (and within the cap).
  */
 const WAIT_RESERVE_MS = 2500;
-function waitDeadline(sec: number) {
+export function waitDeadline(sec: number) {
   const ms = Math.min(sec, MAX_WAIT_SEC) * 1000;
   return Date.now() + Math.max(1000, ms - Math.min(WAIT_RESERVE_MS, ms / 10));
 }
 /** Seconds the coordinator may hold the next request: whole seconds, never past the deadline (0 when it has come). */
-function waitLeft(deadline: number) {
+export function waitLeft(deadline: number) {
   return Math.max(0, Math.min(MAX_WAIT_SEC, Math.floor((deadline - Date.now()) / 1000)));
 }
 
@@ -396,7 +396,7 @@ export async function resolveUrl(): Promise<{ url: string; token?: string }> {
 }
 
 /** GET a binary resource from the coordinator as a stream. */
-async function download(p: string): Promise<{ body: Readable; headers: Headers }> {
+export async function download(p: string): Promise<{ body: Readable; headers: Headers }> {
   const { url, token } = await resolveUrl();
   const res = await fetch(url + p, { headers: token ? { authorization: `Bearer ${token}` } : {} });
   if (!res.ok || !res.body) throw Object.assign(httpError(`download ${p}`, res.status, (await res.text()).slice(0, 300)), { status: res.status });
@@ -655,6 +655,7 @@ export function groupOutcome(g: any, hints: Hints = {}): Outcome {
   const continueHint = (id: string) => hints.continueHint?.(id) ?? `still running: maison job ${id} --wait ${DEFAULT_WAIT_SEC}`;
   // A multi-agent flow: the coordinator writes its text (at most 2,000 characters) and verdict.
   // So it does for a search for a commit.
+  if (g.kind === "app") return { code, verdict, job: g, text: g.text };
   if (g.kind === "agents" || g.kind === "bisect") return { code, verdict, job: g, text: g.done ? g.text : `${g.text}\n${continueHint(g.groupId)}` };
   const text = g.kind === "shards" ? formatShards(g, { ...hints, continueHint }) : formatGroup(g, { ...hints, continueHint });
   return { code, verdict, job: g, text };

@@ -399,12 +399,16 @@ See also: `maison job`.
 The commands in this group:
 
 - [maison plugin](#maison-plugin): renders, encodes and other work that splits across the pool
+- [maison app](#maison-app): open an app on several systems and look at it
 - [maison agent](#maison-agent): AI coding agents on the pool: ask, review, patch, compete
 - [maison schedule](#maison-schedule): nightly and triggered runs
 - [maison plugin list](#maison-plugin-list): the coordinator's plugins, their parameters and where they run
 - [maison plugin run](#maison-plugin-run): run a plugin, split into pieces that go to free workers
 - [maison plugin new](#maison-plugin-new): start a plugin of your own, with a script that already works
 - [maison plugin check](#maison-plugin-check): say what a plugin does, or what to fix
+- [maison app open](#maison-app-open): open an app on each machine that allows it
+- [maison app do](#maison-app-do): take new pictures of an open app
+- [maison app close](#maison-app-close): close an open app on every machine
 - [maison agent list](#maison-agent-list): which coding agents the pool offers, and where
 - [maison agent ask](#maison-agent-ask): ask a coding agent a question about this repository
 - [maison agent review](#maison-agent-review): have a coding agent review a change
@@ -549,6 +553,131 @@ Exit codes:
 - 1: something to fix, named in the output
 
 See also: `maison plugin new`, `maison plugin run`, [plugins.md](plugins.md).
+
+### maison app
+
+Open an app on several systems and look at it.
+
+```sh
+maison app open PROGRAM (--inputs DIR | --from ID) [options]
+maison app do ID [STEP...] [options]
+maison app close ID [-o DIR]
+```
+
+Examples:
+
+```sh
+# open Game from the folder out, and get a picture from each machine
+maison app open Game --inputs out
+# another picture, two seconds later
+maison app do g-81c0d2aa17 "wait 2000" look
+# close it, and put all pictures in shots
+maison app close g-81c0d2aa17 -o shots
+```
+
+An app opens only where that machine's owner allows it in setup, nobody has used the mouse or keyboard for 5 minutes, and the pool asks for keys. It closes when someone comes back, when no step came for 10 minutes, and after an hour.
+
+See also: `maison app open`, `maison app do`, `maison app close`, [helper.md](helper.md).
+
+### maison app open
+
+Open an app on each machine that allows it.
+
+```sh
+maison app open PROGRAM (--inputs DIR | --from ID) [options]
+```
+
+Examples:
+
+```sh
+# Game, Game.exe or Game.app in the folder out
+maison app open Game --inputs out
+# from the files that a run kept, each machine its own system's
+maison app open Game --from g-81c0d2aa17
+# a program that is on that machine already
+maison app open D:/games/Game.exe --on office-pc
+```
+
+Options:
+
+- `--inputs DIR`: the folder with the app. Its files are sent, and unchanged ones aren't sent again.
+- `--from ID`: a job or group that kept the app's files with --artifacts
+- `--os OS`: only on this system. Give it more than once. One of: `macos`, `windows`.
+- `--on W`: only on this machine. Give it more than once, or as a list.
+- `--arg A`: an argument for the app. Give it more than once.
+- `-o, --out DIR`: the folder the files go into. The new pictures go there, and each full one beside it.
+- `--wait SEC`: wait up to SEC seconds for it to finish. The default is 25.
+- `--json`: print JSON instead of text. Its fields are stable.
+
+An app opens only where that machine's owner allows it in setup, nobody has used the mouse or keyboard for 5 minutes, and the pool asks for keys. It closes when someone comes back, when no step came for 10 minutes, and after an hour.
+
+Exit codes:
+
+- 0: it's open on every machine that tried
+- 1: it didn't open on one of them
+- 2: it's open nowhere
+- 3: still opening: the output ends with the command to keep waiting
+
+See also: `maison app do`, `maison app close`, [helper.md](helper.md).
+
+### maison app do
+
+Take new pictures of an open app.
+
+```sh
+maison app do ID [STEP...] [options]
+```
+
+Examples:
+
+```sh
+# a picture of the front window from each machine
+maison app do g-81c0d2aa17 look
+# the window with that title, on one machine
+maison app do g-81c0d2aa17 "look \"Save as\"" --on office-pc
+# the last answer again, or wait for it
+maison app do g-81c0d2aa17
+```
+
+Options:
+
+- `--on W`: only on this machine. Give it more than once, or as a list.
+- `-o, --out DIR`: the folder the files go into. The new pictures go there, and each full one beside it.
+- `--wait SEC`: wait up to SEC seconds for it to finish. The default is 25.
+- `--json`: print JSON instead of text. Its fields are stable.
+
+The steps are look, look "TITLE" and wait MS. After the last step there's always a picture.
+
+Exit codes:
+
+- 0: each machine did the steps
+- 1: a step failed on a machine, or the app ended there
+- 2: the app isn't open, or the steps were refused
+- 3: still at work: the output ends with the command to keep waiting
+
+See also: `maison app close`, [helper.md](helper.md).
+
+### maison app close
+
+Close an open app on every machine.
+
+```sh
+maison app close ID [-o DIR]
+```
+
+Examples:
+
+```sh
+# all pictures of all steps go into shots
+maison app close g-81c0d2aa17 -o shots
+```
+
+Options:
+
+- `-o, --out DIR`: the folder the files go into. Without it, the pictures stay on the coordinator.
+- `--json`: print JSON instead of text. Its fields are stable.
+
+See also: [helper.md](helper.md).
 
 ### maison agent
 

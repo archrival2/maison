@@ -220,7 +220,7 @@ export class Apps {
     const named = on?.length ? on : [...machines.keys()];
     const open = named.flatMap((m) => ((l) => (l && !l.end ? [l] : []))(this.live.get(machines.get(m)!.id)));
     const gone = named.filter((m) => !open.some((l) => l.machine === m));
-    if (!open.length || (on?.length && gone.length)) throw new ApiError(409, `the app isn't open any more on ${gone.map((m) => `${m} (${this.whyClosed(machines.get(m)!)})`).join(", ")}`);
+    if (!open.length || (on?.length && gone.length)) throw new ApiError(409, `the app isn't open any more on ${gone.map((m) => `${m} (${this.whyClosed(machines.get(m)!)}; log: ${machines.get(m)!.id})`).join(", ")}`);
     const n = (this.c.db.prepare("SELECT MAX(n) AS n FROM app_steps WHERE group_id=?").get(groupId) as { n: number }).n;
     const busy = open.filter((l) => !l.open || [...this.asked].some((k) => k.startsWith(`${groupId} `) && k.endsWith(` ${l.jobId}`)));
     if (busy.length) throw new ApiError(409, `still at work on ${busy.map((l) => l.machine).join(", ")}; ask again when that's done`);
@@ -327,11 +327,13 @@ export class Apps {
       };
     });
     const pictures = steps.flatMap((s) => Object.values(s.results)).reduce((n, r) => n + r.pictures.length, 0);
+    const done = this.state(jobs) !== "running";
     const text = [
       `${program} (${groupId}): ${steps.length - 1} ${plural("step", steps.length - 1)}, ${pictures} ${plural("picture", pictures)}`,
       ...machines.map((m) => `  ${m.machine} (${m.os}): ${m.state}${m.why && m.why !== "closed" ? `: ${m.why}` : ""}`),
       ...leftOut.map((x) => `  not on ${x.machine}: ${x.why}`),
+      ...(done ? [] : ["It stays open until it's closed, for an hour at most."]),
     ].join("\n");
-    return { groupId, kind: "app" as const, program, machines, leftOut, steps, done: this.state(jobs) !== "running", text };
+    return { groupId, kind: "app" as const, program, machines, leftOut, steps, done, text };
   }
 }

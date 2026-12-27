@@ -209,6 +209,17 @@ export const AnswerResult = z.object({
   worker: z.string().optional(),
 });
 
+export const UseAppResult = z.object({
+  app: z.string().describe("The open app's id (g-...), for the next steps and to close it"),
+  open: z.boolean().describe("Whether it is still open on some machine"),
+  working: z.boolean().describe("Whether a machine is still at work; then call `use_app` with app alone to keep waiting"),
+  step: z.number().describe("Which call this answers: 0 is the opening"),
+  machines: z.array(z.object({ machine: z.string(), os: z.string(), state: z.string().describe("opening, open or closed"), why: z.string().optional().describe("Why it's closed, or why a step couldn't be done"), printed: z.string().optional().describe("The end of what the app has printed since the last answer") })),
+  leftOut: z.array(z.object({ machine: z.string(), why: z.string() })).describe("Machines where it wasn't opened"),
+  pictures: z.array(z.object({ machine: z.string(), title: z.string().describe("The window's title"), width: z.number(), height: z.number(), otherWindows: z.array(z.string()).describe("Titles of the app's other windows"), address: z.string().describe("The full picture") })),
+  page: z.string().describe("The page with every step and picture"),
+});
+
 /** The output schema of each tool that returns data. */
 export const MCP_OUTPUTS: Record<string, z.ZodObject<any>> = {
   run: JobResult,
@@ -217,6 +228,7 @@ export const MCP_OUTPUTS: Record<string, z.ZodObject<any>> = {
   delegate: JobResult,
   compete_fixes: JobResult,
   bisect: JobResult,
+  use_app: UseAppResult,
   agent_pipeline: JobResult,
   run_plugin: JobResult,
   workers: WorkersResult,
@@ -281,7 +293,7 @@ export function jobResult(v: any, next?: string): JobResult {
       error: v.same && v.same.state !== "passed" ? [v.same.head, ...v.same.lines.slice(0, 20)].join("\n").slice(0, 2000) : undefined,
       answer: v.kind === "bisect" ? str(v.text) : undefined,
       jobs: jobs.map((j: any) => drop({ jobId: j.jobId, status: String(j.status), verdict: verdictOf(j.status), os: str(j.os), worker: str(j.worker) })),
-      next: verdict === "running" || verdict === "queued" ? next : undefined,
+      next: v.kind !== "app" && (verdict === "running" || verdict === "queued") ? next : undefined,
     });
   }
   const verdict = v?.noMatchingWorker ? "error" : verdictOf(v?.status);

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { KeptResults, keptFile } from "@maison/shared/kept";
-import { homePaths, AGENT_CHOICES, AGENT_NAMES, orList } from "@maison/shared";
+import { plural, homePaths, AGENT_CHOICES, AGENT_NAMES, orList } from "@maison/shared";
 import "@maison/shared/node-check"; // first: an old Node gets a plain sentence
 import dns from "node:dns";
 import fs from "node:fs";
@@ -9,6 +9,7 @@ import path from "node:path";
 import { keysListText, keyCreatedText, keyRevokedText, runsTable } from "@maison/shared";
 import { setVerbose, cliFile, readCliConfig, knowsPool } from "./core.js";
 import { terminalSafe, buildInfo, gpuBenchText, seesGpusOf, sharedBench, hardwareShort, hardwareText, writeSecretJson, readJsonFile, resolveCoordinatorUrl, ensureTrusted, fetchCoordinatorCa, discoverCoordinator, lanAddresses, PinMismatch, type PushResult, budgetLog, logOverview, OVERVIEW_TAIL_LINES, MAX_WAIT_SEC, DEFAULT_WAIT_SEC, LOG_BUDGET, parseJsonc } from "@maison/shared";
+import { appAnswer, appClosed, closeApp, doInApp, openApp, saveAppPictures } from "./app.js";
 import { agentsText, uncommittedDiff, api, clientConfig, MaisonError, outcomeOf, pushDir, bisectTask, runTask, waitJob, waitGroup, groupOutcome, workersText, cancelJob, OLD_FOR_SAME, getArtifacts, artifactsList, forgetArtifacts } from "./core.js";
 import { serveMcp } from "./mcp.js";
 import { completionScript, SHELLS, type Shell } from "./completion.js";
@@ -478,6 +479,26 @@ async function main() {
       });
       const cont = o.code === 3 ? { continueWith: `maison job ${o.job.groupId} --wait ${DEFAULT_WAIT_SEC}` } : {};
       console.log(flag("--json") ? JSON.stringify({ verdict: o.verdict, exitCode: o.code, bisect: o.job, ...cont }, null, 2) : paint(o.text));
+      process.exitCode = o.code;
+      return;
+    }
+    case "app open":
+    case "app do":
+    case "app close": {
+      const [what, ...steps] = parsed.positional as [string, ...string[]];
+      const list = (n: string) => (globs(n).length ? globs(n) : undefined);
+      const sec = waitSec(DEFAULT_WAIT_SEC);
+      const v =
+        def.name === "app open"
+          ? await openApp({ program: what, args: opts("--arg"), inputs: opt("--inputs"), from: opt("--from"), os: list("--os"), on: list("--on"), waitSec: sec, progress: (l) => flag("--quiet") || console.error(`maison: ${l}`) })
+          : def.name === "app do"
+            ? await doInApp({ id: what, steps, on: list("--on"), waitSec: sec })
+            : await closeApp(what);
+      const o = def.name === "app close" ? await appClosed(v) : await appAnswer(v);
+      const out = opt("--out");
+      const saved = out ? await saveAppPictures(v, out, def.name === "app close") : 0;
+      if (flag("--json")) console.log(JSON.stringify({ exitCode: o.code, ...v, ...(out ? { out: path.resolve(out), saved } : {}) }, null, 2));
+      else console.log(paint(`${o.text}${out ? `\n${saved} ${plural("picture", saved)} in ${path.resolve(out)}` : ""}`));
       process.exitCode = o.code;
       return;
     }

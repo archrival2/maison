@@ -1,6 +1,7 @@
 // Every `maison` command, defined once. The parser's checks, `maison help`, each command's --help, the docs'
 // command reference (docs/cli.md, from scripts/gen-cli-docs.mjs) and the shell completions all come from here, so
 // they can't drift apart. The text follows docs/writing-style.md, and test/state/cli-help.test.mjs lints all of it.
+import { MAX_APP_STEPS } from "./app-steps.js";
 import { DEFAULT_WAIT_SEC, MAX_WAIT_SEC } from "./report.js";
 import { AGENT_CHOICES } from "./agents.js";
 
@@ -70,6 +71,10 @@ export const GLOBAL_OPTIONS: OptionDef[] = [
 ];
 const WORKER: OptionDef = { flag: "--worker W", desc: "run on this worker only" };
 const NEEDS: OptionDef = { flag: "--needs FACT", desc: "a fact the worker must have, such as docker, linux or node=24. Give it more than once, or as a list." };
+
+const APP_ON: OptionDef = { flag: "--on W", desc: "only on this machine. Give it more than once, or as a list." };
+const APP_OPTS: OptionDef[] = [OUT("The new pictures go there, and each full one beside it."), WAIT(`The default is ${DEFAULT_WAIT_SEC}.`), JSON_OPT];
+const APP_NOTE = "An app opens only where that machine's owner allows it in setup, nobody has used the mouse or keyboard for 5 minutes, and the pool asks for keys. It closes when someone comes back, when no step came for 10 minutes, and after an hour.";
 
 const RUN_CODES: [number, string][] = [
   [0, "passed"],
@@ -415,6 +420,73 @@ export const COMMANDS: CommandDef[] = [
     exitCodes: [[0, "ready"], [1, "something to fix, named in the output"]],
     docs: "docs/plugins.md",
     seeAlso: ["maison plugin new", "maison plugin run"],
+  },
+  {
+    name: "app",
+    group: "Bigger work",
+    summary: "open an app on several systems and look at it",
+    usage: ["maison app open PROGRAM (--inputs DIR | --from ID) [options]", "maison app do ID [STEP...] [options]", "maison app close ID [-o DIR]"],
+    examples: [
+      ["maison app open Game --inputs out", "open Game from the folder out, and get a picture from each machine"],
+      ["maison app do g-81c0d2aa17 \"wait 2000\" look", "another picture, two seconds later"],
+      ["maison app close g-81c0d2aa17 -o shots", "close it, and put all pictures in shots"],
+    ],
+    options: [],
+    notes: [APP_NOTE],
+    docs: "docs/helper.md",
+    seeAlso: ["maison app open", "maison app do", "maison app close"],
+  },
+  {
+    name: "app open",
+    group: "Bigger work",
+    summary: "open an app on each machine that allows it",
+    usage: ["maison app open PROGRAM (--inputs DIR | --from ID) [options]"],
+    args: [1, 1, "PROGRAM"],
+    examples: [
+      ["maison app open Game --inputs out", "Game, Game.exe or Game.app in the folder out"],
+      ["maison app open Game --from g-81c0d2aa17", "from the files that a run kept, each machine its own system's"],
+      ["maison app open D:/games/Game.exe --on office-pc", "a program that is on that machine already"],
+    ],
+    options: [
+      { flag: "--inputs DIR", desc: "the folder with the app. Its files are sent, and unchanged ones aren't sent again." },
+      { flag: "--from ID", desc: "a job or group that kept the app's files with --artifacts" },
+      { flag: "--os OS", desc: "only on this system. Give it more than once.", values: ["macos", "windows"] },
+      APP_ON,
+      { flag: "--arg A", desc: "an argument for the app. Give it more than once." },
+      ...APP_OPTS,
+    ],
+    notes: [APP_NOTE],
+    exitCodes: [[0, "it's open on every machine that tried"], [1, "it didn't open on one of them"], [2, "it's open nowhere"], [3, "still opening: the output ends with the command to keep waiting"]],
+    docs: "docs/helper.md",
+    seeAlso: ["maison app do", "maison app close"],
+  },
+  {
+    name: "app do",
+    group: "Bigger work",
+    summary: "take new pictures of an open app",
+    usage: ["maison app do ID [STEP...] [options]"],
+    args: [1, 1 + MAX_APP_STEPS, "ID"],
+    examples: [
+      ["maison app do g-81c0d2aa17 look", "a picture of the front window from each machine"],
+      ["maison app do g-81c0d2aa17 \"look \\\"Save as\\\"\" --on office-pc", "the window with that title, on one machine"],
+      ["maison app do g-81c0d2aa17", "the last answer again, or wait for it"],
+    ],
+    options: [APP_ON, ...APP_OPTS],
+    notes: ["The steps are look, look \"TITLE\" and wait MS. After the last step there's always a picture."],
+    exitCodes: [[0, "each machine did the steps"], [1, "a step failed on a machine, or the app ended there"], [2, "the app isn't open, or the steps were refused"], [3, "still at work: the output ends with the command to keep waiting"]],
+    docs: "docs/helper.md",
+    seeAlso: ["maison app close"],
+  },
+  {
+    name: "app close",
+    group: "Bigger work",
+    summary: "close an open app on every machine",
+    usage: ["maison app close ID [-o DIR]"],
+    args: [1, 1, "ID"],
+    examples: [["maison app close g-81c0d2aa17 -o shots", "all pictures of all steps go into shots"]],
+    options: [OUT("Without it, the pictures stay on the coordinator."), JSON_OPT],
+    exitCodes: BASIC_CODES,
+    docs: "docs/helper.md",
   },
   {
     name: "agent",
@@ -1208,7 +1280,7 @@ for (const k of COMMANDS.filter((c) => c.name === "keys" || c.name.startsWith("k
 export const OVERVIEW: [Group, string[]][] = [
   ["Start here", ["login", "run", "workers", "setup"]],
   ["Jobs", ["job", "logs", "artifacts", "cancel", "bisect"]],
-  ["Bigger work", ["plugin", "agent", "schedule"]],
+  ["Bigger work", ["plugin", "app", "agent", "schedule"]],
   ["The pool", ["worker", "models", "discover"]],
   ["Setup and admin", ["doctor", "gpus", "config", "keys", "secrets", "dashboard", "indicator", "proxy", "completion", "update", "version"]],
 ];
