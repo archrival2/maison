@@ -10,7 +10,7 @@ import { Readable } from "node:stream";
 import {
   configDir, readJsonFile, resolveCoordinatorUrl, ensureTrusted, verifiableUrl, PinMismatch, spkiPin, writeSecretJson, type CoordinatorTrust, push as pushSnapshot, PushError, type PushResult, type Api, type ApiResult,
   decompressor, protectedDir, readTar, safeRelative, whileAway, fourAtOnce, type Encoding, type TarEntry,
-  formatVerdict, formatGroup, formatShards, exitCodeFor, inferTask, workerLine, MAX_WAIT_SEC, DEFAULT_WAIT_SEC, TERMINAL_STATUSES, parseOver, agentsListText, uncommittedDiff as snapshotDiff, type AgentOfferLike, type AgentName, type AgentChoice } from "@maison/shared";
+  formatVerdict, formatGroup, formatShards, exitCodeFor, inferTask, workerLine, MAX_WAIT_SEC, DEFAULT_WAIT_SEC, TERMINAL_STATUSES, parseOver, agentsListText, uncommittedDiff as snapshotDiff, type AgentOfferLike, type AgentName, type AgentChoice, type BisectHint } from "@maison/shared";
 
 
 /** An error the CLI reports: what happened and what to do. `detail` (the HTTP request) is shown with --verbose. */
@@ -370,7 +370,7 @@ async function tailFor(j: any): Promise<string[]> {
 }
 
 export type Outcome = { code: 0 | 1 | 2 | 3; verdict: string; job: any; text: string };
-export type Hints = { continueHint?: (jobId: string) => string; logHint?: (jobId: string) => string };
+export type Hints = { bisectHint?: BisectHint; continueHint?: (jobId: string) => string; logHint?: (jobId: string) => string };
 
 /** A job's verdict and exit code; a job no worker can ever take is cancelled (and is an error). */
 export async function outcomeOf(j: any, hints: Hints = {}): Promise<Outcome> {
@@ -654,8 +654,9 @@ export function groupOutcome(g: any, hints: Hints = {}): Outcome {
   const verdict = code === 0 ? "passed" : code === 1 ? "failed" : code === 3 ? "running" : "error";
   const continueHint = (id: string) => hints.continueHint?.(id) ?? `still running: maison job ${id} --wait ${DEFAULT_WAIT_SEC}`;
   // A multi-agent flow: the coordinator writes its text (at most 2,000 characters) and verdict.
-  if (g.kind === "agents") return { code, verdict, job: g, text: g.done ? g.text : `${g.text}\n${continueHint(g.groupId)}` };
-  const text = g.kind === "shards" ? formatShards(g, { continueHint }) : formatGroup(g, { continueHint });
+  // So it does for a search for a commit.
+  if (g.kind === "agents" || g.kind === "bisect") return { code, verdict, job: g, text: g.done ? g.text : `${g.text}\n${continueHint(g.groupId)}` };
+  const text = g.kind === "shards" ? formatShards(g, { ...hints, continueHint }) : formatGroup(g, { ...hints, continueHint });
   return { code, verdict, job: g, text };
 }
 
@@ -792,6 +793,18 @@ async function trustRepo(repo: string, top: string, ask: (repo: string) => Promi
   return true;
 }
 
+/** The type and action given, else inferred from the folder (or the repository's top); and that folder in the repository. */
+function taskOf(dir: string, top: string, p: { type?: string; action?: string; command?: string; cwd?: string }): { type: string; action: string; from: string; cwd?: string } {
+  const base = fs.existsSync(dir) && fs.statSync(dir).isDirectory() ? dir : path.dirname(dir);
+  const rel = path.relative(top, fs.realpathSync(base));
+  const cwd = p.cwd ?? (rel && !rel.startsWith("..") ? rel.split(path.sep).join("/") : undefined);
+  if (p.type) return { type: p.type, action: p.action ?? "test", from: "type given", cwd };
+  if (p.command) return { type: "shell", action: p.action ?? "run", from: "command given", cwd };
+  const t = inferTask(base) ?? (fs.realpathSync(base) !== top ? inferTask(top) : undefined);
+  if (!t) throw new MaisonError(`cannot tell what to run in ${base}: give a type (dotnet, node, go, rust, python, shell) and an action, or a command (on the command line: --type, --action, --command)`);
+  return { type: t.type, action: p.action ?? t.action, from: t.why, cwd };
+}
+
 type RunOutcome = Outcome & { download?: string; push: PushResult; task: { type: string; action: string; command?: string; from: string } };
 
 /** Push `dir`, submit, wait (at most MAX_WAIT_SEC); the verdict. Refusals (bad path, unknown worker, ...) throw. */
@@ -833,27 +846,14 @@ async function pushAndRun(p: RunParams): Promise<RunOutcome> {
   }
   const pushed = await pushDir(dir, { repo: p.repo, full: p.full });
   // What to run: type/action given, else inferred from the folder given (or the repository top).
-  let type = p.type;
-  let action = p.action ?? "test";
-  let from = "type given";
-  if (p.agent) (type = "agent"), (action = p.agent.mode), (from = `agent ${p.agent.name}`);
-  if (!type && p.command) (type = "shell"), (action = p.action ?? "run"), (from = "command given");
-  const base = fs.existsSync(dir) && fs.statSync(dir).isDirectory() ? dir : path.dirname(dir);
-  if (!type) {
-    const t = inferTask(base) ?? (fs.realpathSync(base) !== pushed.top ? inferTask(pushed.top) : undefined);
-    if (!t) throw new MaisonError(`cannot tell what to run in ${base}: give a type (dotnet, node, go, rust, python, shell) and an action, or a command (on the command line: --type, --action, --command)`);
-    type = t.type;
-    action = p.action ?? t.action;
-    from = t.why;
-  }
-  const rel = path.relative(pushed.top, fs.realpathSync(base));
+  const { type, action, cwd, from } = { ...taskOf(dir, pushed.top, p.agent ? { ...p, type: "agent" } : p), ...(p.agent ? { action: p.agent.mode as string, from: `agent ${p.agent.name}` } : {}) };
   const body: any = {
     bundleId: pushed.bundleId,
     type,
     action,
     command: p.command,
     args: p.args ?? [],
-    cwd: p.cwd ?? (rel && !rel.startsWith("..") ? rel.split(path.sep).join("/") : undefined),
+    cwd,
     ...(p.clean ? { clean: true } : {}),
     ...(p.timeoutSec !== undefined ? { timeoutSec: Math.round(p.timeoutSec) } : {}),
   };
@@ -915,6 +915,36 @@ async function pushAndRun(p: RunParams): Promise<RunOutcome> {
   const j = sub.data.noMatchingWorker ? sub.data : await waitJob(sub.data.jobId, p.waitSec ?? DEFAULT_WAIT_SEC);
   const out = await outcomeOf(j, p.hints);
   return { ...out, push: pushed, task: { type: type!, action, ...(p.command ? { command: p.command } : {}), from } };
+}
+
+// ---------------- bisect ----------------
+export type BisectParams = Pick<RunParams, "dir" | "type" | "action" | "command" | "args" | "cwd" | "os" | "repo" | "timeoutSec" | "waitSec" | "onSubmitted" | "hints"> & { job?: string; good?: string; test?: string; runs?: number };
+
+/** maison bisect and its MCP tool: a failed job, or this folder with a test or a command. */
+export async function bisectTask(p: BisectParams): Promise<Outcome & { push?: PushResult }> {
+  if (p.test && p.command) throw new MaisonError("give --test or --command, not both");
+  if (p.job && !/^[jg]-[0-9a-f]+$/.test(p.job)) throw new MaisonError(`${p.job} is not a job or group ID (j-... or g-...)`);
+  if (!p.job && !p.test && !p.command) throw new MaisonError("say what to test: a failed job's ID, or --good REF with --test NAME or --command CMD");
+  const dir = path.resolve(p.dir);
+  const git = (...args: string[]) => {
+    const r = spawnSync("git", args, { cwd: fs.existsSync(dir) ? dir : undefined, windowsHide: true, encoding: "utf8" });
+    return r.status === 0 ? r.stdout.trim() : undefined;
+  };
+  // A name such as v1.2 may be known only here. (An ID that isn't is left to the coordinator: the folder may be another project's.)
+  if (p.good?.startsWith("-")) throw new MaisonError(`--good ${p.good}: not a commit, tag or branch`);
+  const good = p.good && (git("rev-parse", "--verify", "--quiet", `${p.good}^{commit}`) ?? p.good);
+  const cut = () => (git("rev-parse", "--is-shallow-repository") === "true" ? `. This folder has only the end of the project's history: git fetch --unshallow gets the rest` : "");
+  if (good && !/^[0-9a-f]{4,40}$/i.test(good)) throw new MaisonError(`--good ${p.good}: no such commit, tag or branch here${cut()}`);
+  const pushed = p.job ? undefined : await pushDir(dir, { repo: p.repo });
+  const { from: _, ...task } = pushed ? taskOf(dir, pushed.top, p) : { type: undefined, action: undefined, cwd: undefined, from: "" };
+  const r = await apiTry<any>("POST", "/api/bisects", {
+    ...(p.job ? { job: p.job } : { bundleId: pushed!.bundleId, ...task, ...(p.args?.length ? { args: p.args } : {}) }),
+    good, test: p.test, command: p.command, os: p.os, runs: p.runs, timeoutSec: p.timeoutSec,
+  });
+  if (!r.ok) throw new MaisonError(r.status === 404 && !/^(no job|unknown bundleId)/.test(r.error) ? "the coordinator runs an older Maison that can't look for a commit: update it" : `${r.error}${/--good|have the commit/.test(r.error) ? cut() : ""}`);
+  p.onSubmitted?.(r.data.groupId);
+  const o = groupOutcome(await waitGroup(r.data.groupId, p.waitSec ?? DEFAULT_WAIT_SEC), p.hints);
+  return { ...o, text: pushed?.note ? `${o.text}\n${pushed.note}` : o.text, ...(pushed ? { push: pushed } : {}) };
 }
 
 /** The pool's agents, as list_agents says it. */

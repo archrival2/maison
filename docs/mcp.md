@@ -52,6 +52,7 @@ The tools for jobs are in this table:
 |---|---|---|
 | `run` | submit | Sends the git repository containing `path`, with its uncommitted changes, runs it and waits for the verdict. It also takes `shards`, `over` for a sweep, `allOs`, and with it `same`, for files that every system must write the same. `maison mcp` only |
 | `job` | read | A job's or a group's verdict and summary, waiting up to `wait` seconds |
+| `bisect` | submit | Finds the commit that broke a test, a command or a build, from a failed job or a folder. `maison mcp` only |
 | `submit_job` | submit | Queues a job for a pushed snapshot or a public `https://` git address, or a plugin, and returns its id at once |
 | `get_logs` | read | A page of a job's output, cut to a budget with the omitted lines counted |
 | `cancel` | submit | Stops a job, or every unfinished job of a group |

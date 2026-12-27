@@ -14,7 +14,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { allows, archiveExt, helperName, parseFrames, parseScopes, sanitizeRepoName, W2C, HEARTBEAT_INTERVAL_MS, PROTOCOL_VERSION, buildInfo, COORDINATOR_FEATURES, MAX_WAIT_SEC } from "@maison/shared";
+import { allows, archiveExt, BisectInput, helperName, parseFrames, parseScopes, sanitizeRepoName, W2C, HEARTBEAT_INTERVAL_MS, PROTOCOL_VERSION, buildInfo, COORDINATOR_FEATURES, MAX_WAIT_SEC } from "@maison/shared";
 import { artifactsView, groupView, jobView, type Coordinator } from "./core.js";
 import { extractOne, uploadFile } from "./artifacts.js";
 import { SHA256 } from "./assets.js";
@@ -343,6 +343,7 @@ export const ROUTES: { methods: string[]; path: RegExp; need: Need; tools: Route
   { methods: ["DELETE"], path: /^\/api\/workers\/[^/]+$/, need: "settings", tools: ["workers"], example: "/api/workers/w" },
   { methods: ["GET"], path: /^\/api\/jobs$/, need: "read", tools: JOBS_READ, example: "/api/jobs" },
   { methods: ["POST"], path: /^\/api\/jobs$/, need: "submit", tools: SUBMITS, example: "/api/jobs" },
+  { methods: ["POST"], path: /^\/api\/bisects$/, need: "submit", tools: ["bisect"], example: "/api/bisects" },
   { methods: ["GET"], path: /^\/api\/groups\/g-[0-9a-f]+$/, need: "read", tools: JOBS_READ, example: "/api/groups/g-0000000000" },
   { methods: ["POST"], path: /^\/api\/groups\/g-[0-9a-f]+\/again$/, need: "submit", tools: SUBMITS, example: "/api/groups/g-0000000000/again" },
   { methods: ["GET"], path: /^\/api\/groups\/g-[0-9a-f]+\/zip$/, need: "read", tools: ["list_artifacts", "fetch_artifacts"], example: "/api/groups/g-0000000000/zip" },
@@ -1057,6 +1058,20 @@ export function startServer(c: Coordinator, cfg: CoordinatorConfig, opts: { tls?
         return json(res, input.dryRun ? 200 : 201, submitOrRefuse(c, input, originOf(req), actorOf(who)));
       }
 
+      if (p === "/api/bisects" && req.method === "POST") {
+        const input = BisectInput.parse(JSON.parse(await readBody(req)));
+        const no = pluginsOnly(prof, {});
+        if (no) return json(res, 403, { error: no });
+        const narrow = (i: SubmitInput) => {
+          try {
+            return applyToJob(prof, i, c.options.defaultTimeoutSec);
+          } catch (e) {
+            throw e instanceof ProfileError ? new ApiError(400, e.message) : e;
+          }
+        };
+        return json(res, 201, groupView(c, await c.bisects.start(input, { by: actorOf(who), origin: originOf(req), narrow })));
+      }
+
       m = p.match(/^\/api\/groups\/(g-[0-9a-f]+)\/cancel$/);
       if (m && req.method === "POST") {
         const r = c.cancelGroup(m[1]);
@@ -1076,7 +1091,7 @@ export function startServer(c: Coordinator, cfg: CoordinatorConfig, opts: { tls?
         if (url.searchParams.get("page") !== "1") return json(res, 200, g);
         // The page asks every 2 seconds: of each piece only what it draws (static/split.js).
         const jobs = g.jobs.map((j) => ({ jobId: j.jobId, status: j.status, os: j.os, worker: j.worker, durationSec: j.durationSec, runningForSec: j.runningForSec, frames: j.frames, shard: j.shard && { index: j.shard.index, label: j.shard.label }, artifacts: j.artifacts && { status: j.artifacts.status } }));
-        return json(res, 200, { ...g, jobs, text: undefined, page: views.group(m[1]) });
+        return json(res, 200, { ...g, jobs, text: (g as { kind?: string }).kind === "bisect" ? g.text : undefined, page: views.group(m[1]) });
       }
 
       // The whole split job again, as it was asked for.

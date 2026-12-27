@@ -24,7 +24,7 @@ test("big and odd test logs are read in moments, with the same results", () => {
     const go = parseTestOutput([...many((i) => `=== RUN   TestAbc/case_${i}`), ...many((i) => `    --- PASS: TestAbc/case_${i} (0.00s)`), "ok  \tx\t1s"]);
     assert.deepEqual(go.tests, { passed: n, failed: 0, skipped: 0, total: n });
     const cargo = parseTestOutput([...many((i) => `test a${i} ... FAILED`, 2000), "", "---- a7 stdout ----", "thread 'a7' panicked at src/lib.rs:16:9:", "boom", ...many((i) => `line ${i}`, 90_000)]);
-    assert.deepEqual(cargo.failures[7], { name: "a7", message: "boom | line 0 | line 1 | line 2 | line 3", location: "src/lib.rs:16" });
+    assert.deepEqual(cargo.failures[7], { name: "a7", id: "\ta7", message: "boom | line 0 | line 1 | line 2 | line 3", location: "src/lib.rs:16" });
     // .NET's newer test runner lists every project between the heading and the numbers.
     const mtp = parseTestOutput(["Test run summary: Failed!", ...many((i) => `  /home/ci/src/tests/Company.Product${i}.Tests/bin/Release/net9.0/Company.Product${i}.Tests.dll (net9.0|x64) passed (1s 200ms)`, 200), "", "  total: 300", "  failed: 1", "  succeeded: 298", "  skipped: 1"]);
     assert.deepEqual(mtp.tests, { total: 300, failed: 1, passed: 298, skipped: 1 });

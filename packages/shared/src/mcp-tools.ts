@@ -116,6 +116,18 @@ export const SubmitInput = z.object({
     .describe("Split the job into pieces run in parallel on every eligible worker (a command sees MAISON_SHARD_START/END or MAISON_SHARD_ITEMS); returns a group (g-...)"),
 });
 
+/** POST /api/bisects: a failed job, or files (bundleId) with what to test. */
+export const BisectInput = SubmitInput.pick({ bundleId: true, type: true, action: true, command: true, args: true, cwd: true, env: true, requirements: true, timeoutSec: true })
+  .extend({
+    job: z.string().regex(/^[jg]-[0-9a-f]+$/).optional().describe("The failed job (j-...) or group (g-...)"),
+    good: z.string().min(1).max(200).optional().describe("A commit where it worked; without it, the newest one where the pool saw it pass"),
+    test: z.string().min(1).max(1000).optional().describe("The failed test's name, when the job had several"),
+    os: z.enum(["windows", "macos", "linux"]).optional().describe("The system to test on, when it failed on several"),
+    runs: z.number().int().min(1).max(100).optional().describe("Runs per commit, for a test that fails only now and then"),
+  })
+  .strict();
+export type BisectInput = z.infer<typeof BisectInput>;
+
 /** SubmitInput as an MCP tool schema: only JSON-Schema basics (strict clients reject records and huge bounds). */
 export const McpSubmitInput = SubmitInput.omit({ env: true, timeoutSec: true, params: true })
   .extend({
@@ -210,6 +222,32 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
           .optional()
           .describe("Names of secrets the job gets as environment variables, e.g. [\"NPM_TOKEN\"]: only ones the user stored and allowed for this repository. Their values never appear in the result."),
         wait: mcpWait("the job to finish", DEFAULT_WAIT_SEC),
+      })
+      .strict(),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: "bisect",
+    scope: "submit",
+    local: true,
+    title: "Find the commit that broke a test",
+    description:
+      "Find the commit that broke a test, a command or a build: give the failed job, or good and a test or command for the project in `path`. " +
+      "The pool tests commits between a good one and the failing code, several at once on machines of the system where it failed, then runs the commit it found and the one before it again to be sure. " +
+      `The result names the commit ("broken by c4d5e6f ..."), or lists the few that are left when some can't be tested, or says that the test is unsteady. It can take many minutes: it waits at most ${MAX_WAIT_SEC} s (default ${DEFAULT_WAIT_SEC} s) and returns a group id (g-...), and you call \`job\` with it to keep waiting. ` +
+      "Use it when a test failed that passed at an earlier commit and the cause isn't plain from the changes. Uncommitted changes count as the newest commit.",
+    input: z
+      .object({
+        job: z.string().optional().describe('The failed job ("j-...") or group ("g-..."). Its command, arguments and environment are used for every commit.'),
+        good: z.string().optional().describe("A commit, tag or branch where it worked. Default: the newest one where the pool saw it pass; without such a run it has to be given."),
+        test: z.string().optional().describe("The test's name as the result showed it, when several failed or no job is given"),
+        command: z.string().max(4000).optional().describe("Instead of a test: a command that ends with 0 when it works, 125 when a commit can't be tested, and anything else when it's broken"),
+        os: z.enum(["macos", "linux", "windows"]).optional().describe("The system to test on, when it failed on several or no job is given"),
+        runs: z.number().int().min(1).max(100).optional().describe("Run each commit this many times, for a test that fails only now and then (one failure counts as broken)"),
+        path: z.string().optional().describe("Without job: the project's folder, inside a git repository. It is also where good is looked up. Relative paths resolve against the client's workspace root. Default: that folder."),
+        type: z.string().optional().describe('Without job: the toolchain, such as "dotnet" or "node". Omit to infer it from the project files.'),
+        timeout: z.number().int().min(10).max(48 * 3600).optional().describe("Stop each run after this many seconds. Default: the job's, else per action."),
+        wait: mcpWait("the search", DEFAULT_WAIT_SEC),
       })
       .strict(),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },

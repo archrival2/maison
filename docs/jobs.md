@@ -160,6 +160,12 @@ files for 7 days, and `maison artifacts forget` deletes them sooner. The job's p
 `maison logs` has the whole output, a part at a time. To look at the folder the job ran in, run it again with
 `--keep-on-failure`. If it fails, the machine keeps that folder for a day, and `maison job` says where it is.
 
+## Find the commit that broke a test
+
+A failed test comes with what the pool knows about it: whether it's new, failed before, or fails only now and then. When
+it passed at an earlier commit, `maison bisect` with the job's id finds the commit that broke it. [Find the commit that
+broke a test](how-to/find-the-commit.md) shows how.
+
 ## If something goes wrong
 
 These are the usual cases:

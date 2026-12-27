@@ -265,7 +265,7 @@ export type SplitKind = (typeof SPLIT_KINDS)[number];
  * have "_", so they can't clash). test/state/cli-help.test.mjs checks this against packages/cli/src/commands.ts.
  */
 export const RESERVED_COMMANDS = [
-  "agent", "artifacts", "cancel", "completion", "config", "coordinator", "dashboard", "discover", "gpus", "help", "helper", "indicator",
+  "agent", "artifacts", "bisect", "cancel", "completion", "config", "coordinator", "dashboard", "discover", "gpus", "help", "helper", "indicator",
   "job", "keys", "login", "logs", "mcp", "models", "proxy", "push", "plugin", "run", "schedule", "secrets", "setup", "submit", "token",
   "doctor", "report-bundle", "update", "version", "whoami", "worker", "workers",
   // Old names, and names kept from before.
@@ -607,6 +607,7 @@ const AdapterStep = z
     if: z.string().optional().describe("Only when this variable is set"),
     unless: z.string().optional().describe("Only when this variable is not set"),
     okExit: z.array(z.number().int()).min(1).optional().describe("Exit codes besides 0 that mean the step went well"),
+    okExitWithTests: z.array(z.number().int()).min(1).optional().describe("The same for a test step, but only if at least one test passed and none failed"),
     skipWhenUnchanged: z
       .object({
         file: z.string().describe("A marker file written after the step succeeds"),

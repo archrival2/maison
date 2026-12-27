@@ -96,6 +96,7 @@ the `run` action, offered by every type, so an adapter can't define it. A step h
 - `path` is a list of folders searched for programs before PATH, e.g. `["{installDir}/node_modules/.bin"]`.
 - `if` / `unless` skip a step on a variable.
 - `okExit` lists exit codes besides 0 that mean the step went well, such as `[101]` for a program's warnings.
+- `okExitWithTests` does the same for a test step, but only if at least one test passed and none failed.
 - `skipWhenUnchanged` writes a marker file after the step succeeds. The step is skipped while the marker holds the
   same value. Node uses it to skip `npm ci` in a warm workspace when the lockfile hasn't changed.
 

@@ -89,7 +89,7 @@ test("maison mcp: the whole catalogue plus one tool per plugin that declares a c
   const repo = nodeStrings();
   const { client } = await stdioClient(t, co.url, repo.dir);
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map((x) => x.name).sort(), ["agent_pipeline", "apple_app", "ask_local_model", "cancel", "compete_fixes", "container_image", "delegate", "encode", "fetch_artifacts", "ffmpeg", "generate_image", "get_answer", "get_logs", "godot_export", "job", "list_agents", "list_artifacts", "list_jobs", "list_models", "list_plugins", "list_sessions", "lora", "mutate", "rebench_worker", "release", "render", "run", "run_plugin", "screenshot", "screenshot_app", "session_control", "session_send", "start_session", "submit_job", "transcode_audio", "workers"]);
+  assert.deepEqual(tools.map((x) => x.name).sort(), ["agent_pipeline", "apple_app", "ask_local_model", "bisect", "cancel", "compete_fixes", "container_image", "delegate", "encode", "fetch_artifacts", "ffmpeg", "generate_image", "get_answer", "get_logs", "godot_export", "job", "list_agents", "list_artifacts", "list_jobs", "list_models", "list_plugins", "list_sessions", "lora", "mutate", "rebench_worker", "release", "render", "run", "run_plugin", "screenshot", "screenshot_app", "session_control", "session_send", "start_session", "submit_job", "transcode_audio", "workers"]);
   for (const tool of tools) {
     assert.deepEqual(schemaProblems(tool.inputSchema, tool.name), [], `${tool.name} schema`);
     assert.ok(tool.description.length > 150, `${tool.name}: description stands on its own`);
@@ -213,4 +213,26 @@ test("maison mcp run_plugin: only what the plugin calls a file becomes a path", 
   const prompt = "a red car, 35mm f/1.8";
   const r = await call("run_plugin", { plugin: "image-generate", params: [`prompt=${prompt}`], wait: 1 });
   assert.equal(sent[0]?.prompt, prompt, r.text);
+});
+
+test("maison mcp bisect: from a failed job to the commit that broke it, in the words of maison bisect", async (t) => {
+  const co = await pool(t);
+  const files = { "package.json": JSON.stringify({ type: "module", scripts: { test: "node --test *.test.mjs" } }), "sum.mjs": "export const sum = (a, b) => a + b;\n", "sum.test.mjs": 'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { sum } from "./sum.mjs";\ntest("adds", () => assert.equal(sum(1, 2), 3));\ntest("other", () => {});\n' };
+  const repo = makeRepo(files);
+  t.after(() => rmQuiet(repo.dir));
+  for (const i of [1, 2, 3, 4]) {
+    if (i === 3) fs.writeFileSync(path.join(repo.dir, "sum.mjs"), "export const sum = (a, b) => a - b;\n");
+    else fs.writeFileSync(path.join(repo.dir, `f${i}.txt`), "x");
+    repo.git("add", "-A");
+    repo.git("commit", "-qm", `Change ${i}`);
+  }
+  const { call } = await stdioClient(t, co.url, repo.dir);
+  const bad = await call("run", { wait: 50 });
+  assert.match(bad.text, /^failed: /);
+  const id = /j-[0-9a-f]+/.exec(bad.text)[0];
+  let r = await call("bisect", { job: id, good: "HEAD~4", wait: 50 });
+  if (/^running/.test(r.text)) r = await call("job", { jobId: /g-[0-9a-f]+/.exec(r.text)[0], wait: 50 });
+  assert.match(r.text, /^adds on \w+: 4 commits from /, r.text);
+  assert.match(r.text, new RegExp(`\\nbroken by ${repo.git("rev-parse", "--short=7", "HEAD~1")} "Change 3"`));
+  assert.ok((await call("bisect", { good: "HEAD~4" })).isError, "neither a job nor what to test");
 });

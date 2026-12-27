@@ -75,7 +75,7 @@ export function span(ms) {
 
 // ---------- jobs ----------
 export const STATES = { passed: "Passed", failed: "Failed", running: "Running", waiting: "Waiting", cancelled: "Cancelled" };
-export const stateWord = (e) => (e.timedOut ? "Timed out" : STATES[e.state]);
+export const stateWord = (e) => (e.timedOut ? "Timed out" : (e.bisect && { passed: "Found", failed: "Not found" }[e.state]) || STATES[e.state]);
 
 /** What a job is called in a list. */
 export function nameOf(e) {
@@ -83,6 +83,7 @@ export function nameOf(e) {
   if (e.plugin) return plugin(e, 0) + where;
   if (e.agent) return `${AGENTS[e.agent.name] ?? cap(e.agent.name)}: ${MODES[e.agent.mode] ?? "a task"}`;
   if (e.update) return "Update test";
+  if (e.bisect) return `Which commit broke ${e.bisect.label}`;
   if (e.command) return e.command.split("\n").map((l) => l.trim()).find(Boolean) + where;
   return `${TYPES[e.type] ?? e.type} ${e.action === "test" ? "tests" : e.action}${where}`;
 }
@@ -98,6 +99,10 @@ function subject(e) {
 /** The heading of its page: what happened. */
 export function titleOf(e) {
   const [who, many] = subject(e), was = many ? "were" : "was", is = many ? "are" : "is", t = e.tookMs === undefined ? "" : took(e.tookMs), after = !t ? "" : e.tookMs < 500 ? " immediately" : ` after ${t}`;
+  if (e.bisect) {
+    const it = e.bisect.label;
+    return e.state === "passed" ? `Found what broke ${it}` : e.state === "cancelled" ? `The search for what broke ${it} was cancelled` : e.state === "failed" ? `Couldn't find what broke ${it}` : `Looking for what broke ${it}`;
+  }
   if (e.state === "waiting") return `${who} ${is} waiting`;
   if (e.state === "running") return e.plugin ? plugin(e, 1) : `${who} ${is} running`;
   if (e.state === "passed") return e.plugin ? plugin(e, 2) : `${who} passed in ${t}`;
@@ -109,6 +114,7 @@ export function doing(e) {
   if (e.plugin) return plugin(e, 1);
   if (e.agent) return `${AGENTS[e.agent.name] ?? cap(e.agent.name)} working on ${e.project}`;
   if (e.update) return "Running an update test";
+  if (e.bisect) return `Looking for what broke ${e.project}`;
   if (!e.command && e.action === "test") return `Testing ${e.project}`;
   if (!e.command && e.action === "build") return `Building ${e.project}`;
   return `Running a ${e.project} job`;

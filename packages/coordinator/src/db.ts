@@ -45,6 +45,8 @@ export interface JobRow {
   artifacts: string | null;
   /** --same (JSON Job.same). */
   same_json: string | null;
+  /** Of a search for a commit (JSON BisectJob). */
+  bisect_json: string | null;
   keep_on_failure: number | null;
   /** This job's piece of a sharded group (JSON Shard); render_json is unused. */
   shard_json: string | null;
@@ -90,6 +92,8 @@ export interface Job {
   /** An all-OS run whose systems must write the same files: which files, and the systems that couldn't run it. */
   same?: { globs: string[]; notRun: string[] };
   keepOnFailure?: boolean;
+  /** One run of a search for the commit that broke something. */
+  bisect?: import("./bisect.js").BisectJob;
   shard?: Shard;
   plugin?: PluginSpec;
   dupOf?: string;
@@ -127,6 +131,7 @@ export function rowToJob(r: JobRow): Job {
     ...(r.artifact_globs ? { artifacts: JSON.parse(r.artifact_globs) } : {}),
     ...(r.artifacts ? { artifactRecord: JSON.parse(r.artifacts) } : {}),
     ...(r.same_json ? { same: JSON.parse(r.same_json) } : {}),
+    ...(r.bisect_json ? { bisect: JSON.parse(r.bisect_json) } : {}),
     ...(r.keep_on_failure ? { keepOnFailure: true } : {}),
     ...(r.shard_json ? { shard: JSON.parse(r.shard_json) } : {}),
     ...(r.plugin_json ? { plugin: JSON.parse(r.plugin_json) } : {}),
@@ -489,6 +494,23 @@ const MIGRATIONS: { version: number; name: string; up: (db: Db) => void }[] = [
     version: 28,
     name: "jobs.same_json",
     up: (db) => addColumn(db, "jobs", "same_json", "TEXT"),
+  },
+  {
+    version: 29,
+    name: "each test's last results (testhistory.ts)",
+    up: (db) =>
+      db.exec(`
+      CREATE TABLE test_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT NOT NULL, worker TEXT NOT NULL, code TEXT NOT NULL, base TEXT NOT NULL, dirty INTEGER NOT NULL, whole INTEGER NOT NULL, at INTEGER NOT NULL);
+      CREATE INDEX test_runs_scope ON test_runs (scope, id);
+      CREATE TABLE test_results (scope TEXT NOT NULL, test TEXT NOT NULL, passed TEXT NOT NULL, failed TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (scope, test)) WITHOUT ROWID;`),
+  },
+  {
+    version: 30,
+    name: "searches for the commit that broke something (bisect.ts)",
+    up: (db) => {
+      addColumn(db, "jobs", "bisect_json", "TEXT");
+      db.exec("CREATE TABLE bisects (group_id TEXT PRIMARY KEY, commits TEXT NOT NULL, state TEXT NOT NULL, ended INTEGER NOT NULL)");
+    },
   },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)!.version;

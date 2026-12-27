@@ -34,6 +34,8 @@ export interface Step {
   marker?: { file: string; value: string };
   /** Exit codes besides 0 that mean it went well. */
   okExit?: number[];
+  /** The same, but only if at least one test passed and none failed. */
+  okExitWithTests?: number[];
   /** One value of a sweep piece: a failure is recorded and the next value still runs. */
   each?: string;
   /** A test split's list step: lines matching this regex name the units. */
@@ -172,9 +174,13 @@ function usesMtp(dir: string, root: string): boolean {
   }
 }
 
-/** Whether any project file in the repo references the MTP TRX extension (bounded scan). */
-function referencesTrxReport(root: string): boolean {
+/**
+ * Which option makes the repo's test projects write TRX reports: the TRX extension's, or xUnit's own when there is no
+ * other framework, which would refuse it (bounded scan).
+ */
+function trxOption(root: string): "trxReport" | "xunitReport" | undefined {
   let seen = 0;
+  const found = new Set<string>();
   const walk = (d: string, depth: number): boolean => {
     let entries: fs.Dirent[];
     try {
@@ -183,18 +189,21 @@ function referencesTrxReport(root: string): boolean {
       return false;
     }
     for (const e of entries) {
-      if (++seen > 5000) return false;
+      if (++seen > 5000) return found.add("too many files"), false;
       if (e.isDirectory()) {
         if (depth < 6 && !/^(bin|obj|node_modules|\..*)$/.test(e.name) && walk(path.join(d, e.name), depth + 1)) return true;
       } else if (/\.(csproj|fsproj|vbproj|props|targets)$/i.test(e.name)) {
         try {
-          if (readInside(root, path.join(d, e.name)).includes("Microsoft.Testing.Extensions.TrxReport")) return true;
+          const text = readInside(root, path.join(d, e.name)).toString("utf8");
+          if (text.includes("Microsoft.Testing.Extensions.TrxReport")) return true;
+          if (/"xunit\.v3\b/i.test(text)) found.add("xunit");
+          if (/"(MSTest|NUnit|TUnit)/i.test(text)) found.add("another");
         } catch {}
       }
     }
     return false;
   };
-  return walk(root, 0);
+  return walk(root, 0) ? "trxReport" : found.has("xunit") && found.size === 1 ? "xunitReport" : undefined;
 }
 
 const SETUP = ["pyproject.toml", "setup.py", "setup.cfg"];
@@ -373,9 +382,11 @@ const PROJECT: Record<string, (dir: string, root: string, vars: TplVars) => TplV
   java: javaProject,
   swift: swiftProject,
   godot: godotProject,
-  dotnet: (dir, root) => {
+  dotnet: (dir, root, vars) => {
     const mtp = usesMtp(dir, root);
-    return { mtp, trxReport: mtp && referencesTrxReport(root) };
+    // (Given twice, the option is refused.)
+    const option = mtp && !/--report-(xunit-)?trx\b/.test(String(vars.args)) ? trxOption(root) : undefined;
+    return { mtp, ...(option ? { [option]: true } : {}) };
   },
   node: (dir, root) => {
     const { pm, install, installDir, lockfile } = nodeInstall(dir, root);
@@ -452,7 +463,7 @@ function toStep(s: AdapterStep, vars: TplVars, dir: string, root: string, extra?
   let cmd = expand(s.run, vars).filter((p) => p !== "").join(" ");
   if (extra) cmd = `${cmd} ${extra}`;
   const cwd = s.cwd ? fill(s.cwd, vars) : undefined;
-  const step: Step = { name: s.name, cmd, ...(cwd && path.resolve(cwd) !== path.resolve(dir) ? { cwd } : {}), ...(s.okExit ? { okExit: s.okExit } : {}), ...(s.path ? { path: [...new Set(s.path.map((p) => path.normalize(fill(p, vars))))] } : {}) };
+  const step: Step = { name: s.name, cmd, ...(cwd && path.resolve(cwd) !== path.resolve(dir) ? { cwd } : {}), ...(s.okExit ? { okExit: s.okExit } : {}), ...(s.okExitWithTests ? { okExitWithTests: s.okExitWithTests } : {}), ...(s.path ? { path: [...new Set(s.path.map((p) => path.normalize(fill(p, vars))))] } : {}) };
   if (s.skipWhenUnchanged) {
     const marker = { file: path.normalize(fill(s.skipWhenUnchanged.file, vars)), value: fill(s.skipWhenUnchanged.value, vars) };
     let prev: string | undefined;
@@ -468,12 +479,12 @@ function toStep(s: AdapterStep, vars: TplVars, dir: string, root: string, extra?
  * Steps of a job of an adapter's type in `dir` (inside the checkout `root`): its prepare steps, then the action's
  * steps or the job's own command. The job's extra arguments go on the last step.
  */
-export function planAdapter(a: AdapterDef, job: Pick<JobSpec, "action" | "args"> & Partial<Pick<JobSpec, "shard">>, dir: string, root: string, base: TplVars, custom?: string): Step[] {
+export function planAdapter(a: AdapterDef, job: Pick<JobSpec, "action" | "args"> & Partial<Pick<JobSpec, "shard" | "only">>, dir: string, root: string, base: TplVars, custom?: string): Step[] {
   const adapterDir = (a as { dir?: string }).dir;
   let timesRe: string | undefined;
   // For a list step: the job's own arguments can bring tests that aren't there without them. Go lists by build tags only.
   const tags = job.args.flatMap((x, i, all) => (/^--?tags=/.test(x) ? [x] : /^--?tags$/.test(x) ? [x, all[i + 1] ?? ""] : []));
-  let vars = withQuoted({ ...base, action: job.action, args: job.args.map(q).join(" "), tags: tags.map(q).join(" "), ownNode: process.execPath, ...(adapterDir ? { adapterDir, adapterUrl: pathToFileURL(adapterDir).href } : {}), ...(a.project ? PROJECT[a.project]?.(dir, root, { ...base, action: job.action }) : {}) });
+  let vars = withQuoted({ ...base, action: job.action, args: job.args.map(q).join(" "), tags: tags.map(q).join(" "), ownNode: process.execPath, ...(adapterDir ? { adapterDir, adapterUrl: pathToFileURL(adapterDir).href } : {}), ...(a.project ? PROJECT[a.project]?.(dir, root, { ...base, action: job.action, args: job.args.join(" ") }) : {}) });
   const s = job.shard;
   if (s && !custom && (s.list || s.tests)) {
     // It would run in every piece, beside the piece's own tests. (After an option it may be that option's value.)
@@ -500,6 +511,9 @@ export function planAdapter(a: AdapterDef, job: Pick<JobSpec, "action" | "args">
     if (a.shard.times) timesRe = a.shard.times;
     vars = withQuoted({ ...vars, ...(only ? { only } : {}), ...(a.shard.partition ? { shard: String(s.index + 1), shards: String(s.count) } : {}) });
   }
+  // Only some test units: as a split's piece, where this project's runner can; otherwise everything.
+  const form = !custom && !s && job.only?.length && job.action === "test" && a.shard?.only && (!a.shard.needs || isSet(vars[`tool.${a.shard.needs}`])) && (a.project !== "node" || isSet(vars.nodeTestRun)) ? [a.shard.only].flat().find((f) => applies(f as { if?: string; unless?: string }, vars)) : undefined;
+  if (form) vars = withQuoted({ ...vars, only: job.only!.map((id) => fill(form.each, { ...vars, id, "id:q": q(id) })).join(form.join) });
   const extra = job.args.map(q).join(" ");
   const act = custom ? undefined : a.actions[job.action];
   if (!custom && !act) throw new Error(`don't know how to run ${a.name}/${job.action} without a command (${a.name} can ${Object.keys(a.actions).join(", ")}, or run a --command)`);

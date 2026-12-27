@@ -47,6 +47,9 @@ Below that are the command, the files the job made and its log, with the errors 
 Work that is split over machines has one page. It shows each piece and which machine did it. "Machines not used" says
 why a machine took no part.
 
+A search for the commit that broke a test has a page too. It names the commit it found, and shows every commit with its
+result. Choose one to see its run.
+
 ## Find an older job
 
 The Jobs page lists the jobs of the last two weeks, by day. You can show only one project, one machine or one result.

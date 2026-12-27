@@ -134,8 +134,8 @@ Expecting:
   const r = parseJunit(dir);
   assert.deepEqual(r.tests, { total: 4, passed: 2, failed: 2, skipped: 0 });
   const byName = Object.fromEntries(r.failures.map((f) => [f.name, f]));
-  assert.deepEqual(byName["test_calc.test_add"], { name: "test_calc.test_add", message: "[5] expected to equal [6]:  2 + 3", location: "test/test_calc.gd:4" });
-  assert.deepEqual(byName["calc_test.test_add"], { name: "calc_test.test_add", message: "Expecting: 6 but was 5", location: "test/calc_test.gd:4" });
+  assert.deepEqual(byName["test_calc.test_add"], { name: "test_calc.test_add", id: "\ttest_calc.test_add", message: "[5] expected to equal [6]:  2 + 3", location: "test/test_calc.gd:4" });
+  assert.deepEqual(byName["calc_test.test_add"], { name: "calc_test.test_add", id: "\tcalc_test.test_add", message: "Expecting: 6 but was 5", location: "test/calc_test.gd:4" });
   rmQuiet(dir);
 });
 

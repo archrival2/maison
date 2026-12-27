@@ -252,7 +252,7 @@ test("worker: failing tests carry file:line (node:test and dotnet)", async () =>
     "✖ capitalize (0.28975ms)",
     "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
   ]);
-  assert.deepEqual(node.failures[0], { name: "capitalize", message: "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:", location: "test/strings.test.js:7" });
+  assert.deepEqual(node.failures[0], { name: "capitalize", id: "\tcapitalize", message: "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:", location: "test/strings.test.js:7" });
   const dn = parseTestOutput([
     "  Failed Calc.Tests.CalculatorTests.Subtract_ReturnsDifference [3 ms]",
     "  Error Message:",

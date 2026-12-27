@@ -58,7 +58,7 @@ test("maison.mjs alone (no node_modules): version, workers, and maison mcp", asy
   const client = new Client({ name: "t", version: "0" });
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [file, "mcp"], cwd: dir, env, stderr: "pipe" }));
   t.after(() => client.close());
-  assert.deepEqual((await client.listTools()).tools.map((x) => x.name).sort(), ["agent_pipeline", "apple_app", "ask_local_model", "cancel", "compete_fixes", "container_image", "delegate", "encode", "fetch_artifacts", "ffmpeg", "generate_image", "get_answer", "get_logs", "godot_export", "job", "list_agents", "list_artifacts", "list_jobs", "list_models", "list_plugins", "list_sessions", "lora", "mutate", "rebench_worker", "release", "render", "run", "run_plugin", "screenshot", "screenshot_app", "session_control", "session_send", "start_session", "submit_job", "transcode_audio", "workers"]);
+  assert.deepEqual((await client.listTools()).tools.map((x) => x.name).sort(), ["agent_pipeline", "apple_app", "ask_local_model", "bisect", "cancel", "compete_fixes", "container_image", "delegate", "encode", "fetch_artifacts", "ffmpeg", "generate_image", "get_answer", "get_logs", "godot_export", "job", "list_agents", "list_artifacts", "list_jobs", "list_models", "list_plugins", "list_sessions", "lora", "mutate", "rebench_worker", "release", "render", "run", "run_plugin", "screenshot", "screenshot_app", "session_control", "session_send", "start_session", "submit_job", "transcode_audio", "workers"]);
   const r = await client.callTool({ name: "workers", arguments: {} });
   assert.match(r.content[0].text, /^bundle-w /m);
 });

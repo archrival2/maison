@@ -9,7 +9,7 @@ import path from "node:path";
 import { keysListText, keyCreatedText, keyRevokedText, runsTable } from "@maison/shared";
 import { setVerbose, cliFile, readCliConfig, knowsPool } from "./core.js";
 import { terminalSafe, buildInfo, gpuBenchText, seesGpusOf, sharedBench, hardwareShort, hardwareText, writeSecretJson, readJsonFile, resolveCoordinatorUrl, ensureTrusted, fetchCoordinatorCa, discoverCoordinator, lanAddresses, PinMismatch, type PushResult, budgetLog, logOverview, OVERVIEW_TAIL_LINES, MAX_WAIT_SEC, DEFAULT_WAIT_SEC, LOG_BUDGET, parseJsonc } from "@maison/shared";
-import { agentsText, uncommittedDiff, api, clientConfig, MaisonError, outcomeOf, pushDir, runTask, waitJob, waitGroup, groupOutcome, workersText, cancelJob, OLD_FOR_SAME, getArtifacts, artifactsList, forgetArtifacts } from "./core.js";
+import { agentsText, uncommittedDiff, api, clientConfig, MaisonError, outcomeOf, pushDir, bisectTask, runTask, waitJob, waitGroup, groupOutcome, workersText, cancelJob, OLD_FOR_SAME, getArtifacts, artifactsList, forgetArtifacts } from "./core.js";
 import { serveMcp } from "./mcp.js";
 import { completionScript, SHELLS, type Shell } from "./completion.js";
 import { waitsUntilDone } from "./waitmode.js";
@@ -466,6 +466,21 @@ async function main() {
     }
     case "run":
       return run();
+    case "bisect": {
+      const id = parsed.positional[0];
+      const only = ["--type", "--action", "--arg", "--cwd", "--repo"].find((o) => id && opt(o) !== undefined);
+      if (only) die(`${only} goes with a folder, not with a job: ${id} is run again as it was`);
+      const toEnd = untilDone();
+      const o = await bisectTask({
+        dir: ".", job: id, good: opt("--good"), test: opt("--test"), command: opt("--command"), os: opt("--os"), runs: posIntOpt("--runs"),
+        type: opt("--type"), action: opt("--action"), args: opts("--arg"), cwd: opt("--cwd"), repo: opt("--repo"), timeoutSec: posIntOpt("--timeout"),
+        waitSec: toEnd ? Infinity : waitSec(DEFAULT_WAIT_SEC), ...(toEnd ? { onSubmitted: detachOnCtrlC() } : {}),
+      });
+      const cont = o.code === 3 ? { continueWith: `maison job ${o.job.groupId} --wait ${DEFAULT_WAIT_SEC}` } : {};
+      console.log(flag("--json") ? JSON.stringify({ verdict: o.verdict, exitCode: o.code, bisect: o.job, ...cont }, null, 2) : paint(o.text));
+      process.exitCode = o.code;
+      return;
+    }
     case "agent list":
       return console.log(flag("--json") ? JSON.stringify(await api("GET", "/api/agents"), null, 2) : await agentsText());
     case "agent ask":

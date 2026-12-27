@@ -135,6 +135,9 @@ test("each main tool's structured result conforms to its schema, on the coordina
 });
 
 test("groups as data: all-OS fails when one OS fails, a compete flow passes on its own verdict, a dry run is accepted", () => {
+  const found = "adds on linux: 4 commits from a1b2c3d (passed) to b2c3d4e (failed)\nbroken by c3d4e5f";
+  assert.equal(jobResult({ groupId: "g-1", kind: "bisect", done: true, verdict: "passed", text: found, jobs: [] }).answer, found);
+  assert.equal(jobResult({ groupId: "g-1", kind: "shards", done: true, verdict: "passed", text: "x", jobs: [] }).answer, undefined);
   const all = jobResult({ groupId: "g-1", kind: "all-os", done: true, jobs: [{ jobId: "j-1", status: "passed", os: "linux", worker: "a" }, { jobId: "j-2", status: "failed", os: "windows", worker: null }] });
   assert.equal(all.verdict, "failed");
   assert.deepEqual(all.jobs.map((j) => j.verdict), ["passed", "failed"]);

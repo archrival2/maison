@@ -56,6 +56,30 @@ export function ago(t: number, now = Date.now()): string {
 const oneLine = (s: string) => s.replace(/\s*\n\s*/g, " | ").trim();
 const fmtSec = (s: number) => (s >= 60 ? `${Math.floor(s / 60)} min ${Math.round(s % 60)} s` : `${s} s`);
 
+type FailureLike = { name: string; message?: string; location?: string; history?: { state: string; text: string; suspects?: number } };
+/** How to find the commit that broke a test: a command, or a tool call. `test` only when the job had more than one. */
+export type BisectHint = (jobId: string, test?: string) => string;
+
+/**
+ * A test's name, or its id, without its arguments: "Sum.Adds(x: 1)" is one case of "Sum.Adds". Only behind a class's
+ * method, as .NET and Java write it: a title such as "parse(null) throws" is a name of its own.
+ */
+export const bareName = (name: string) => name.replace(/^((?:[^\t]*\t)?(?:[^\s.(]+\.)+[^\s(]+)\(.*\)(?:\[\d+\])?$/s, "$1");
+
+/** A test's name for a command line: a name that a shell would take apart goes without its arguments, or in quotes. */
+function testArg(name: string): string {
+  const plain = /^[\w.:/+-]+$/;
+  const bare = bareName(name);
+  return plain.test(name) ? name : plain.test(bare) ? bare : `"${name.replace(/["\\$`]/g, "\\$&")}"`;
+}
+const bisectCommand: BisectHint = (id, test) => `find the commit: maison bisect ${id}${test ? ` --test ${testArg(test)}` : ""}`;
+
+/** What the pool knows of a failed test, and how to find the commit when more than one may have broken it. */
+function historyLines(f: FailureLike, v: Pick<JobViewLike, "jobId" | "failures" | "failureCount">, hint: BisectHint = bisectCommand, some = (v.failureCount ?? v.failures?.length ?? 0) > 1): string[] {
+  if (!f.history) return [];
+  return [f.history.text, ...(f.history.state === "new" && (f.history.suspects ?? 0) > 1 ? [hint(v.jobId, some ? f.name : undefined)] : [])];
+}
+
 export type JobViewLike = {
   jobId: string;
   status: string;
@@ -69,7 +93,7 @@ export type JobViewLike = {
   stage?: string;
   timings?: { queueSec?: number; prepSec?: number; buildSec?: number; testSec?: number };
   tests?: { total: number; passed: number; failed: number; skipped: number };
-  failures?: { name: string; message?: string; location?: string }[];
+  failures?: FailureLike[];
   failureCount?: number;
   errors?: string[];
   outputTail?: string[];
@@ -257,7 +281,7 @@ export function testCounts(t: { total: number; passed: number; failed: number; s
   return t.failed ? ` (${t.failed} of ${t.total} tests failed)` : ` (${t.passed} tests passed${t.skipped ? `, ${t.skipped} skipped` : ""})`;
 }
 
-export function formatVerdict(v: JobViewLike, opts: { tail?: string[]; budget?: number; continueHint?: (jobId: string) => string; logHint?: (jobId: string) => string } = {}): string {
+export function formatVerdict(v: JobViewLike, opts: { tail?: string[]; budget?: number; bisectHint?: BisectHint; continueHint?: (jobId: string) => string; logHint?: (jobId: string) => string } = {}): string {
   const budget = opts.budget ?? VERDICT_BUDGET;
   const what = [v.repo, v.task].filter(Boolean).join(" ");
   const tests = testCounts(v.tests);
@@ -297,16 +321,28 @@ export function formatVerdict(v: JobViewLike, opts: { tail?: string[]; budget?: 
 
   if (v.error) add(`error: ${oneLine(relativeToCheckout(v.error))}`, 200);
   const failures = v.failures ?? [];
+  const ends: number[] = [];
   for (const [i, f] of failures.entries()) {
     const head = `✖ ${f.name}${f.location ? `  ${relativeToCheckout(f.location)}` : ""}`;
     if (!add(head, 120)) break;
     if (f.message) add(`  ${clip(oneLine(relativeToCheckout(f.message)), 300)}`, 120);
+    ends.push(out.length);
     if (i >= 9) break;
   }
   const total = v.failureCount ?? v.tests?.failed ?? failures.length;
   const listed = out.filter((l) => l.startsWith("✖ ")).length;
   if (total > listed && listed > 0) add(`(${total - listed} more failing tests)`, 100);
   for (const e of (v.errors ?? []).slice(0, 8)) if (!add(shortError(e), 120)) break;
+  // Whether each is new, once all of them are shown.
+  let added = 0;
+  for (const [i, end] of ends.entries()) {
+    const lines = historyLines(failures[i]!, v, opts.bisectHint).map((l) => `  ${l}`);
+    const size = lines.join("\n").length + 1;
+    if (!lines.length || left - size < 100) continue;
+    out.splice(end + added, 0, ...lines);
+    added += lines.length;
+    left -= size;
+  }
 
   // Nothing structured: the first error-looking lines of the output.
   const tail = (opts.tail ?? v.outputTail ?? []).map((l) => relativeToCheckout(l.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")).trimEnd()).filter((l) => l.trim() && !l.startsWith("[maison]"));
@@ -527,20 +563,22 @@ export function normalizeFailure(s: string): string {
     .trim();
 }
 
-type Problem = { key: string; text: string; oses: string[] };
+/** known: what the pool knows of a failed test; next: how to find the commit. */
+type Problem = { key: string; text: string; oses: string[]; known: string[]; next: string[] };
 
-function problemsOf(v: JobViewLike): { key: string; text: string }[] {
-  const out: { key: string; text: string }[] = [];
+function problemsOf(v: JobViewLike, bisectHint?: BisectHint): Omit<Problem, "oses">[] {
+  const out: Omit<Problem, "oses">[] = [];
   for (const f of v.failures ?? []) {
     const msg = normalizeFailure(oneLine((f.message ?? "").trim()));
     const loc = f.location ? normalizeFailure(f.location) : "";
-    out.push({ key: `${f.name}\u0000${msg}`, text: `${f.name}${loc ? ` (${loc})` : ""}${msg ? `: ${msg}` : ""}` });
+    const lines = historyLines(f, v, bisectHint);
+    out.push({ key: `${f.name}\u0000${msg}`, text: `${f.name}${loc ? ` (${loc})` : ""}${msg ? `: ${msg}` : ""}`, known: lines.slice(0, 1), next: lines.slice(1) });
   }
-  if (!out.length) for (const e of v.errors ?? []) out.push({ key: normalizeFailure(shortError(e)), text: normalizeFailure(shortError(e)) });
+  if (!out.length) for (const e of v.errors ?? []) out.push({ key: normalizeFailure(shortError(e)), text: normalizeFailure(shortError(e)), known: [], next: [] });
   if (!out.length && (v.status === "failed" || v.status === "error" || v.status === "timeout")) {
     const why = v.error ?? v.note ?? (v.outputTail ?? []).filter((l) => ERRORISH.test(l)).slice(-2).join(" | ") ?? "";
     const t = normalizeFailure(why || `${v.status} (exit ${exitCodeText(v.exitCode)})`);
-    out.push({ key: t, text: t });
+    out.push({ key: t, text: t, known: [], next: [] });
   }
   return out;
 }
@@ -552,7 +590,7 @@ function problemsOf(v: JobViewLike): { key: string; text: string }[] {
 /** A group's first word, as a job's verdict says it: "failed" when a piece failed, "error" when they only had errors. */
 const badWord = (js: { status: string }[]) => (js.some((j) => j.status === "failed") ? "failed" : "error");
 
-export function formatGroup(g: GroupViewLike, opts: { budget?: number; continueHint?: (groupId: string) => string } = {}): string {
+export function formatGroup(g: GroupViewLike, opts: { budget?: number; continueHint?: (groupId: string) => string; bisectHint?: BisectHint } = {}): string {
   const budget = opts.budget ?? GROUP_BUDGET;
   const jobs = [...g.jobs].sort((a, b) => (a.os ?? "").localeCompare(b.os ?? ""));
   const oses = jobs.map((j) => j.os ?? "?");
@@ -578,8 +616,11 @@ export function formatGroup(g: GroupViewLike, opts: { budget?: number; continueH
   });
   // Failures by the set of OSes they happen on.
   const byKey = new Map<string, Problem>();
-  for (const j of failed) for (const p of problemsOf(j)) {
-    const e = byKey.get(p.key) ?? { ...p, oses: [] };
+  for (const j of failed) for (const p of problemsOf(j, opts.bisectHint)) {
+    const e = byKey.get(p.key) ?? { ...p, oses: [], known: [], next: [] };
+    // What each system knows; one way on, for the first of them.
+    e.known.push(...p.known.filter((h) => !e.known.includes(h)));
+    if (!e.next.length) e.next = p.next;
     if (!e.oses.includes(j.os ?? "?")) e.oses.push(j.os ?? "?");
     byKey.set(p.key, e);
   }
@@ -594,7 +635,7 @@ export function formatGroup(g: GroupViewLike, opts: { budget?: number; continueH
     return n === ran && ran > 1 ? `fails on every OS (${k})` : n === 1 ? `fails on ${k} only` : `fails on ${k}`;
   };
   const differ = !failed.length && g.same?.state === "failed" ? g.same : undefined;
-  if (differ) sets.set(differ.head, differ.lines.map((l) => ({ key: l, text: l, oses: [] })));
+  if (differ) sets.set(differ.head, differ.lines.map((l) => ({ key: l, text: l, oses: [], known: [], next: [] })));
   const order = [...sets.keys()].sort((a, b) => a.split(",").length - b.split(",").length || a.localeCompare(b));
   const notRunWhy = (os: string) => g.notRunWhy?.[os] ?? "no online worker able to run it";
   const foot = [
@@ -608,14 +649,14 @@ export function formatGroup(g: GroupViewLike, opts: { budget?: number; continueH
   ];
   const fixed = [head, ...rows, ...foot].join("\n").length + 1;
   let room = budget - fixed;
-  const body: string[] = [];
+  const body: { line: string; history?: string[] }[] = [];
   // Each set of OSes gets an equal share of the room left, so one OS's many failures can't hide another's.
   order.forEach((k, idx) => {
     const ps = sets.get(k)!;
     const title = differ ? k : `${label(k)}:`;
     let share = Math.floor(room / (order.length - idx));
     if (share < title.length + 40) return;
-    const lines = [title];
+    const lines: typeof body = [{ line: title }];
     share -= title.length + 1;
     let shown = 0;
     for (const p of ps) {
@@ -624,15 +665,23 @@ export function formatGroup(g: GroupViewLike, opts: { budget?: number; continueH
       const full = `  - ${p.text}`;
       const line = clip(full, Math.min(240, share - reserve - 1));
       if ((line !== full && line.length < 30) || share - line.length - 1 - reserve < 0) break;
-      lines.push(line);
+      lines.push({ line, history: [...p.known, ...p.next] });
       share -= line.length + 1;
       shown++;
     }
-    if (shown < ps.length) lines.push(`  (+${ps.length - shown} more)`);
+    if (shown < ps.length) lines.push({ line: `  (+${ps.length - shown} more)` });
     body.push(...lines);
-    room -= lines.join("\n").length + 1;
+    room -= lines.map((l) => l.line).join("\n").length + 1;
   });
-  return clip([head, ...rows, ...body, ...foot].join("\n"), budget);
+  // Whether each is new, in the room that the failures leave.
+  const said = body.flatMap(({ line, history = [] }) => {
+    const more = history.map((h) => `    ${h}`);
+    const size = more.join("\n").length + 1;
+    if (!more.length || size > room) return [line];
+    room -= size;
+    return [line, ...more];
+  });
+  return clip([head, ...rows, ...said, ...foot].join("\n"), budget);
 }
 
 // ---------------- sharded groups ----------------
@@ -728,11 +777,11 @@ const passedNote = (j: { status: string; note?: string }, max = 300) => (j.statu
 /** A test split's pieces as one run: counts summed, failures by name (each once). */
 export function mergedTests(jobs: ShardViewLike[]) {
   const sum = { total: 0, passed: 0, failed: 0, skipped: 0 };
-  const byName = new Map<string, { name: string; message?: string; location?: string }>();
+  const byName = new Map<string, FailureLike & { of: ShardViewLike }>();
   let more = false;
   for (const j of jobs) {
     if (j.tests) for (const k of ["total", "passed", "failed", "skipped"] as const) sum[k] += j.tests[k];
-    for (const f of j.failures ?? []) if (!byName.has(f.name)) byName.set(f.name, f);
+    for (const f of j.failures ?? []) if (!byName.has(f.name)) byName.set(f.name, { ...f, of: j });
     if (j.failureCount && j.failureCount > (j.failures?.length ?? 0)) more = true;
   }
   return { ...sum, failures: [...byName.values()].sort((a, b) => a.name.localeCompare(b.name)), more };
@@ -740,7 +789,7 @@ export function mergedTests(jobs: ShardViewLike[]) {
 
 const gbOrMb = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${(b / 1e6).toFixed(1)} MB`);
 
-export function formatShards(g: ShardGroupLike, opts: { budget?: number; continueHint?: (groupId: string) => string } = {}): string {
+export function formatShards(g: ShardGroupLike, opts: { budget?: number; bisectHint?: BisectHint; continueHint?: (groupId: string) => string } = {}): string {
   const budget = opts.budget ?? GROUP_BUDGET;
   const jobs = [...g.jobs].sort((a, b) => a.shard.index - b.shard.index);
   const stages = g.stages ?? [];
@@ -839,7 +888,11 @@ export function formatShards(g: ShardGroupLike, opts: { budget?: number; continu
   if (g.tests && !pending.length) {
     // Every failed test, in name order, as one run would list them; then pieces that broke some other way.
     const m = mergedTests(jobs);
-    for (const f of m.failures.slice(0, 20)) problems.push(clip(`  - ${f.name}${f.location ? ` (${f.location})` : ""}${f.message ? `: ${f.message.split("\n")[0]}` : ""}`, 300));
+    const some = m.failures.length > 1 || m.more;
+    for (const [i, f] of m.failures.slice(0, 20).entries()) {
+      problems.push(clip(`  - ${f.name}${f.location ? ` (${f.location})` : ""}${f.message ? `: ${f.message.split("\n")[0]}` : ""}`, 300));
+      if (i < 5) problems.push(...historyLines(f, f.of, opts.bisectHint, some).map((l) => `    ${l}`));
+    }
     if (m.failures.length > 20 || m.more) problems.push(`  ... ${m.failed - Math.min(20, m.failures.length)} more failed test(s); each piece's log has them all`);
   }
   for (const j of g.tests && !pending.length ? bad.filter((j) => !j.failures?.length) : bad) {

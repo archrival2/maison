@@ -225,7 +225,7 @@ export function jobEnv(cacheDir: string, job: JobSpec, opts: { nodeReuse?: boole
     ...shardEnv(job),
     // Every adapter's caches and settings, whatever the job's type: a shell command calling dotnet or npm
     // gets the warm caches too.
-    ...adapterEnv(opts.adapters ?? builtinAdapters(), cacheDir, job, { nodeReuse: !!opts.nodeReuse, windows: isWin, split: !!(job.shard?.list || job.shard?.tests) }),
+    ...adapterEnv(opts.adapters ?? builtinAdapters(), cacheDir, job, { nodeReuse: !!opts.nodeReuse, windows: isWin, split: !!(job.shard?.list || job.shard?.tests || job.only) }),
     // The coordinator refuses these; an older one may not have.
     ...Object.fromEntries(Object.entries(job.env ?? {}).filter(([k]) => !unsafeEnvNames({ [k]: "" }).length)),
   };
@@ -393,6 +393,7 @@ export function runSteps(opts: {
     let exitCode: number | null = 0;
     const eachFailed: { value: string; name: string; message?: string }[] = [];
     let eachPassed = 0;
+    let last: Step | undefined;
     for (const s of steps) {
       if (stopped) break;
       if (s.skip) {
@@ -405,6 +406,7 @@ export function runSteps(opts: {
       listOut = "";
       // An agent's own words can hold a test summary: only its test step's output counts.
       if (job.type === "agent" && s.name === "test") (lines = []), (chars = 0);
+      last = s;
       exitCode = await runOne(s);
       if (s.okExit?.includes(exitCode ?? -1)) exitCode = 0;
       if (s.times !== undefined) {
@@ -465,6 +467,14 @@ export function runSteps(opts: {
       if (stopped !== "cancelled") emit("system", why);
       summary = { failures: [], errors: stopped === "cancelled" ? [] : [why], steps: stepResults };
       status = ended() === "passed" ? "error" : ended();
+    }
+    if (status === "failed" && !eachFailed.length && last?.okExitWithTests?.includes(exitCode ?? -1)) {
+      const t = summary.tests;
+      if (t?.passed && !t.failed && !summary.failures.length) {
+        status = "passed";
+        exitCode = summary.steps.at(-1)!.exitCode = 0;
+        summary = { ...summary, errors: [], tail: undefined, note: "some of the test projects had no tests to run" };
+      } else if (t && !t.passed && !t.failed) summary.note = "no tests ran";
     }
     if (status === "passed" && summary.tests && summary.tests.failed > 0) {
       status = "failed";

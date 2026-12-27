@@ -4,7 +4,7 @@
 import { z } from "zod";
 
 const Tests = z.object({ total: z.number(), passed: z.number(), failed: z.number(), skipped: z.number() }).partial();
-const Failure = z.object({ name: z.string(), location: z.string().optional().describe("file:line, when the runner says"), message: z.string().optional() });
+const Failure = z.object({ name: z.string(), location: z.string().optional().describe("file:line, when the runner says"), message: z.string().optional(), history: z.string().optional().describe("Whether it is new, failed before or is unsteady, from the pool's earlier runs") });
 
 /** passed, failed or error once it's over; queued or running before; accepted for a dry run. */
 export const VERDICTS = ["passed", "failed", "error", "queued", "running", "accepted"] as const;
@@ -32,6 +32,7 @@ export const JobResult = z.object({
   errors: z.array(z.string()).optional().describe("The first compiler or tool errors"),
   error: z.string().optional().describe("Why it couldn't run, for an error"),
   waitingBecause: z.string().optional().describe("Why a queued job is waiting"),
+  answer: z.string().optional().describe("For a search for the commit that broke something: what it found. passed then means that the commit was found, not that the tests pass"),
   jobs: z.array(GroupJob).optional().describe("A group's jobs"),
   next: z.string().optional().describe("What to call next, while it isn't over"),
 });
@@ -215,6 +216,7 @@ export const MCP_OUTPUTS: Record<string, z.ZodObject<any>> = {
   submit_job: JobResult,
   delegate: JobResult,
   compete_fixes: JobResult,
+  bisect: JobResult,
   agent_pipeline: JobResult,
   run_plugin: JobResult,
   workers: WorkersResult,
@@ -277,6 +279,7 @@ export function jobResult(v: any, next?: string): JobResult {
       task: str(v.task),
       tests: v.tests && typeof v.tests === "object" ? v.tests : undefined,
       error: v.same && v.same.state !== "passed" ? [v.same.head, ...v.same.lines.slice(0, 20)].join("\n").slice(0, 2000) : undefined,
+      answer: v.kind === "bisect" ? str(v.text) : undefined,
       jobs: jobs.map((j: any) => drop({ jobId: j.jobId, status: String(j.status), verdict: verdictOf(j.status), os: str(j.os), worker: str(j.worker) })),
       next: verdict === "running" || verdict === "queued" ? next : undefined,
     });
@@ -293,7 +296,7 @@ export function jobResult(v: any, next?: string): JobResult {
     attempts: num(v?.attempts) ?? (v?.worker ? 1 : undefined),
     retriedBecause: num(v?.attempts) && v.attempts > 1 ? str(v?.retriedBecause) : undefined,
     tests: v?.tests && typeof v.tests === "object" ? v.tests : undefined,
-    failures: Array.isArray(v?.failures) ? v.failures.map((f: any) => drop({ name: String(f.name ?? ""), location: str(f.location), message: str(f.message) })) : undefined,
+    failures: Array.isArray(v?.failures) ? v.failures.map((f: any) => drop({ name: String(f.name ?? ""), location: str(f.location), message: str(f.message), history: str(f.history?.text) })) : undefined,
     errors: Array.isArray(v?.errors) ? v.errors.map(String) : undefined,
     error: str(v?.error) ?? (v?.noMatchingWorker ? str(v.waitingBecause) : undefined),
     waitingBecause: verdict === "queued" ? str(v?.waitingBecause) : undefined,

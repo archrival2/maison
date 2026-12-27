@@ -59,6 +59,7 @@ never shows on a Mac. Fix it and run the same command again: there's no commit t
 Maison recognises .NET, Node, Go, Rust, Python, Java, CMake, Swift and Godot projects and runs their usual test command.
 For anything else, give it yours: `maison run --command "make check"`.
 [Test on three systems](docs/how-to/test-on-three-systems.md) goes from the first run to a nightly one.
+[Find the commit that broke a test](docs/how-to/find-the-commit.md) is for the day one of them fails.
 
 ## Let your coding agent check its own work
 

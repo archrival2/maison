@@ -14,7 +14,7 @@ export type Entry = {
   id: string;
   href: string;
   /** One job; one split over machines; the same job on every OS; an agent run of several steps. */
-  kind: "job" | "split" | "systems" | "agents";
+  kind: "job" | "split" | "systems" | "agents" | "bisect";
   project: string;
   type: string;
   action: string;
@@ -23,6 +23,8 @@ export type Entry = {
   agent?: { name: string; mode: string };
   /** The small job that a machine gets after its update. */
   update?: true;
+  /** A search for the commit that broke this. */
+  bisect?: { label: string; os: string };
   machines: string[];
   state: EntryState;
   timedOut?: true;
@@ -126,6 +128,7 @@ export class Views {
     const all = rows.map(rowToJob);
     const group = all[0].groupId;
     const flow = all.some((j) => j.agent?.flow);
+    const search = all[0].bisect && group ? c.bisects.about(group) : undefined;
     const pieces = all.filter((j) => !j.plugin?.stage && !j.shard?.list);
     const split = !flow && all.some((j) => j.shard || j.plugin?.stage);
     // A piece that ran twice (a slow one is copied) counts once, by the copy that did best.
@@ -144,12 +147,13 @@ export class Views {
     const e: Entry = {
       id: key,
       href: `/${group ? "groups" : "jobs"}/${key}`,
-      kind: flow ? "agents" : split ? "split" : group ? "systems" : "job",
+      kind: search ? "bisect" : flow ? "agents" : split ? "split" : group ? "systems" : "job",
       project: first.repoName,
       type: first.type,
       action: first.action,
       ...(first.command ? { command: [first.shard?.valueName ? first.command.split("{value}").join(`{${first.shard.valueName}}`) : first.command, ...first.args].join(" ").slice(0, 2000) } : {}),
       ...(r ? { plugin: { name: r.name, ...(r.title.startsWith(`${r.name} `) ? { file: r.title.slice(r.name.length + 1) } : {}) } } : {}),
+      ...(search ? { bisect: { label: search.label, os: search.os } } : {}),
       ...(first.agent ? { agent: { name: first.agent.name, mode: first.agent.mode } } : {}),
       ...((rows[0] as { origin?: string }).origin === "update" ? { update: true as const } : {}),
       machines: [...new Set(all.filter((j) => j.workerId).map((j) => j.workerId!))],
@@ -173,7 +177,7 @@ export class Views {
       const bad = counted.find((j) => FAILED.has(j.status));
       if (bad && counted.every((j) => j.status === "passed" || j.status === "timeout" || j.status === "cancelled")) e.timedOut = true;
       const ended = flow && all[0].agent?.flow?.kind === "pipeline" ? c.flows.outcome(key, all) : undefined; // a pipeline says itself why it hasn't passed
-      const err = ended ? { text: ended.slice(0, 600) } : bad && firstError(bad, () => (this.c.db.prepare("SELECT line FROM (SELECT seq, line FROM logs WHERE job_id=? ORDER BY seq DESC LIMIT 80) ORDER BY seq").all(bad.id) as { line: string }[]).map((x) => x.line));
+      const err = search?.says ? { text: search.says } : ended ? { text: ended.slice(0, 600) } : bad && firstError(bad, () => (this.c.db.prepare("SELECT line FROM (SELECT seq, line FROM logs WHERE job_id=? ORDER BY seq DESC LIMIT 80) ORDER BY seq").all(bad.id) as { line: string }[]).map((x) => x.line));
       const same = !bad && !flow ? sameOf(all) : undefined;
       if (err) e.error = err;
       else if (same) e.error = { text: same.head, ...(same.lines.length ? { detail: [...same.lines.slice(0, 10), ...(same.lines.length > 10 ? [`(+${same.lines.length - 10} more)`] : [])].join("\n") } : {}) };
@@ -194,10 +198,10 @@ export class Views {
     // Only what can be in the state asked for is worked out. An agent's run and one with --same say themselves how they ended, and one of several
     // steps (a plugin's too) can be between two of them, with no job of it open.
     const can = {
-      failed: "status IN ('failed','error','timeout') OR agent_json IS NOT NULL OR same_json IS NOT NULL",
-      cancelled: "status='cancelled' OR agent_json IS NOT NULL",
+      failed: "status IN ('failed','error','timeout') OR agent_json IS NOT NULL OR same_json IS NOT NULL OR bisect_json IS NOT NULL",
+      cancelled: "status='cancelled' OR agent_json IS NOT NULL OR bisect_json IS NOT NULL",
       waiting: "status='queued'",
-      running: "status IN ('queued','running') OR (group_id IS NOT NULL AND (agent_json IS NOT NULL OR plugin_json IS NOT NULL))",
+      running: "status IN ('queued','running') OR (group_id IS NOT NULL AND (agent_json IS NOT NULL OR plugin_json IS NOT NULL OR bisect_json IS NOT NULL))",
     }[o.state ?? ""];
     const size = o.state ? 500 : o.limit + 1;
     let before = o.before ?? Number.MAX_SAFE_INTEGER;
@@ -269,7 +273,7 @@ export class Views {
     for (const b of shown) if (!seen.has(b.id)) seen.set(b.id, this.known(b.id)!);
     const day = this.entries({ limit: 200, since: now - DAY }, seen).entries;
     // A failure stops needing a look once the same job has passed.
-    const same = (e: Entry) => JSON.stringify([e.project, e.type, e.action, e.command ?? "", e.plugin ?? ""]);
+    const same = (e: Entry) => JSON.stringify([e.project, e.type, e.action, e.command ?? "", e.plugin ?? "", e.bisect ? e.id : ""]);
     const passed = new Map<string, number>();
     for (const e of day) if (e.state === "passed") passed.set(same(e), Math.max(passed.get(same(e)) ?? 0, e.at));
     const failed = day.filter((e) => e.state === "failed" && !e.schedule && !((passed.get(same(e)) ?? 0) > e.at));

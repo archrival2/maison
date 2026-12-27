@@ -295,6 +295,8 @@ export const JobSpec = z.object({
   keepOnFailure: z.boolean().optional(),
   /** This job is one piece of a sharded group. */
   shard: ShardSpec.optional(),
+  /** Run only these test units (classes, files or packages, as a split run's pieces). An older worker runs everything. */
+  only: z.array(z.string().max(1000)).max(100).optional(),
   /** type "plugin". */
   plugin: PluginJob.optional(),
   /** Secrets the job named and the owner bound to it: environment variables, redacted from all its output. */
@@ -405,7 +407,16 @@ export const JobSummary = z.object({
   tests: TestCounts.optional(),
   /** Where the time went on the worker; build/test time comes from `steps`. */
   timings: z.object({ prepMs: z.number().optional() }).optional(),
-  failures: z.array(z.object({ name: z.string(), message: z.string().optional(), location: z.string().optional() })).default([]),
+  /**
+   * id: the test among `outcomes`. history: what the coordinator knows of that test (testhistory.ts); commit: where it
+   * last passed or failed; suspects: how many commits (uncommitted changes are one more) may have broken it.
+   */
+  failures: z.array(z.object({ name: z.string(), message: z.string().optional(), location: z.string().optional(), id: z.string().optional(), history: z.object({ state: z.enum(["new", "before", "unsteady", "machines"]), text: z.string(), commit: z.string().optional(), suspects: z.number().optional() }).optional() })).default([]),
+  /**
+   * The tests that passed and failed, by id (testparse.ts), from a report or read off the output (then not surely all).
+   * One in both lists passed when its runner tried it again. The coordinator puts them in the history, not in the job.
+   */
+  outcomes: z.object({ from: z.enum(["report", "output"]), passed: z.array(z.string()).max(20_000), failed: z.array(z.string()).max(20_000) }).optional(),
   errors: z.array(z.string()).default([]),
   /** Last lines of output, included when the job failed and nothing better was parsed. */
   tail: z.array(z.string()).optional(),

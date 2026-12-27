@@ -179,6 +179,50 @@ Before comparing, Maison normalizes failures: paths relative to the checkout, fo
 returns or timings. So the same failure on several OSes is listed once, under all of them. The group id, `g-...`,
 works with `maison job` and the MCP `job` tool like a job id. In the API, `allOs` asks for such a run.
 
+## What is known about a failed test
+
+The pool keeps the result of each test for 90 days. A failure is compared with earlier runs of the same job on the same
+system: the same project, command, arguments, folder, environment and `--version`. Only runs of commits that come before
+yours count, so another branch doesn't matter.
+
+| The line | What it means |
+| --- | --- |
+| `new: it passed on windows at a1b2c3d, 23 commits back` | The newest earlier result is a pass, at that commit |
+| `new: it passed on windows at your last commit, a1b2c3d` | Your uncommitted changes broke it |
+| `failed before: on windows at a1b2c3d, 5 commits back` | It failed there already |
+| `unsteady: on windows it both passed and failed on this same code` | It fails only now and then |
+| `differs by machine: passes on studio-pc, fails on office-pc, on this same code` | The machines differ, not the code |
+
+- .NET, Java, Swift and Python tests are known one by one. For Node, Go and Rust, only runs where every test passed
+  count as a pass, and the line then starts with "the whole run passed".
+- The line is missing when nothing is known, and for tests on a machine with a Maison older than 0.3.1.
+
+## How a commit is found
+
+`maison bisect` tests the commits of the main line, the one that `git log --first-parent` shows, between a good commit
+and the failing code. This is what counts as broken:
+
+| Given | Broken when | Can't be tested when |
+| --- | --- | --- |
+| a test | that test failed | it isn't among the tests that ran, or the code didn't build |
+| a test run with no failed test | the run failed, such as for low coverage | the code didn't build |
+| `--command` | the command ended with anything but 0 | it ended with 125 |
+| a failed build | the build failed | |
+
+- A run that a machine couldn't finish is tried once more elsewhere. It never counts as broken. A run that reached its
+  time limit doesn't either, unless the job you started from did too.
+- Each commit is a job like any other. It waits its turn, gets the SDK that its own `global.json` asks for, and runs in
+  the sandbox if the project does.
+- A runner that names only its failures, such as Jest, never says that a test is missing. A commit from before the
+  test was written counts as passed then.
+- For .NET, Java, Swift, Python, Go and `node --test`, only the test's own class, file or package runs, when Maison can
+  tell which it is. If the test behaves otherwise without the others, the whole suite runs. If the
+  job's arguments already choose the tests, they are used as they are.
+- With one machine for a system, two commits run at once if it takes several jobs. With more, there is one on each.
+- At most 5,000 commits can lie between the two ends.
+- Files in Git LFS are only placeholders in earlier commits, and submodule folders are empty. The first line says so.
+- A test that was renamed is another test: the search can't look past the new name.
+
 ## How the same files are compared
 
 With `--all-os --same GLOB`, each worker hashes the files that match after the last step, and the coordinator compares

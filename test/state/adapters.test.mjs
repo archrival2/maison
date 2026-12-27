@@ -154,7 +154,7 @@ test("JUnit XML reports: counts, failing test with class, message and location; 
   });
   const r = shared.parseJunit(dir);
   assert.deepEqual(r.tests, { total: 4, passed: 1, failed: 2, skipped: 1 });
-  assert.deepEqual(r.failures[0], { name: "calc.SubTest.subtracts", message: "expected:<1> but was:<2>", location: "src/test/java/calc/SubTest.java:17" });
+  assert.deepEqual(r.failures[0], { name: "calc.SubTest.subtracts", id: "\tcalc.SubTest.subtracts", message: "expected:<1> but was:<2>", location: "src/test/java/calc/SubTest.java:17" });
   assert.equal(r.failures[1].name, "calc.DivTest.divides");
   assert.equal(r.failures[1].location, "Div.java:9");
 

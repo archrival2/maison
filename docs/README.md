@@ -22,6 +22,7 @@ Each one takes you through a single job from start to finish, with pictures:
 - [Render a Blender scene](how-to/render-with-blender.md) on all your computers.
 - [Encode a long video](how-to/encode-a-video.md) on all of them, into one file.
 - [Test on Windows, macOS and Linux](how-to/test-on-three-systems.md) before you commit.
+- [Find the commit that broke a test](how-to/find-the-commit.md) while you do something else.
 - [Let your coding agent check its own work](how-to/let-an-agent-check-its-work.md) on real machines.
 - [Teach Maison a new job](how-to/make-your-own-plugin.md) with a plugin of your own.
 
