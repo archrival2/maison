@@ -4,7 +4,7 @@ import path from "node:path";
 import { readInside } from "./job-files.js";
 import type { JobSummary, TestCounts } from "./protocol.js";
 
-type Failure = { name: string; message?: string; location?: string };
+type Failure = { name: string; message?: string; location?: string; id?: string };
 
 /** "file:line" from a stack frame or a "test at" line; paths inside a job's checkout are made relative to it. */
 export function shortLocation(file: string, line: string | number): string {
@@ -77,8 +77,22 @@ function* reports(dir: string, ext: string, root: string, want: (f: string) => b
   }
 }
 
-type Report = { tests: TestCounts; failures: Failure[]; again?: string[]; names?: string[] };
-type Ran = { test: string; at: string; failure?: Failure };
+type Ids = { passed: string[]; failed: string[] };
+type Report = { tests: TestCounts; failures: Failure[]; again?: string[]; names?: string[]; ids: Ids };
+/** id: the same test on every machine (testId). */
+type Ran = { test: string; at: string; id: string; failure?: Failure };
+
+/** A test's own name on every machine: where it belongs (an assembly, a module, a package; "" when that isn't known), a tab, its name. */
+const testId = (unit: string, name: string) => `${unit}\t${name}`.slice(0, 500);
+const MAX_NAMES = 20_000;
+const MAX_NAME_CHARS = 4_000_000;
+
+/** What a run says about its tests; nothing at all when it's too much, since half a list would say "new" wrongly. */
+function outcomesOf(from: "report" | "output", ids: Ids[]): JobSummary["outcomes"] {
+  const [passed, failed] = [[...new Set(ids.flatMap((x) => x.passed))], [...new Set(ids.flatMap((x) => x.failed))]];
+  const all = [...passed, ...failed];
+  return all.length && all.length <= MAX_NAMES && all.reduce((a, x) => a + x.length, 0) <= MAX_NAME_CHARS ? { from, passed, failed } : undefined;
+}
 
 /**
  * A test that failed and passed later in the same run was tried again (a retry add-on). It counts once, as passed, when
@@ -88,8 +102,12 @@ function settle(tests: TestCounts, ran: Ran[], ok: boolean): Report {
   ran = ran.map((r, i) => [r, i] as const).sort(([a, i], [b, j]) => (a.at < b.at ? -1 : a.at > b.at ? 1 : i - j)).map(([r]) => r);
   const lastPass = new Map(ran.flatMap((r, i) => (r.failure ? [] : [[r.test, i] as const])));
   const failures = ran.filter((r, i) => r.failure && !(ok && (lastPass.get(r.test) ?? -1) > i)).map((r) => r.failure!);
-  const again = ran.filter((r) => r.failure && !failures.includes(r.failure)).map((r) => r.failure!.name);
-  return { tests: { ...tests, total: tests.total - again.length, failed: tests.failed - again.length }, failures, ...(again.length ? { again: [...new Set(again)] } : {}) };
+  const retried = ran.filter((r) => r.failure && !failures.includes(r.failure));
+  const again = retried.map((r) => r.failure!.name);
+  // Of two results under one name, the failure counts; one that was tried again did both.
+  const bad = new Set(ran.filter((r) => r.failure && failures.includes(r.failure)).map((r) => r.id));
+  const ids = { passed: ran.filter((r) => !r.failure && !bad.has(r.id)).map((r) => r.id), failed: [...bad, ...retried.map((r) => r.id)] };
+  return { ids, tests: { ...tests, total: tests.total - again.length, failed: tests.failed - again.length }, failures, ...(again.length ? { again: [...new Set(again)] } : {}) };
 }
 
 /** Parse Visual Studio TRX files (dotnet test --logger trx / --report-trx). */
@@ -111,24 +129,28 @@ export function parseTrx(dir: string, since = 0, root = dir, ok = false): Report
     // VSTest leaves skipped tests out of "executed" (notExecuted is often 0), so derive them.
     tests.skipped += Math.max(attr("notExecuted") + attr("inconclusive"), total - passed - failed, 0);
     // A test's class and assembly: each attempt has a file of its own, and so has each project.
-    const owner = new Map([...xml.matchAll(/<UnitTest\b[^>]*?\bid="([^"]*)"[^>]*>[\s\S]*?<TestMethod\b([^>]*)>/g)].map((m) => [m[1], ["codeBase", "className"].map((a) => m[2].match(new RegExp(`\\b${a}="([^"]*)"`))?.[1]).join(" ")]));
+    const owner = new Map([...xml.matchAll(/<UnitTest\b[^>]*?\bid="([^"]*)"[^>]*>[\s\S]*?<TestMethod\b([^>]*)>/g)].map((m) => [m[1], ["codeBase", "className"].map((a) => decode(m[2].match(new RegExp(`\\b${a}="([^"]*)"`))?.[1] ?? ""))]));
     for (const m of xml.matchAll(/<UnitTestResult\b([^>]*?)(?:\/>|>([\s\S]*?)<\/UnitTestResult>)/g)) {
       const name = decode(m[1].match(/testName="([^"]*)"/)?.[1] ?? "?");
-      const run = { test: `${owner.get(m[1].match(/testId="([^"]*)"/)?.[1] ?? "")} ${name}`, at: m[1].match(/startTime="([^"]*)"/)?.[1] ?? "" };
+      const [dll, cls] = owner.get(m[1].match(/testId="([^"]*)"/)?.[1] ?? "") ?? ["", ""];
+      // Its assembly and framework, not their folder, which each machine and each configuration has of its own.
+      const unit = [dll.split(/[\\/]/).pop()!.replace(/\.(dll|exe)$/i, ""), dll.match(/.*[\\/](net(?:\d|coreapp|standard)[\w.-]*)[\\/]/i)?.[1]].filter(Boolean).join(" ");
+      const owned = cls.split(",")[0]!;
+      const run = { test: `${dll} ${cls} ${name}`, id: testId(unit, owned && !name.startsWith(`${owned}.`) ? `${owned}.${name}` : name), at: m[1].match(/startTime="([^"]*)"/)?.[1] ?? "" };
       names.push(name);
       if (/outcome="Passed"/.test(m[1])) ran.push(run);
       if (!/outcome="Failed"/.test(m[1])) continue;
       m[2] ??= "";
       const msg = m[2].match(/<Message>([\s\S]*?)<\/Message>/)?.[1];
       const location = dotnetLocation(decode(m[2].match(/<StackTrace>([\s\S]*?)<\/StackTrace>/)?.[1] ?? ""));
-      ran.push({ ...run, failure: { name, message: msg ? clip(decode(msg).trim()) : undefined, ...(location ? { location } : {}) } });
+      ran.push({ ...run, failure: { name, id: run.id, message: msg ? clip(decode(msg).trim()) : undefined, ...(location ? { location } : {}) } });
     }
   }
   return any ? { ...settle(tests, ran, ok), names } : undefined;
 }
 
-/** Parse JUnit XML reports (the common format most test frameworks can write). */
-export function parseJunit(dir: string, since = 0, kept: string[] = [], root = dir, ok = false): Report | undefined {
+/** Parse JUnit XML reports (the common format most test frameworks can write). `unit`: the module they are of. */
+export function parseJunit(dir: string, since = 0, kept: string[] = [], root = dir, ok = false, unit = ""): Report | undefined {
   const tests: TestCounts = { total: 0, passed: 0, failed: 0, skipped: 0 };
   const ran: Ran[] = [];
   let file = 0;
@@ -141,7 +163,12 @@ export function parseJunit(dir: string, since = 0, kept: string[] = [], root = d
       const body = (m[2] ?? "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, c: string) => `<![CDATA[${c.replaceAll("<", "\u0002")}]]>`);
       const attr = (n: string) => { const v = attrs.match(new RegExp(`\\b${n}="([^"]*)"`))?.[1]; return v === undefined ? undefined : decode(v); };
       tests.total++;
-      const run = { test: `${file} ${attr("classname")} ${attr("name")}`, at: "" };
+      // A Godot test script as the class: named by the script (test_calc.test_add).
+      const cls = attr("classname");
+      const owner = cls && /\.gd$/.test(cls) ? path.basename(cls, ".gd") : cls;
+      const name = attr("name") ?? "?";
+      const full = owner && !name.startsWith(owner) ? `${owner}.${name}` : name;
+      const run = { test: `${file} ${attr("classname")} ${attr("name")}`, at: "", id: testId(unit, full) };
       const fail = body.match(/<(failure|error)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/);
       if (fail) {
         tests.failed++;
@@ -150,8 +177,6 @@ export function parseJunit(dir: string, since = 0, kept: string[] = [], root = d
         const outs = [...body.matchAll(/<system-(?:out|err)>([\s\S]*?)<\/system-(?:out|err)>/g)].map((o) => o[1]);
         // CDATA sections (GUT, GdUnit4) hold the text as is.
         const text = readable([fail[3] ?? "", ...outs].map((t) => t.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, c: string) => `\u0000${c}\u0001`)).map((t) => t.split(/\u0000|\u0001/).map((part, i) => (i % 2 ? part : decode(part))).join("")).join("\n").replaceAll("\u0002", "<").split("\n")).join("\n");
-        const cls = attr("classname");
-        const name = attr("name") ?? "?";
         const file = attr("file");
         const line = attr("line");
         // "path:line: " in the failure text (pytest's own report line) beats the attributes (pytest's line is the
@@ -169,9 +194,7 @@ export function parseJunit(dir: string, since = 0, kept: string[] = [], root = d
         const own = lines[0] === "Expecting:" ? lines.slice(0, ends < 0 ? 6 : ends).join(" ") : lines.slice(0, 3).join(" | ");
         // A one-word message ("Failed"), or GdUnit4's "FAILED: file:line", says less than the output's own lines.
         const message = msg && !/^\w+$/.test(msg.trim()) && !/^FAILED: \S+:\d+$/.test(decode(msg).trim()) ? decode(msg) : own || (msg ? decode(msg) : "");
-        // A Godot test script as the class: named by the script (test_calc.test_add).
-        const owner = cls && /\.gd$/.test(cls) ? path.basename(cls, ".gd") : cls;
-        ran.push({ ...run, failure: { name: owner && !name.startsWith(owner) ? `${owner}.${name}` : name, ...(message ? { message: clip(message.trim()) } : {}), ...(at ? { location: at } : {}) } });
+        ran.push({ ...run, failure: { name: full, id: run.id, ...(message ? { message: clip(message.trim()) } : {}), ...(at ? { location: at } : {}) } });
       } else if (/<skipped\b/.test(body)) tests.skipped++;
       else tests.passed++, ran.push(run);
     }
@@ -223,7 +246,7 @@ function byPackage(lines: string[]): string[] {
  * shortcut: a test that prints another run's summary at the start of a line has it counted too, when that is ever seen.
  */
 /** `first`: the first summary alone (of dotnet and cargo all of them), without what a test printed of another run. */
-export function parseTestOutput(raw: string[]): { tests?: TestCounts; first?: TestCounts; failures: Failure[] } {
+export function parseTestOutput(raw: string[]): { tests?: TestCounts; first?: TestCounts; failures: Failure[]; ids: Ids } {
   const lines = byPackage(readable(raw));
   const text = lines.join("\n");
   let tests: TestCounts | undefined;
@@ -233,15 +256,22 @@ export function parseTestOutput(raw: string[]): { tests?: TestCounts; first?: Te
     if (!first || always) first = sumCounts(first, c);
   };
   const failures: Failure[] = [];
+  const passed = new Set<string>();
+  const failed = new Set<string>();
   const seen = new Set<string>();
-  const addFail = (name: string, i: number, stop?: RegExp, location?: string, given?: string | null) => {
+  const addFail = (name: string, i: number, stop?: RegExp, location?: string, given?: string | null, id = testId("", name.trim())) => {
     name = name.trim();
     if (!name || seen.has(name)) return;
     seen.add(name);
     // null: the parser knows there is no message (nothing is taken from the lines after).
     const message = given === null ? undefined : (given ?? messageAfter(lines, i, stop));
-    failures.push({ name, ...(message !== undefined ? { message } : {}), ...(location ? { location } : {}) });
+    failures.push({ name, id, ...(message !== undefined ? { message } : {}), ...(location ? { location } : {}) });
   };
+  // node:test, cargo and cargo-nextest name each test that passed, too.
+  for (const l of lines) {
+    const m = l.match(/^\s*✔ (.+?) \([\d.]+m?s\)\s*$/) ?? l.match(/^\s*ok \d+ - (.+?)(\s+# (?:SKIP|TODO).*)?$/) ?? l.match(/^test (\S+) \.\.\. ok$/) ?? l.match(/^\s*PASS \[\s*[\d.]+s\](?: \(\d+\/\d+\))? (?:\S+ )?(\S+)\s*$/);
+    if (m && !m[2]) passed.add(testId("", m[1].trim()));
+  }
   /** VSTest: the "in <file>:line N" of the first stack frame after a failure, before the next test. */
   const dotnetAfter = (i: number) => {
     const block: string[] = [];
@@ -477,7 +507,7 @@ export function parseTestOutput(raw: string[]): { tests?: TestCounts; first?: Te
     const hasSubs = (n: string) => parents.has(n);
     const pkgs = new Map<number, string>();
     lines.forEach((l, i) => {
-      if (/^FAIL\t/.test(l) && !pkgs.has(pkgAt[i])) pkgs.set(pkgAt[i], l.split("\t")[1]);
+      if (/^(ok  |FAIL)\t/.test(l) && !pkgs.has(pkgAt[i])) pkgs.set(pkgAt[i], l.split("\t")[1]);
     });
     // A test's own "file_test.go:13: message" lines (and their indented continuation): with -v after its
     // "=== RUN"/"=== CONT" line, without -v indented under its "--- FAIL" line.
@@ -506,17 +536,20 @@ export function parseTestOutput(raw: string[]): { tests?: TestCounts; first?: Te
     const leaf = names.filter((n) => !hasSubs(n));
     const c = (k: string) => leaf.filter((n) => results.get(n)!.status === k).length;
     add({ passed: c("PASS"), failed: c("FAIL"), skipped: c("SKIP"), total: leaf.length });
+    const goId = (id: string) => testId(pkgs.get(Number(id.split(" ")[0])) ?? "", id.slice(id.indexOf(" ") + 1));
+    for (const [id, r] of results) if (r.status !== "SKIP") (r.status === "PASS" ? passed : failed).add(goId(id));
     for (const [id, r] of results) {
       if (r.status !== "FAIL" || (hasSubs(id) && !said.has(id))) continue;
       const own = said.get(id);
       const name = id.slice(id.indexOf(" ") + 1);
       // The second failing TestNew is listed with its package, which its FAIL line names.
       const pkg = pkgs.get(Number(id.split(" ")[0]));
-      addFail(seen.has(name) && pkg ? `${name} (${pkg})` : name, r.line, undefined, own?.location, own ? clip(own.message.join(" | ")) : null);
+      addFail(seen.has(name) && pkg ? `${name} (${pkg})` : name, r.line, undefined, own?.location, own ? clip(own.message.join(" | ")) : null, goId(id));
     }
   }
 
-  return { tests, first, failures };
+  for (const f of failures) if (f.id) failed.add(f.id);
+  return { tests, first, failures, ids: { passed: [...passed].filter((x) => !failed.has(x)), failed: [...failed] } };
 }
 
 /** A failed XCTest assertion, which looks like a compiler's error. */
@@ -583,12 +616,13 @@ export function summarize(opts: {
     const task = l.match(/^> Task :(\S+) UP-TO-DATE/)?.[1].split(":");
     return task ? [path.resolve(opts.cwd ?? ".", ...task.slice(0, -1), "build", "test-results", task.at(-1)!) + path.sep] : [];
   });
-  const fromDir = (d: string, root: string, since?: number) => (formats.includes("trx") ? parseTrx(d, since, root, opts.ok) : undefined) ?? (formats.includes("junit") ? parseJunit(d, since, kept, root, opts.ok) : undefined);
-  const reports = [...(opts.resultsDir ? [fromDir(opts.resultsDir, path.dirname(opts.resultsDir))] : []), ...(opts.reportDirs ?? []).map((d) => fromDir(d, opts.root ?? opts.cwd ?? d, opts.since))].filter((r) => !!r);
+  const fromDir = (d: string, root: string, since?: number, unit = "") => (formats.includes("trx") ? parseTrx(d, since, root, opts.ok) : undefined) ?? (formats.includes("junit") ? parseJunit(d, since, kept, root, opts.ok, unit) : undefined);
+  const reports = [...(opts.resultsDir ? [fromDir(opts.resultsDir, path.dirname(opts.resultsDir))] : []), ...(opts.reportDirs ?? []).map((d) => fromDir(d, opts.root ?? opts.cwd ?? d, opts.since, path.relative(opts.root ?? opts.cwd ?? d, d).replace(/\\/g, "/")))].filter((r) => !!r);
   const trx = reports.length ? { tests: reports.map((r) => r!.tests).reduce((a, b) => sumCounts(a, b)), failures: reports.flatMap((r) => r!.failures) } : undefined;
-  const parsed = opts.noTests ? { failures: [] } : parseTestOutput(opts.lines);
+  const parsed = opts.noTests ? { failures: [], ids: { passed: [], failed: [] } } : parseTestOutput(opts.lines);
   if (trx && trx.tests.total > 0) {
     summary.tests = trx.tests;
+    summary.outcomes = outcomesOf("report", reports.map((r) => r!.ids));
     const again = [...new Set(reports.flatMap((r) => r!.again ?? []))];
     if (again.length) summary.note = [summary.note, `${again.length === 1 ? "one test" : `${again.length} tests`} failed at first and passed when run again: ${again.slice(0, 3).join(", ")}${again.length > 3 ? ", ..." : ""}`].filter(Boolean).join("; ");
     summary.failures = (trx.failures.length ? trx.failures : parsed.failures).slice(0, 20);
@@ -598,7 +632,9 @@ export function summarize(opts: {
     // A command that ended with 0 doesn't fail because a test printed another run's failures.
     summary.tests = opts.ok && !parsed.first?.failed ? (parsed.tests?.failed ? parsed.first : parsed.tests) : parsed.tests;
     summary.failures = parsed.failures;
+    summary.outcomes = outcomesOf("output", [parsed.ids]);
   }
+  if (!summary.outcomes) delete summary.outcomes;
   if (opts.expected) {
     // By the names that the list had too. Without a report only "none at all" is known.
     const names = reports.flatMap((r) => r!.names ?? []);

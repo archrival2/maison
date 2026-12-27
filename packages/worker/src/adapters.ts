@@ -174,9 +174,13 @@ function usesMtp(dir: string, root: string): boolean {
   }
 }
 
-/** Whether any project file in the repo references the MTP TRX extension (bounded scan). */
-function referencesTrxReport(root: string): boolean {
+/**
+ * Which option makes the repo's test projects write TRX reports: the TRX extension's, or xUnit's own when there is no
+ * other framework, which would refuse it (bounded scan).
+ */
+function trxOption(root: string): "trxReport" | "xunitReport" | undefined {
   let seen = 0;
+  const found = new Set<string>();
   const walk = (d: string, depth: number): boolean => {
     let entries: fs.Dirent[];
     try {
@@ -185,18 +189,21 @@ function referencesTrxReport(root: string): boolean {
       return false;
     }
     for (const e of entries) {
-      if (++seen > 5000) return false;
+      if (++seen > 5000) return found.add("too many files"), false;
       if (e.isDirectory()) {
         if (depth < 6 && !/^(bin|obj|node_modules|\..*)$/.test(e.name) && walk(path.join(d, e.name), depth + 1)) return true;
       } else if (/\.(csproj|fsproj|vbproj|props|targets)$/i.test(e.name)) {
         try {
-          if (readInside(root, path.join(d, e.name)).includes("Microsoft.Testing.Extensions.TrxReport")) return true;
+          const text = readInside(root, path.join(d, e.name)).toString("utf8");
+          if (text.includes("Microsoft.Testing.Extensions.TrxReport")) return true;
+          if (/"xunit\.v3\b/i.test(text)) found.add("xunit");
+          if (/"(MSTest|NUnit|TUnit)/i.test(text)) found.add("another");
         } catch {}
       }
     }
     return false;
   };
-  return walk(root, 0);
+  return walk(root, 0) ? "trxReport" : found.has("xunit") && found.size === 1 ? "xunitReport" : undefined;
 }
 
 const SETUP = ["pyproject.toml", "setup.py", "setup.cfg"];
@@ -375,9 +382,11 @@ const PROJECT: Record<string, (dir: string, root: string, vars: TplVars) => TplV
   java: javaProject,
   swift: swiftProject,
   godot: godotProject,
-  dotnet: (dir, root) => {
+  dotnet: (dir, root, vars) => {
     const mtp = usesMtp(dir, root);
-    return { mtp, trxReport: mtp && referencesTrxReport(root) };
+    // (Given twice, the option is refused.)
+    const option = mtp && !/--report-(xunit-)?trx\b/.test(String(vars.args)) ? trxOption(root) : undefined;
+    return { mtp, ...(option ? { [option]: true } : {}) };
   },
   node: (dir, root) => {
     const { pm, install, installDir, lockfile } = nodeInstall(dir, root);
@@ -475,7 +484,7 @@ export function planAdapter(a: AdapterDef, job: Pick<JobSpec, "action" | "args">
   let timesRe: string | undefined;
   // For a list step: the job's own arguments can bring tests that aren't there without them. Go lists by build tags only.
   const tags = job.args.flatMap((x, i, all) => (/^--?tags=/.test(x) ? [x] : /^--?tags$/.test(x) ? [x, all[i + 1] ?? ""] : []));
-  let vars = withQuoted({ ...base, action: job.action, args: job.args.map(q).join(" "), tags: tags.map(q).join(" "), ownNode: process.execPath, ...(adapterDir ? { adapterDir, adapterUrl: pathToFileURL(adapterDir).href } : {}), ...(a.project ? PROJECT[a.project]?.(dir, root, { ...base, action: job.action }) : {}) });
+  let vars = withQuoted({ ...base, action: job.action, args: job.args.map(q).join(" "), tags: tags.map(q).join(" "), ownNode: process.execPath, ...(adapterDir ? { adapterDir, adapterUrl: pathToFileURL(adapterDir).href } : {}), ...(a.project ? PROJECT[a.project]?.(dir, root, { ...base, action: job.action, args: job.args.join(" ") }) : {}) });
   const s = job.shard;
   if (s && !custom && (s.list || s.tests)) {
     // It would run in every piece, beside the piece's own tests. (After an option it may be that option's value.)

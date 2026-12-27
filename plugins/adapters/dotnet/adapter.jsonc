@@ -1,6 +1,7 @@
-// .NET: dotnet restore/build/test/publish/pack. The "dotnet" project helper adds two variables: mtp (global.json from
+// .NET: dotnet restore/build/test/publish/pack. The "dotnet" project helper adds three variables: mtp (global.json from
 // the job's folder up opts in to Microsoft.Testing.Platform, whose test apps reject MSBuild switches and --logger) and
-// trxReport (a project references the MTP TRX extension, so --report-trx is accepted).
+// trxReport (a project references the MTP TRX extension, so --report-trx is accepted), or else xunitReport (all of them
+// are on xunit.v3, which writes the same report itself).
 {
   "$schema": "../../../schemas/definition.schema.json",
   "schemaVersion": 1,
@@ -44,7 +45,7 @@
           "run": [
             {
               "if": "mtp",
-              "then": ["dotnet test", { "if": "trxReport", "then": ["--report-trx"] }, "--results-directory {resultsDir:q}", { "if": "only", "then": ["{only}"] }],
+              "then": ["dotnet test", { "if": "trxReport", "then": ["--report-trx"] }, { "if": "xunitReport", "then": ["--report-xunit-trx"] }, "--results-directory {resultsDir:q}", { "if": "only", "then": ["{only}"] }],
               "else": [
                 "dotnet test -nologo",
                 { "if": "nodeReuse", "then": [], "else": ["-nodeReuse:false"] },

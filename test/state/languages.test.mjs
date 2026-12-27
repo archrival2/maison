@@ -271,9 +271,10 @@ test("go subtests: the failing subtest with its own file:line and message; paren
   ];
   const v = summarize({ type: "go", action: "test", lines: read("go-subtests-v.txt"), steps: [], ok: false });
   assert.deepEqual(v.tests, { passed: 4, failed: 2, skipped: 0, total: 6 });
-  assert.deepEqual(v.failures, want);
+  assert.deepEqual(v.failures.map(({ id, ...f }) => f), want);
+  assert.equal(v.failures[0].id, "example.com/gostr\tTestUpper/b", "with its package");
   const plain = summarize({ type: "go", action: "test", lines: read("go-subtests.txt"), steps: [], ok: false });
-  assert.deepEqual(plain.failures, want, "without -v: messages indented under their --- FAIL line");
+  assert.deepEqual(plain.failures.map(({ id, ...f }) => f), want, "without -v: messages indented under their --- FAIL line");
   assert.equal(plain.tests.failed, 2);
 });
 
