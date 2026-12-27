@@ -1723,7 +1723,7 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
         if (g.length) result.summary.note = `${result.summary.note ?? ""}${result.summary.note ? "; " : ""}GPU memory now: ${g.map((x) => `${x.name} ${x.memUsedMB} of ${x.memTotalMB} MB in use`).join(", ")}`;
       }
     }
-    const notKept = ownBefore && leftBehind([{ dir: sceneDir!, prefix: "" }], ownBefore);
+    const notKept = ownBefore && leftBehind([{ dir: sceneDir!, prefix: "" }], ownBefore, outDir);
     if (notKept) result.summary.note = [result.summary.note, notKept].filter(Boolean).join("; ");
     await iso?.finish(result);
     const pk = peaks.get(job.jobId);

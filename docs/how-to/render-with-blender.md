@@ -92,15 +92,16 @@ take the ID that `maison blender` printed, and nothing has to be sent again:
 maison render scene.blend --from j-81c0d2aa17 --frames 1-240
 ```
 
-If the script uses textures or other files, it has to save them in `MAISON_OUT` as well, or pack them into the scene.
+If the scene uses textures, simulation caches or other files, the script has to save them in `MAISON_OUT` as well, or
+pack them into the scene.
 
 Blender's cloth simulation gives a slightly different result each time, even on one machine. Files that belong together,
 such as a shirt and the pads under it, have to come from one run.
 
 ## Look at the frames as one picture
 
-`--sheet` puts up to 12 frames side by side in one picture, each with its number. With `--compare`, the same frames of an
-earlier render are above them:
+`--sheet` puts up to 12 frames side by side in one picture, each with its number. With `--compare`, the same frames of
+an earlier render are above them:
 
 ```bash
 maison render planets.blend --frames 1-240 --sheet look.png --compare g-81c0d2aa17

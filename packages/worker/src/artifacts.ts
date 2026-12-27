@@ -134,10 +134,13 @@ const look = (f: TarFile) => `${written(f)}${fs.statSync(f.abs, { throwIfNoEntry
 /** The files that match before the job's steps start: which of them the run writes shows in how they look after it. */
 export const noteFiles = (roots: Roots, globs: string[]) => new Map(collect(roots, globs).files.map((f) => [f.rel, look(f)]));
 
-/** What a run with a folder of its own (ownFolder) wrote there instead of among its results: a note, or nothing. */
-export function leftBehind(roots: Roots, before: Map<string, string>): string | undefined {
+/** What a run with a folder of its own (ownFolder) wrote there and not to its results in `outDir`: a note, or nothing. */
+export function leftBehind(roots: Roots, before: Map<string, string>, outDir: string): string | undefined {
+  // One that it copied to its results too is kept: by name and size.
+  const same = (f: TarFile) => `${path.posix.basename(f.rel)} ${f.size}`;
+  const kept = new Set(collect([{ dir: outDir, prefix: "" }], ["**"]).files.map(same));
   // (Not by the change time: on Windows a virus scan can move it.)
-  const left = collect(roots, ["**"]).files.filter((f) => !before.get(f.rel)?.startsWith(written(f)) && !/(^|\/)__pycache__\//.test(f.rel)).map((f) => f.rel);
+  const left = collect(roots, ["**"]).files.filter((f) => !before.get(f.rel)?.startsWith(written(f)) && !/(^|\/)__pycache__\//.test(f.rel) && !kept.has(same(f))).map((f) => f.rel);
   if (!left.length) return undefined;
   return `not kept: ${left.slice(0, 5).join(", ")}${left.length > 5 ? ` (and ${left.length - 5} more)` : ""}. Write ${left.length > 1 ? "them" : "it"} to the folder in MAISON_OUT`;
 }

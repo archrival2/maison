@@ -16,7 +16,8 @@ if (change !== "no") fs.appendFileSync("data/count.txt", "run\\n");
 await new Promise((r) => setTimeout(r, 300));
 for (let i = 1; i <= Number(more); i++) fs.writeFileSync("new" + i + ".txt", "x");
 fs.mkdirSync("__pycache__"); fs.writeFileSync("__pycache__/a.pyc", "x");
-fs.copyFileSync("data/count.txt", path.join(process.env.MAISON_OUT, "count.txt"));
+fs.copyFileSync("data/count.txt", path.join(process.env.MAISON_OUT, "result.txt"));
+if (change === "copy") fs.cpSync("data", path.join(process.env.MAISON_OUT, "data"), { recursive: true });
 `;
 
 async function pool(t, config = {}) {
@@ -52,7 +53,7 @@ async function pool(t, config = {}) {
     run: async (plugin, ...params) => {
       const out = path.join(dir, `out${++n}`);
       const r = await runCli(["plugin", "run", plugin, "--inputs", "in", "--out", out, "--param", "file=in/a.txt", ...params.flatMap((p) => ["--param", p])], { url: co.url, home: path.join(dir, "home"), cwd: repo, merge: true });
-      return { ...r, kept: fs.existsSync(out) ? fs.readFileSync(path.join(out, "count.txt"), "utf8") : undefined };
+      return { ...r, kept: fs.existsSync(out) ? fs.readFileSync(path.join(out, "result.txt"), "utf8") : undefined };
     },
   };
 }
@@ -74,4 +75,6 @@ test("files a run leaves in its folder are named, and only those", { timeout: 12
   assert.equal(await says("more=1"), "not kept: data/count.txt, new1.txt. Write them to the folder in MAISON_OUT");
   assert.equal(await says("more=7"), "not kept: data/count.txt, new1.txt, new2.txt, new3.txt, new4.txt (and 3 more). Write them to the folder in MAISON_OUT");
   assert.equal(await says("more=0", "change=no"), undefined);
+  // Copied to the results as well: it is kept.
+  assert.equal(await says("more=1", "change=copy"), "not kept: new1.txt. Write it to the folder in MAISON_OUT");
 });

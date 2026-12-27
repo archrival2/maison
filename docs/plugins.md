@@ -55,15 +55,15 @@ Paths inside the .blend must be relative, such as `//textures/x.png`. In Blender
 Paths Relative. A file the scene uses that wasn't sent fails the render before any frame, naming the file. The
 brushes and nodes that come with Blender don't have to be sent: each machine uses its own.
 
-### Blender scripts
+## Blender scripts
 
 `maison blender SCRIPT.py -- ARGS` runs a script in Blender on one machine, without a window and with Blender's factory
 settings. The script runs on the processor: no graphics card is reserved for it. It gets a copy of the files sent, so it
 may write among them, but only what it writes to the folder in `MAISON_OUT` comes back. An error fails the job with the
 script's file and line, and isn't tried on another machine.
 
-`maison render SCENE --from ID` renders a scene that a job or group kept. The files stay on the pool. `--from` works with
-each plugin that is given a file, except those that change it (`ownFolder`) and `maison ffmpeg`.
+`maison render SCENE --from ID` renders a scene that a job or group kept. The files stay on the pool. `--from` works
+with each plugin that is given a file, except those that change it (`ownFolder`) and `maison ffmpeg`.
 
 On a pool that sandboxes other people's jobs, their Blender scripts run in the sandbox. A Blender in a home folder can't
 be read there until the worker's `sandboxReadable` names its folder.
