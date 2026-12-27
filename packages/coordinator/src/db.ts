@@ -490,6 +490,15 @@ const MIGRATIONS: { version: number; name: string; up: (db: Db) => void }[] = [
     name: "jobs.same_json",
     up: (db) => addColumn(db, "jobs", "same_json", "TEXT"),
   },
+  {
+    version: 29,
+    name: "each test's last results (testhistory.ts)",
+    up: (db) =>
+      db.exec(`
+      CREATE TABLE test_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT NOT NULL, worker TEXT NOT NULL, code TEXT NOT NULL, base TEXT NOT NULL, dirty INTEGER NOT NULL, whole INTEGER NOT NULL, at INTEGER NOT NULL);
+      CREATE INDEX test_runs_scope ON test_runs (scope, id);
+      CREATE TABLE test_results (scope TEXT NOT NULL, test TEXT NOT NULL, passed TEXT NOT NULL, failed TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (scope, test)) WITHOUT ROWID;`),
+  },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)!.version;
 

@@ -52,6 +52,7 @@ import { askedCaps, buildKey, checkParams, usedCaps, evenSizes, ParamError, piec
 import { Stages, bestPieces } from "./stages.js";
 import { AgentFlows } from "./flows.js";
 import { TestSplits } from "./testsplit.js";
+import { TestHistory } from "./testhistory.js";
 import { allowHosts, type SandboxConfig } from "./sandbox.js";
 import { rowToJob, type BundleRow, type DB, type Job, type JobRow, type WorkerRow } from "./db.js";
 import { dbProblem } from "./sqlite.js";
@@ -296,6 +297,7 @@ export class Coordinator {
   private readonly offlineAfterMs: number;
   /** Per-repo bare repositories holding every pushed commit. */
   readonly store: RepoStore;
+  readonly testHistory: TestHistory;
   readonly bundlesDir: string;
   readonly artifacts: ArtifactStore;
   readonly assets: AssetStore;
@@ -391,6 +393,7 @@ export class Coordinator {
   ) {
     for (const { id } of db.prepare("SELECT id FROM jobs WHERE status='running' AND error IS NOT NULL").all() as { id: string }[]) this.cancelAsked.add(id);
     this.store = new RepoStore(opts.storeDir);
+    this.testHistory = new TestHistory(db, this.store, (id) => this.workers.get(id)?.info.os.family);
     this.bundlesDir = opts.bundlesDir;
     this.artifacts = new ArtifactStore(opts.artifactsDir ?? path.join(path.dirname(opts.bundlesDir), "artifacts"));
     this.assets = new AssetStore(opts.assetsDir ?? path.join(path.dirname(opts.bundlesDir), "assets"));
@@ -970,6 +973,7 @@ export class Coordinator {
     this.db.prepare("DELETE FROM footprints WHERE at < ?").run(Date.now() - HISTORY_DAYS * 86400_000);
     this.db.prepare(`DELETE FROM history WHERE finished_at < ?`).run(cutoff - 60 * 86400_000);
     this.db.prepare(`DELETE FROM schedule_runs WHERE at < ?`).run(cutoff);
+    this.testHistory.retention();
     if (n) log.info(`retention: deleted ${n} old jobs`);
   }
 
@@ -1643,7 +1647,9 @@ export class Coordinator {
       if (!(e instanceof ApiError)) throw e;
       msg = { ...msg, status: "error", summary: { ...msg.summary, errors: [e.message], note: e.message } };
     }
-    this.finish(msg.jobId, msg);
+    let { summary } = msg;
+    this.guarded("the test history", () => (summary = this.testHistory.take(rowToJob(r!), workerId, msg.status, summary)));
+    this.finish(msg.jobId, { ...msg, summary });
     if (twin) this.cancelJob(twin.id, `the copy on ${workerId} finished first`);
     this.settled(r!, workerId, msg.status);
     if (msg.status === "passed" && r!.plugin_json) this.learnFootprint(r!, workerId, msg);
@@ -1792,6 +1798,8 @@ export class Coordinator {
     const why = this.cancelNotes.get(id);
     this.cancelNotes.delete(id);
     if (why && m.status === "cancelled") m = { ...m, summary: { ...m.summary, note: why } };
+    // Up to 20,000 names: they are in the test history.
+    const { outcomes: _names, ...summary } = m.summary;
     this.progress.delete(id);
     this.frames.delete(id);
     this.avoid.delete(id);
@@ -1799,7 +1807,7 @@ export class Coordinator {
     this.flushPartial(id);
     this.db
       .prepare("UPDATE jobs SET status=?, exit_code=?, duration_ms=?, summary_json=?, error=?, finished_at=? WHERE id=?")
-      .run(m.status, m.exitCode, Math.round(m.durationMs), JSON.stringify(m.summary), m.error ?? null, Date.now(), id);
+      .run(m.status, m.exitCode, Math.round(m.durationMs), JSON.stringify(summary), m.error ?? null, Date.now(), id);
     this.runStart.delete(id); // (after the write: one that fails leaves the job its time limit)
     this.cancelAsked.delete(id);
     const r = this.jobRow(id)!;

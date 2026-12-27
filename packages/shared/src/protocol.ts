@@ -405,8 +405,11 @@ export const JobSummary = z.object({
   tests: TestCounts.optional(),
   /** Where the time went on the worker; build/test time comes from `steps`. */
   timings: z.object({ prepMs: z.number().optional() }).optional(),
-  /** id: the test among `outcomes`. */
-  failures: z.array(z.object({ name: z.string(), message: z.string().optional(), location: z.string().optional(), id: z.string().optional() })).default([]),
+  /**
+   * id: the test among `outcomes`. history: what the coordinator knows of that test (testhistory.ts); commit: where it
+   * last passed or failed; suspects: how many commits (uncommitted changes are one more) may have broken it.
+   */
+  failures: z.array(z.object({ name: z.string(), message: z.string().optional(), location: z.string().optional(), id: z.string().optional(), history: z.object({ state: z.enum(["new", "before", "unsteady", "machines"]), text: z.string(), commit: z.string().optional(), suspects: z.number().optional() }).optional() })).default([]),
   /**
    * The tests that passed and failed, by id (testparse.ts), from a report or read off the output (then not surely all).
    * One in both lists passed when its runner tried it again. The coordinator puts them in the history, not in the job.

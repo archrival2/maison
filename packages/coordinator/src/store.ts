@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -12,6 +12,8 @@ const FETCH_MS = 30 * 60_000;
 const GC_MS = 60 * 60_000;
 /** The lock (withLock) of the clean-up of all repositories and of a backup; no repository has this name. */
 export const UPKEEP = "/upkeep";
+
+const gitEnv = () => ({ ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: "safe.directory", GIT_CONFIG_VALUE_0: "*", GIT_CONFIG_KEY_1: "core.fsync", GIT_CONFIG_VALUE_1: GIT_FSYNC });
 
 /**
  * One bare git repository per repo name on the coordinator. Every push is fetched into it (which also
@@ -46,7 +48,7 @@ export class RepoStore {
     return new Promise((resolve) => {
       const p = spawn("git", ["--git-dir", this.dir(repo), ...args], {
         windowsHide: true,
-        env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: "safe.directory", GIT_CONFIG_VALUE_0: "*", GIT_CONFIG_KEY_1: "core.fsync", GIT_CONFIG_VALUE_1: GIT_FSYNC, ...env },
+        env: { ...gitEnv(), ...env },
       });
       let out = "";
       let err = "";
@@ -62,6 +64,12 @@ export class RepoStore {
       if (input !== undefined) p.stdin.end(input);
       else p.stdin.end();
     });
+  }
+
+  /** A quick look at a repository's history, waited for: its output, or undefined when git refuses. */
+  gitNow(repo: string, args: string[]): string | undefined {
+    const r = spawnSync("git", ["--git-dir", this.dir(repo), ...args], { windowsHide: true, env: gitEnv(), encoding: "utf8", timeout: 10_000, maxBuffer: 32 * 1024 * 1024 });
+    return r.status === 0 ? r.stdout.trimEnd() : undefined;
   }
 
   private async gitOk(repo: string, args: string[], what: string, input?: string) {
