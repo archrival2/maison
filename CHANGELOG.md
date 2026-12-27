@@ -17,6 +17,9 @@ New in this version:
   results for 90 days.
 - `maison bisect` finds the commit that broke a test, a command or a build. It tests several commits at once on your
   machines, and goes on when your computer is off. AI apps have it as the tool `bisect`.
+- AI agents can open your desktop app or game on Windows and macOS and look at its window, with the tool `use_app`. In a
+  terminal, it's `maison app`. It is off until you allow it in setup on each machine. An app opens only when nobody is
+  using the machine, and closes when someone is back.
 
 It also fixes these problems:
 

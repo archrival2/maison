@@ -205,7 +205,7 @@ export function canDo(m) {
   if (!out.length) out.push(["Run commands", "No other tools found"]);
   return out;
 }
-const EXTRAS = { agentSessions: "view AI sessions", agentStart: "start AI sessions", screenshots: "app screenshots", services: "start programs", workerMode: "pause from the icon" };
+const EXTRAS = { agentSessions: "view AI sessions", agentStart: "start AI sessions", screenshots: "app screenshots", apps: "show apps to agents", services: "start programs", workerMode: "pause from the icon" };
 /** What its Extras do: the things its user turned on in setup, and the programs it may start. */
 export function extras(m, now = Date.now()) {
   if (m.extrasGone) return `Not responding. Last seen ${ago(m.extrasGone.at, now)}`;

@@ -24,6 +24,7 @@ Each one takes you through a single job from start to finish, with pictures:
 - [Test on Windows, macOS and Linux](how-to/test-on-three-systems.md) before you commit.
 - [Find the commit that broke a test](how-to/find-the-commit.md) while you do something else.
 - [Let your coding agent check its own work](how-to/let-an-agent-check-its-work.md) on real machines.
+- [Let an agent look at your app](how-to/look-at-your-app.md) on Windows and macOS.
 - [Teach Maison a new job](how-to/make-your-own-plugin.md) with a plugin of your own.
 
 ## Guides

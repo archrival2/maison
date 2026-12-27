@@ -103,8 +103,8 @@ line for each subject, with "Change" beside it:
   on the pool. Maison adds a marked section to the project's `AGENTS.md`, `CLAUDE.md` and
   `.github/copilot-instructions.md`, and "Remove" takes it out again.
 - **Icon and extras**: show Maison in the menu bar, the top bar or the taskbar. Extras let you see or start your AI
-  sessions from the dashboard, take screenshots of your apps, or start ComfyUI when a job needs it. These run as you,
-  and [the helper](helper.md) explains each one.
+  sessions from the dashboard, take screenshots of your apps, let agents open and look at your apps, or start ComfyUI
+  when a job needs it. These run as you, and [the helper](helper.md) explains each one.
 - **Files**: move its builds, copies of your code and caches to another disk.
 - **Health**: check this computer and its connection to the pool. When something is wrong, it says what to do. "Repair"
   reinstalls Maison's background services, and "Save" makes a file for a bug report, without your keys.
