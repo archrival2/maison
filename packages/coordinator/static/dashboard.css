@@ -73,6 +73,9 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .pics figure { margin: 0; }
 .pics img { display: block; width: 100%; max-height: 340px; object-fit: contain; border-radius: var(--r-control); background: var(--sheet); }
 .pics figcaption { margin-top: 6px; font-size: var(--t-small); color: var(--ink-2); overflow-wrap: anywhere; }
+.pics.apps { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.pics.apps img { height: auto; max-height: none; }
+.pics.apps ~ details, .pics.apps ~ p { margin-top: 12px; }
 .files { display: grid; gap: 6px; margin: 0; padding: 18px 24px; list-style: none; font-size: var(--t-sub); }
 .files li { display: flex; justify-content: space-between; gap: 16px; }
 .files a { min-width: 0; overflow-wrap: anywhere; }

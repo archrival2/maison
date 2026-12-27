@@ -13,8 +13,8 @@ export type FirstError = { text: string; detail?: string; where?: string; more?:
 export type Entry = {
   id: string;
   href: string;
-  /** One job; one split over machines; the same job on every OS; an agent run of several steps. */
-  kind: "job" | "split" | "systems" | "agents" | "bisect";
+  /** One job; one split over machines; the same job on every OS; an agent run of several steps; an app that stays open. */
+  kind: "job" | "split" | "systems" | "agents" | "bisect" | "app";
   project: string;
   type: string;
   action: string;
@@ -147,7 +147,7 @@ export class Views {
     const e: Entry = {
       id: key,
       href: `/${group ? "groups" : "jobs"}/${key}`,
-      kind: search ? "bisect" : flow ? "agents" : split ? "split" : group ? "systems" : "job",
+      kind: first.app ? "app" : search ? "bisect" : flow ? "agents" : split ? "split" : group ? "systems" : "job",
       project: first.repoName,
       type: first.type,
       action: first.action,
