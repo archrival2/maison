@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { MAX_WAIT_SEC, DEFAULT_WAIT_SEC, buildInfo, MCP_TOOLS, MCP_OUTPUTS, JobResult, allows, instructionsFor, jobResult, msessionText, pluginsListText, pluginsResult, sessionResult, mcpOk as ok, mcpFail as fail, mcpNext as NEXT, mcpWait as wait } from "@maison/shared";
+import { MAX_WAIT_SEC, DEFAULT_WAIT_SEC, buildInfo, MCP_TOOLS, MCP_OUTPUTS, JobResult, allows, instructionsFor, jobResult, msessionText, pluginsListText, pluginsResult, sessionResult, mcpCompare, mcpOk as ok, mcpFail as fail, mcpNext as NEXT, mcpWait as wait } from "@maison/shared";
 import { MaisonError, api, apiTry, clientConfig, coordinatorList, coordinatorTool, bisectTask, pushDir, getArtifacts, groupOutcome, outcomeOf, runTask, uncommittedDiff, waitGroup, waitJob, type Hints } from "./core.js";
 import { APP_TOOL_PICTURES, appAnswer, appClosed, appPictures, closeApp, doInApp, openApp } from "./app.js";
 import { pluginNamed, plugins, pluginsData, pluginTask, sentLine, takesFrom, type PluginInfo } from "./plugin.js";
@@ -21,8 +21,6 @@ const HINTS: Hints = {
   continueHint: (id) => `job ${id} is still running: call the job tool with jobId "${id}" (it waits up to ${MAX_WAIT_SEC} s) until it reports passed, failed or error.`,
   logHint: (id) => `job ${id}; the full log: \`maison logs ${id}\` in a shell`,
 };
-
-const COMPARE = z.string().optional().describe("An earlier run's jobId or groupId: the picture in the answer then has that run's pictures above the new ones, by file name");
 
 /** A run's answer, with its pictures as one when it has passed and its plugin makes pictures to look at. */
 async function withPicture(answer: ReturnType<typeof ok>, job: any, o: { compare?: string; asked: number; pictures?: boolean }) {
@@ -72,7 +70,7 @@ function registerPluginTool(server: McpServer, r: PluginInfo, resolveDir: (p?: s
   if (sends) shape.inputs = z.string().optional().describe("The folder to send, relative to the workspace root, when the file needs others outside its own folder (default: the file's folder)");
   if (takesFrom(r)) shape.from = z.string().optional().describe("Use the files that an earlier run kept instead of sending any: its jobId or groupId. The file is then a path among those, as `list_artifacts` shows it");
   shape.needs = z.array(z.string()).optional().describe('Extra needs, e.g. "linux" or "blender>=5". Describe needs instead of naming machines.');
-  if (e.pictures) shape.compare = COMPARE;
+  if (e.pictures) shape.compare = mcpCompare;
   if (pt) shape.worker = z.string().optional().describe("The worker a worker:PATH file is on, when more than one shares that folder, or when the user names a machine");
   shape.wait = wait("the work", DEFAULT_WAIT_SEC);
   server.registerTool(
@@ -334,7 +332,7 @@ export async function serveMcp() {
     if (!offered.includes(t.name)) continue;
     const fn = here[t.name] ?? ((a: any) => guard(() => coordinatorTool(t.name, a)));
     const out = MCP_OUTPUTS[t.name] && (here[t.name] || structured.has(t.name)) ? { outputSchema: MCP_OUTPUTS[t.name] } : {};
-    server.registerTool(t.name, { title: t.title, description: t.description, inputSchema: t.name === "job" ? t.input.extend({ compare: COMPARE }) : t.input, ...out, annotations: t.annotations }, fn as any);
+    server.registerTool(t.name, { title: t.title, description: t.description, inputSchema: t.input, ...out, annotations: t.annotations }, fn as any);
   }
 
   // One tool per plugin that declares a command of its own. The coordinator may be unreachable at start: then

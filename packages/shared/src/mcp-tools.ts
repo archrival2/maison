@@ -144,6 +144,8 @@ export type SubmitInput = z.infer<typeof SubmitInput>;
 export const mcpOk = (text: string, structuredContent?: Record<string, unknown>) => ({ content: [{ type: "text" as const, text }], ...(structuredContent ? { structuredContent } : {}) });
 /** A tool error the agent reads: plain English, never a stack trace. */
 export const mcpFail = (text: string) => ({ content: [{ type: "text" as const, text }], isError: true });
+/** The run to compare a run's pictures with. (Only `maison mcp` answers with pictures.) */
+export const mcpCompare = z.string().optional().describe("An earlier run's jobId or groupId, for a run that made pictures: the picture in the answer then has the earlier ones above the new ones, by file name. maison mcp only");
 /** What to do next for a job still running. */
 export const mcpNext = (id: string) => `call job with jobId "${id}" (it waits up to ${MAX_WAIT_SEC} s)`;
 /** A tool's wait parameter, the same for the coordinator's tools and the CLI's own (`maison mcp`). */
@@ -303,6 +305,7 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
       .object({
         jobId: z.string().describe('The id a submission returned: a job, e.g. "j-0123456789", or a group ("g-...").'),
         wait: mcpWait("the job to finish", DEFAULT_WAIT_SEC),
+        compare: mcpCompare,
       })
       .strict(),
     annotations: RO,

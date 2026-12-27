@@ -94,8 +94,8 @@ the plugins. When the coordinator can't be reached as `maison mcp` starts, it ha
 works once the coordinator is back.
 
 `render` and `blender` answer with a picture once they have passed: up to 12 of the run's PNG files in one, each with
-its frame number or name. `job` does the same for such a run. With `compare`, the pictures of an earlier run are above them.
-This works in `maison mcp` only.
+its frame number or name. `job` does the same for such a run. With `compare`, the pictures of an earlier run are above
+them. This works in `maison mcp` only.
 
 The read tools are marked read-only for the client. `cancel` and `session_control` are marked destructive, and the
 agent tools are marked open-world.

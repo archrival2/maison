@@ -7,12 +7,12 @@ semantic versioning, with 0.x versions until 1.0.
 
 New in this version:
 
-- `maison blender SCRIPT.py -- ARGS` runs a Python script in Blender on the pool, for example to build a scene or simulate
-  cloth. The files that it saves in the folder `MAISON_OUT` come back, and an error names the script's file and line. AI
-  apps have it as the tool `blender`.
+- `maison blender SCRIPT.py -- ARGS` runs a Python script in Blender on the pool, for example to build a scene or
+  simulate cloth. The files that it saves in the folder `MAISON_OUT` come back, and an error names the script's file and
+  line. AI apps have it as the tool `blender`.
 - `maison render SCENE --from ID` renders a scene that an earlier job kept on the pool, without sending it again.
-- AI apps get the frames of a render as one picture in the answer, up to 12 of them, each with its number. With `compare`,
-  an earlier render's frames are above them. In a terminal, it's `--sheet FILE` and `--compare ID`.
+- AI apps get the frames of a render as one picture in the answer, up to 12 of them, each with its number. With
+  `compare`, an earlier render's frames are above them. In a terminal, it's `--sheet FILE` and `--compare ID`.
 - A plugin can say that its program writes among the files sent (`ownFolder`). Each run then has a copy of its own.
 
 ## 0.3.1 (2026-12-27)
