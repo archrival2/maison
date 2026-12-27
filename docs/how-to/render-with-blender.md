@@ -61,6 +61,54 @@ maison render planets.blend --frames 1-240 --device CPU  # no graphics card need
 Without `--device`, Cycles uses each machine's graphics card, from NVIDIA, AMD, Intel or Apple. A machine takes part
 only when a small test render on its card worked.
 
+## Build the scene with a script
+
+If a Python script builds your scene, it can run on the pool too. Then a slow simulation or bake doesn't keep your
+computer busy:
+
+```bash
+maison blender build_scene.py -- carry 20
+```
+
+Maison sends the script's folder and runs the script in Blender on one machine. What follows `--` goes to the script,
+which reads it from `sys.argv`. The script starts in the folder that was sent, and can import the scripts beside it. If
+it reads files from a folder further up, name that folder: `--inputs ..`.
+
+The script must save its results in the folder that `MAISON_OUT` names. Files that it writes anywhere else aren't kept,
+and Maison lists them:
+
+```python
+import os
+import bpy
+
+out = os.environ["MAISON_OUT"]
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, "scene.blend"))
+```
+
+The results come back to a folder named `blender-out`. You can render the scene from there, or render it where it is:
+take the ID that `maison blender` printed, and nothing has to be sent again:
+
+```bash
+maison render scene.blend --from j-81c0d2aa17 --frames 1-240
+```
+
+If the script uses textures or other files, it has to save them in `MAISON_OUT` as well, or pack them into the scene.
+
+Blender's cloth simulation gives a slightly different result each time, even on one machine. Files that belong together,
+such as a shirt and the pads under it, have to come from one run.
+
+## Look at the frames as one picture
+
+`--sheet` puts up to 12 frames side by side in one picture, each with its number. With `--compare`, the same frames of an
+earlier render are above them:
+
+```bash
+maison render planets.blend --frames 1-240 --sheet look.png --compare g-81c0d2aa17
+```
+
+An AI app that is [connected to Maison](../mcp.md) gets this picture in the answer of the tools `render` and
+`blender`. So it sees what it made, and can correct it.
+
 ## If something goes wrong
 
 These are the usual cases:
@@ -69,6 +117,7 @@ These are the usual cases:
   the scene's folder, make the paths relative again and save.
 - A machine doesn't take part: open the render's page and look at "Machines not used". It gives the reason, such as no
   Blender, or a graphics card that failed its test.
+- A script fails: the message names the script's file and line, such as `lib/cloth.py:12: ValueError: ...`.
 - A machine goes offline in the middle: another machine renders its frames. You don't have to do anything.
 - You want to stop: choose "Cancel render" on the page.
 

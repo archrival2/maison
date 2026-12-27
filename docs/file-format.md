@@ -262,7 +262,10 @@ These plugin fields decide where a piece runs and what it gets:
 - `command`: `maison <command>` and the MCP tool of that name;
 - `summary` and `description`: the help text, and the tool's text for agents;
 - `positional`: which parameter is the first argument;
+- `rest`: an `args` parameter that gets everything after `--`, as typed;
 - `out`: the default output folder;
+- `pictures`: the outputs are pictures to look at. AI apps then get a run's PNG files as one picture in the answer, and
+  the command has `--sheet` and `--compare`;
 - `unavailable`: how a refusal starts when no machine can run it, for service tools.
 
 Core command names are reserved. Two plugins claiming one name is reported, and neither gets it. `maison plugin run
@@ -687,7 +690,8 @@ generated from `expose`. This is `plugins/blender-render/plugin.jsonc`:
     "summary": "Render frames of a Blender scene across the pool",
     "description": "... (text for agents) ...",
     "positional": "scene",
-    "out": "renders"
+    "out": "renders",
+    "pictures": true
   },
   "idempotent": true,                          // a piece only writes its own frames
   "tool": "blender",
