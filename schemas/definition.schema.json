@@ -2037,6 +2037,16 @@
                   "maximum": 9007199254740991
                 }
               },
+              "okExitWithTests": {
+                "description": "The same for a test step, but only if at least one test passed and none failed",
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
               "skipWhenUnchanged": {
                 "type": "object",
                 "properties": {
@@ -2117,6 +2127,16 @@
                     },
                     "okExit": {
                       "description": "Exit codes besides 0 that mean the step went well",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "okExitWithTests": {
+                      "description": "The same for a test step, but only if at least one test passed and none failed",
                       "minItems": 1,
                       "type": "array",
                       "items": {
@@ -2335,6 +2355,16 @@
                       },
                       "okExit": {
                         "description": "Exit codes besides 0 that mean the step went well",
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "okExitWithTests": {
+                        "description": "The same for a test step, but only if at least one test passed and none failed",
                         "minItems": 1,
                         "type": "array",
                         "items": {

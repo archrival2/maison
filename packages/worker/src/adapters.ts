@@ -34,6 +34,8 @@ export interface Step {
   marker?: { file: string; value: string };
   /** Exit codes besides 0 that mean it went well. */
   okExit?: number[];
+  /** The same, but only if at least one test passed and none failed. */
+  okExitWithTests?: number[];
   /** One value of a sweep piece: a failure is recorded and the next value still runs. */
   each?: string;
   /** A test split's list step: lines matching this regex name the units. */
@@ -452,7 +454,7 @@ function toStep(s: AdapterStep, vars: TplVars, dir: string, root: string, extra?
   let cmd = expand(s.run, vars).filter((p) => p !== "").join(" ");
   if (extra) cmd = `${cmd} ${extra}`;
   const cwd = s.cwd ? fill(s.cwd, vars) : undefined;
-  const step: Step = { name: s.name, cmd, ...(cwd && path.resolve(cwd) !== path.resolve(dir) ? { cwd } : {}), ...(s.okExit ? { okExit: s.okExit } : {}), ...(s.path ? { path: [...new Set(s.path.map((p) => path.normalize(fill(p, vars))))] } : {}) };
+  const step: Step = { name: s.name, cmd, ...(cwd && path.resolve(cwd) !== path.resolve(dir) ? { cwd } : {}), ...(s.okExit ? { okExit: s.okExit } : {}), ...(s.okExitWithTests ? { okExitWithTests: s.okExitWithTests } : {}), ...(s.path ? { path: [...new Set(s.path.map((p) => path.normalize(fill(p, vars))))] } : {}) };
   if (s.skipWhenUnchanged) {
     const marker = { file: path.normalize(fill(s.skipWhenUnchanged.file, vars)), value: fill(s.skipWhenUnchanged.value, vars) };
     let prev: string | undefined;

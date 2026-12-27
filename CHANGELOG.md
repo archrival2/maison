@@ -22,6 +22,8 @@ It also fixes these problems:
   the end of a running job's log, it now follows the newest line.
 - `--shards` with a filter, such as `--filter-not-trait`, failed for .NET tests on Microsoft.Testing.Platform if a test
   project had no tests left. So did `--shards` together with `--ignore-exit-code`.
+- A .NET run on Microsoft.Testing.Platform was shown as failed when all its tests passed and one of the test projects
+  had no tests to run, for example after a filter. It now passes, and says so. A run without any test still fails.
 
 ## 0.3.0 (2026-12-25)
 

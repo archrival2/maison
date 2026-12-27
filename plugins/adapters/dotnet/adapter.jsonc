@@ -38,6 +38,9 @@
       "steps": [
         {
           "name": "test",
+          // Microsoft.Testing.Platform's "zero tests ran": the code of the whole run when some test projects had none
+          // (after a filter, say) and all others passed. A crash or a failed test gives another. Newer SDKs end with 0.
+          "okExitWithTests": [8],
           "run": [
             {
               "if": "mtp",

@@ -198,6 +198,27 @@ test("a listed test no unit can be named for fails the list job and is shown, ra
   assert.match(no.summary.note, /^can't split this suite: 1 listed test\(s\) .*\(adds two numbers\); run it whole/);
 });
 
+test("a .NET project without tests, or with none left after a filter, doesn't fail a run whose tests all passed", async () => {
+  const mdir = tmpDir("bm-mtp-");
+  fs.writeFileSync(path.join(mdir, "global.json"), JSON.stringify({ test: { runner: "Microsoft.Testing.Platform" } }));
+  const planned = planAdapter(adapters.get("dotnet"), { action: "test", args: [] }, mdir, mdir, { os: process.platform, resultsDir: "/r", installKey: "k", testDir: "t" }).at(-1);
+  const run = (total, failed, succeeded, skipped, code) => {
+    const dir = tmpDir("bm-empty-");
+    const said = ["Test run summary: Failed!", "  error: 1", `  total: ${total}`, `  failed: ${failed}`, `  succeeded: ${succeeded}`, `  skipped: ${skipped}`, "  duration: 1s", `Test run completed with non-success exit code: ${code}`].join("\n");
+    fs.writeFileSync(path.join(dir, "t.mjs"), `console.log(${JSON.stringify(said)}); process.exitCode = ${code};`);
+    return runSteps({ job: { jobId: "j-1", type: "dotnet", action: "test", args: [], timeoutSec: 30 }, steps: [{ ...planned, cmd: "node t.mjs" }], cwd: dir, env: process.env, emit: () => {} }).done;
+  };
+  const ok = await run(200, 0, 200, 0, 8);
+  assert.deepEqual([ok.status, ok.exitCode, ok.summary.tests.passed, ok.summary.errors, ok.summary.tail], ["passed", 0, 200, [], undefined]);
+  assert.equal(ok.summary.steps.at(-1).exitCode, 0, "nor does the step show as failed");
+  assert.equal(ok.summary.note, "some of the test projects had no tests to run");
+  const none = await run(0, 0, 0, 0, 8);
+  assert.deepEqual([none.status, none.summary.note], ["failed", "no tests ran"], "a filter that matches nothing still fails");
+  assert.equal((await run(3, 0, 0, 3, 8)).status, "failed", "all skipped is no pass");
+  assert.equal((await run(200, 1, 199, 0, 8)).status, "failed");
+  assert.equal((await run(200, 0, 200, 0, 7)).status, "failed", "a project that crashed ends with another code");
+});
+
 test("a split's pieces go where they'd finish soonest, by each machine's learned speed on the repository", () => {
   const db = new Database(":memory:");
   migrate(db);

@@ -607,6 +607,7 @@ const AdapterStep = z
     if: z.string().optional().describe("Only when this variable is set"),
     unless: z.string().optional().describe("Only when this variable is not set"),
     okExit: z.array(z.number().int()).min(1).optional().describe("Exit codes besides 0 that mean the step went well"),
+    okExitWithTests: z.array(z.number().int()).min(1).optional().describe("The same for a test step, but only if at least one test passed and none failed"),
     skipWhenUnchanged: z
       .object({
         file: z.string().describe("A marker file written after the step succeeds"),
