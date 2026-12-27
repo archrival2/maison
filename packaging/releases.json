@@ -273,6 +273,21 @@
         "worker-config": 1,
         "helper-config": 1
       }
+    },
+    {
+      "version": "0.3.1",
+      "tag": "v0.3.1",
+      "commit": "6919788e26317e52d502a723df57a6c595c49a5f",
+      "database": 31,
+      "formats": {
+        "tool": 1,
+        "plugin": 1,
+        "engine": 1,
+        "adapter": 1,
+        "coordinator-config": 1,
+        "worker-config": 1,
+        "helper-config": 1
+      }
     }
   ],
   "migrations": {
@@ -302,6 +317,10 @@
     "24": "4b8cfa67aba040fc",
     "25": "ee31d0e472530b79",
     "26": "32975d2260f8fc32",
-    "27": "926ff336f5b6948d"
+    "27": "926ff336f5b6948d",
+    "28": "ec19fe1d524c4d7e",
+    "29": "3780b2b68a3ffdaf",
+    "30": "69d0de75155ef55e",
+    "31": "713db04211d3aa29"
   }
 }
