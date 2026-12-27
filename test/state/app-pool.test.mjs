@@ -66,7 +66,7 @@ test("an app opens on each machine that can, takes steps, and closes; every pict
   assert.equal(closed.status, 200);
   assert.ok(closed.body.machines.every((m) => m.state === "closed"));
   assert.deepEqual(["a", "b"].map((m) => p.co.c.getJob(jobs[m]).status), ["passed", "passed"], p.log(jobs.a));
-  for (const m of ["a", "b"]) assert.ok(p.ended(m).length === 1 && !lives(p.ended(m)[0]));
+  for (const m of ["a", "b"]) await waitFor(() => p.ended(m).length === 1 && !lives(p.ended(m)[0]), { what: `the app on ${m} to be gone` });
   assert.match(p.log(jobs.a), /step 1: look, wait 10, look "game"\n/);
   assert.match(p.log(jobs.a), /picture 2: 120x80, Game/);
   assert.equal((await p.call(`/api/apps/${v.groupId}/pictures/${pic.file}`, undefined, p.owner, true)).status, 200);
@@ -154,7 +154,7 @@ test("whatever ends the job closes the app, and the job says why", { timeout: 30
     const j = p.co.c.getJob(x.jobId);
     assert.equal(j.status, status, JSON.stringify(j.summary));
     assert.match(j.summary.note ?? "", why);
-    if (!left) assert.ok(!lives(p.ended(m).at(-1)), "the app is gone");
+    if (!left) await waitFor(() => !lives(p.ended(m).at(-1)), { what: "the app to be gone" });
   };
 
   // Cancelled; someone comes back; a crash, with its last words.
