@@ -288,6 +288,21 @@
         "worker-config": 1,
         "helper-config": 1
       }
+    },
+    {
+      "version": "0.3.2",
+      "tag": "v0.3.2",
+      "commit": "6ca6725da4d25ac725dd83f3ef303197667dccc9",
+      "database": 31,
+      "formats": {
+        "tool": 1,
+        "plugin": 1,
+        "engine": 1,
+        "adapter": 1,
+        "coordinator-config": 1,
+        "worker-config": 1,
+        "helper-config": 1
+      }
     }
   ],
   "migrations": {
