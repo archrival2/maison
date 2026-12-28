@@ -10,10 +10,10 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import { fourAtOnce, shardLabel, type JobStatus, type JobSummary } from "@maison/shared";
+import { fourAtOnce, shardLabel, skippedPath, type JobStatus, type JobSummary } from "@maison/shared";
 import { readArchive } from "./artifacts.js";
 import type { AssetEntry } from "./assets.js";
-import { jobView, type Coordinator, type SubmitParams } from "./core.js";
+import { artifactsView, jobView, type Coordinator, type SubmitParams } from "./core.js";
 import type { Job } from "./db.js";
 import { log } from "./log.js";
 import type { PluginSpec } from "./plugins.js";
@@ -281,6 +281,49 @@ export class Stages {
       if (this.due(groupId)?.stage !== stage) return;
       this.c.submitJob({ ...into, failed: `${stage}: ${e.message}` });
     }
+  }
+
+  /** The jobs whose files are the result of a run (a job or a group). A joined result is that; the pieces it was joined from are not. */
+  resultJobs(id: string): Job[] {
+    const jobs = id.startsWith("g-") ? this.c.groupJobs(id) : [this.c.getJob(id)].filter((j) => !!j);
+    const joined = jobs.filter((j) => j.plugin?.stage === "join");
+    return (joined.length ? joined : jobs).filter((j) => !j.dupOf || (j.status === "passed" && jobs.find((o) => o.id === j.dupOf)?.status !== "passed"));
+  }
+
+  /** The files that a run kept, for a job that starts from them. Throws, with an HTTP status, when it can't give them. */
+  async keptFiles(id: string): Promise<AssetEntry[]> {
+    const no = (status: number, why: string) => Object.assign(new Error(why), { status });
+    if (!/^[gj]-[0-9a-f]+$/.test(id)) throw no(400, `${id}: expected the ID of a run (j-... or g-...)`);
+    const all = () => (id.startsWith("g-") ? this.c.groupJobs(id) : [this.c.getJob(id)].filter((j) => !!j));
+    if (!all().length) throw no(404, `no such run ${id}`);
+    // A run has passed before its files have all come: they are given a moment.
+    const onTheWay = () => this.resultJobs(id).some((j) => artifactsView(this.c, j)?.status === "uploading");
+    for (const until = Date.now() + 30_000; ; await new Promise((r) => setTimeout(r, 200))) {
+      if (all().some((j) => !TERMINAL.includes(j.status)) || (id.startsWith("g-") && this.due(id))) throw no(409, `${id} is still running`);
+      if (!onTheWay()) break;
+      if (Date.now() > until) throw no(409, `the files that ${id} kept are still on their way; try again soon`);
+    }
+    const jobs = this.resultJobs(id);
+    const from = jobs.filter((j) => j.artifactRecord?.status === "stored" && this.c.artifacts.archive(j.id));
+    if (!from.length) {
+      const r = jobs.find((j) => j.artifactRecord)?.artifactRecord;
+      if (r && ["stored", "deleted", "expired"].includes(r.status)) throw no(410, `the files that ${id} kept are deleted; run it again`);
+      throw no(409, `${id} kept no files ${r ? `(${r.message ?? r.status})` : jobs.some((j) => j.artifacts?.length) ? "(it didn't run)" : "(run it with --artifacts)"}`);
+    }
+    try {
+      this.roomFor(from);
+    } catch (e) {
+      throw no(507, (e as Error).message);
+    }
+    const by = new Map<string, AssetEntry>();
+    for (const j of from)
+      for (const f of await this.toAssets(j.id, "", true)) {
+        if (skippedPath(f.path)) continue; // never sent either: Blender's run.blend1 beside run.blend
+        const same = by.get(f.path.toLowerCase());
+        if (same && same.sha256 !== f.sha256) throw no(409, `several jobs of ${id} kept ${f.path}: give the j- ID of one`);
+        by.set(f.path.toLowerCase(), same ?? f);
+      }
+    return [...by.values()];
   }
 
   /**

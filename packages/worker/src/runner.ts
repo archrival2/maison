@@ -208,8 +208,8 @@ function shardEnv(job: JobSpec): NodeJS.ProcessEnv {
 }
 
 /** Environment for a plugin job: the allowed variables only (see BASE_ENV), plus the job's own. */
-export function pluginEnv(job: JobSpec, pass: string[] = []): NodeJS.ProcessEnv {
-  return { ...allowedEnv(pass), ...programEnv(), MAISON_JOB_ID: job.jobId, ...shardEnv(job) };
+export function pluginEnv(job: JobSpec, outDir: string, pass: string[] = []): NodeJS.ProcessEnv {
+  return { ...allowedEnv(pass), ...programEnv(), MAISON_JOB_ID: job.jobId, MAISON_OUT: outDir, ...shardEnv(job) };
 }
 
 /**

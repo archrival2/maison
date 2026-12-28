@@ -1,0 +1,33 @@
+// A Python script run by Blender on the pool: `maison blender scene.py -- arguments` (and the MCP tool "blender"). It
+// may build a scene, simulate cloth, bake a texture or export a model. Its results are the files that it writes to the
+// folder in MAISON_OUT. The format is described in docs/file-format.md.
+{
+  "$schema": "../../schemas/definition.schema.json",
+  "schemaVersion": 1,
+  "kind": "plugin",
+  "name": "blender-script",
+  "description": "Run a Python script in Blender on the pool: build a scene, simulate cloth, bake or export, with the script's folder sent and its results brought back.",
+  "expose": {
+    "command": "blender",
+    "summary": "Run a Blender Python script on the pool",
+    "description": "Run a Python script in Blender, without a window, on a machine of the pool: build or change a scene, simulate cloth or physics, make textures, convert or export models. Use it instead of starting Blender on this computer. The script's folder is sent (give inputs for a folder further up, when the script reads files beside its own folder); only files the pool doesn't have yet travel. The script starts in the folder sent, gets args after \"--\" in sys.argv, may import the scripts beside it, and has bpy and numpy. It must write its results to the folder in the environment variable MAISON_OUT: files written elsewhere aren't kept, and the answer names them. An error fails the job with the script's file and line. It runs on the processor with Blender's factory settings. To render a scene that it saved, call `render` with from set to this run's ID, which leaves the scene on the pool. One script runs on one machine; for several at once, call this several times with wait 0.",
+    "positional": "script",
+    "rest": "args",
+    "out": "blender-out",
+    "pictures": true
+  },
+  "tool": "blender",
+  "ownFolder": true,
+  "params": {
+    "script": { "type": "file", "required": true, "ext": [".py"], "description": "The Python script, as a path inside the files sent" },
+    "args": { "type": "args", "description": "The script's own arguments, which it finds after \"--\" in sys.argv" }
+  },
+  "command": ["-b", "--factory-startup", "--python-exit-code", "1", "--python", "{def}/run.py", "--", "{script}", { "if": "args", "then": ["{args}"] }],
+  "outputs": { "globs": ["**"] },
+  "failures": [
+    { "match": "^MAISON_SCRIPT_ERROR (?<what>.+)$", "kind": "input", "message": "{what}" },
+    // Blender itself went down, and wrote a report of it.
+    { "match": "^Writing: .+\\.crash\\.txt", "kind": "input", "message": "Blender crashed while it ran the script" }
+  ],
+  "timeoutSec": 21600
+}

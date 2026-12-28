@@ -130,6 +130,10 @@ test("a profile with run_plugin and neither run nor submit_job runs plugins, not
   assert.equal(split.status, 201, JSON.stringify(split.body));
   co.c.cancelGroup(split.body.groupId);
   assert.match((await plugins("POST", `/api/groups/${split.body.groupId}/again`)).body.error, no);
+  // What a run kept is for a profile that has the tools for it: starting from a run names its files.
+  const from = await plugins("POST", "/api/assets/manifests", { from: "j-0123456789" });
+  assert.equal(from.status, 403);
+  assert.match(from.body.error, /profile \(plugins\) doesn't include list_artifacts or fetch_artifacts/);
   // A plugin gets past the profile: what refuses this one is that nobody has it.
   assert.doesNotMatch((await plugins("POST", "/api/jobs", { plugin: "no-such-plugin" })).body.error, /profile/);
 });

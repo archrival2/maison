@@ -12,6 +12,7 @@
     "./commands": "./dist/commands.js",
     "./help": "./dist/help.js",
     "./kept": "./dist/kept.js",
+    "./png": "./dist/png.js",
     "./testparse": "./dist/testparse.js"
   },
   "dependencies": {

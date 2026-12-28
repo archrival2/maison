@@ -15,6 +15,7 @@ import { serveMcp } from "./mcp.js";
 import { completionScript, SHELLS, type Shell } from "./completion.js";
 import { waitsUntilDone } from "./waitmode.js";
 import { paramOption, pluginCommandSpec, pluginForCommand, pluginTask, pluginsData, pluginsText, sentLine, type PluginInfo, type PluginParams } from "./plugin.js";
+import { sheetOf } from "./sheet.js";
 import { checkPlugin, newPlugin, nextStep } from "./plugin-new.js";
 import { initAgentDocs } from "./agentDocs.js";
 import { login, AGENTS } from "./access.js";
@@ -330,6 +331,7 @@ async function passthroughCommand(r: PluginInfo) {
     params: {},
     passthrough: rest,
     inputs: opt("--inputs"),
+    from: opt("--from"),
     out: opt("--out") ?? opt("-o"),
     force: flag("--force"),
     worker: opt("--worker"),
@@ -353,7 +355,9 @@ async function pluginCommand(r: PluginInfo) {
   const either = !!pos && (r.oneOf ?? []).some((set) => set.includes(pos));
   // A project folder defaults to here, as the usage says.
   const optionalPath = !pos && !!r.split?.repo;
-  checkArgsWith(argv.slice(1), spec.vals, [...spec.bools, "--verbose", "--quiet", "--no-color", "--no-input"], [], [either || optionalPath ? 0 : spec.positional, spec.positional, spec.posName], () => spec.usage, argv[0]!, new Map([["-v", "--verbose"], ["-q", "--quiet"]]));
+  // What follows "--" is the program's own (expose.rest).
+  const cut = r.expose?.rest ? argv.indexOf("--") : -1;
+  checkArgsWith(argv.slice(1, cut < 0 ? undefined : cut), spec.vals, [...spec.bools, "--verbose", "--quiet", "--no-color", "--no-input"], [], [either || optionalPath ? 0 : spec.positional, spec.positional, spec.posName], () => spec.usage, argv[0]!, new Map([["-v", "--verbose"], ["-q", "--quiet"]]));
   const list = (k: string) => opts(k).flatMap((n) => n.split(",")).map((n) => n.trim()).filter(Boolean);
   const params: Record<string, string> = {};
   for (const kv of opts("--param")) {
@@ -369,7 +373,11 @@ async function pluginCommand(r: PluginInfo) {
       if (flag(paramOption(k))) params[k] = "true";
     } else if (opt(paramOption(k)) !== undefined) params[k] = opt(paramOption(k))!;
   }
+  if (cut >= 0 && cut + 1 < argv.length) params[r.expose!.rest!] = JSON.stringify(argv.slice(cut + 1));
   const wait = opt("--wait");
+  const sheet = opt("--sheet");
+  if (opt("--compare") && !sheet) die("--compare goes with --sheet FILE, the picture to make", 2);
+  if (sheet && fs.existsSync(sheet) && !flag("--force")) die(`${sheet} exists (--force replaces it)`, 2);
   const res = await pluginTask({
     plugin: r.name,
     params,
@@ -378,6 +386,7 @@ async function pluginCommand(r: PluginInfo) {
     ...(opts("--items").length ? { items: list("--items") } : {}),
     ...(list("--files").length ? { files: list("--files") } : {}),
     inputs: opt("--inputs"),
+    from: opt("--from"),
     out: opt("--out") ?? opt("-o"),
     force: flag("--force"),
     chunk: opt("--chunk") ? Number(opt("--chunk")) : undefined,
@@ -388,6 +397,12 @@ async function pluginCommand(r: PluginInfo) {
     download: !flag("--no-download"),
     progress: progress(),
   });
+  if (sheet && res.code === 0) {
+    const made = await sheetOf(res.job.groupId ?? res.job.jobId, { compare: opt("--compare"), until: Date.now() + 120_000 });
+    if (made.png) fs.writeFileSync(sheet, made.png);
+    else res.code = 2;
+    res.text += `\n${made.png ? `${made.text} -> ${path.resolve(sheet)}` : made.text || "no picture: the run made no PNG files"}`;
+  }
   if (flag("--json")) console.log(JSON.stringify({ verdict: res.verdict, exitCode: res.code, sent: res.sent, result: res.job, download: res.download }, null, 2));
   else console.log(paint([res.text, ...(res.download ? [res.download] : []), ...(res.sent ? [sentLine(res.sent)] : [])].join("\n")));
   process.exitCode = res.code;
@@ -613,6 +628,7 @@ async function main() {
         ...(opts("--items").length ? { items: list("--items") } : {}),
         ...(files.length ? { files } : {}),
         inputs: opt("--inputs"),
+        from: opt("--from"),
         out: opt("--out") ?? opt("-o"),
         force: flag("--force"),
         chunk: opt("--chunk") ? Number(opt("--chunk")) : undefined,

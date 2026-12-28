@@ -4,12 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { ListRootsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { ROOT, makeRepo, sleep, startCoordinator, startRealWorker, tmpDir, waitFor, rmQuiet, CLI } from "../helpers.mjs";
+import { ROOT, makeRepo, sleep, startCoordinator, startRealWorker, tmpDir, stdioClient, waitFor, rmQuiet, CLI } from "../helpers.mjs";
 
 
 /** Whether `text` names folder `dir` (Windows paths are case-insensitive: git and node may spell the case differently). */
@@ -21,29 +18,6 @@ function nodeStrings({ fixed = false } = {}) {
   for (const f of ["package.json", "src/strings.js", "test/strings.test.js"]) files[f] = fs.readFileSync(path.join(src, f), "utf8");
   if (fixed) files["src/strings.js"] = files["src/strings.js"].replace("capitalize = (s) => s.toLowerCase()", "capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1)");
   return makeRepo(files);
-}
-
-/** `maison mcp` as an agent client starts it: a child process speaking MCP over stdio, in `cwd`. */
-async function stdioClient(t, url, cwd, { roots } = {}) {
-  const home = tmpDir("bm-mcp-");
-  const client = new Client({ name: "test-agent", version: "0" }, roots ? { capabilities: { roots: {} } } : {});
-  if (roots) client.setRequestHandler(ListRootsRequestSchema, async () => ({ roots: roots.map((r) => ({ uri: pathToFileURL(r).href, name: path.basename(r) })) }));
-  const transport = new StdioClientTransport({ command: process.execPath, args: [CLI, "mcp"], cwd, env: { ...process.env, MAISON_URL: url, MAISON_HOME: home }, stderr: "pipe" });
-  await client.connect(transport);
-  const pid = transport.pid;
-  t.after(async () => {
-    // Bounded: a close that doesn't finish (Windows, a loaded machine) must not hold the file open.
-    await Promise.race([client.close(), sleep(5000)]);
-    try {
-      if (pid) process.kill(pid, "SIGKILL");
-    } catch {}
-    rmQuiet(home);
-  });
-  const call = async (name, args = {}) => {
-    const r = await client.callTool({ name, arguments: args });
-    return { text: r.content.map((c) => c.text).join("\n"), isError: !!r.isError };
-  };
-  return { client, call };
 }
 
 async function pool(t) {
@@ -89,7 +63,7 @@ test("maison mcp: the whole catalogue plus one tool per plugin that declares a c
   const repo = nodeStrings();
   const { client } = await stdioClient(t, co.url, repo.dir);
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map((x) => x.name).sort(), ["agent_pipeline", "apple_app", "ask_local_model", "bisect", "cancel", "compete_fixes", "container_image", "delegate", "encode", "fetch_artifacts", "ffmpeg", "generate_image", "get_answer", "get_logs", "godot_export", "job", "list_agents", "list_artifacts", "list_jobs", "list_models", "list_plugins", "list_sessions", "lora", "mutate", "rebench_worker", "release", "render", "run", "run_plugin", "screenshot", "screenshot_app", "session_control", "session_send", "start_session", "submit_job", "transcode_audio", "use_app", "workers"]);
+  assert.deepEqual(tools.map((x) => x.name).sort(), ["agent_pipeline", "apple_app", "ask_local_model", "bisect", "blender", "cancel", "compete_fixes", "container_image", "delegate", "encode", "fetch_artifacts", "ffmpeg", "generate_image", "get_answer", "get_logs", "godot_export", "job", "list_agents", "list_artifacts", "list_jobs", "list_models", "list_plugins", "list_sessions", "lora", "mutate", "rebench_worker", "release", "render", "run", "run_plugin", "screenshot", "screenshot_app", "session_control", "session_send", "start_session", "submit_job", "transcode_audio", "use_app", "workers"]);
   for (const tool of tools) {
     assert.deepEqual(schemaProblems(tool.inputSchema, tool.name), [], `${tool.name} schema`);
     assert.ok(tool.description.length > 150, `${tool.name}: description stands on its own`);

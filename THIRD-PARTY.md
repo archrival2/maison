@@ -28,8 +28,8 @@ project's published licence, not legal advice; each project's own terms decide.
 
 Things to keep true:
 
-1. **Scripts that run inside Blender** (`plugins/tools/blender/probe.py`, `bench.py`, `plugins/blender-render/render.py`)
-   use Blender's Python API. The Blender Foundation treats such scripts as covered by Blender's GPL when they're
+1. **Scripts that run inside Blender** (`plugins/tools/blender/probe.py`, `bench.py`, `plugins/blender-render/render.py`,
+   `plugins/blender-script/run.py`) use Blender's Python API or start a script that does. The Blender Foundation treats such scripts as covered by Blender's GPL when they're
    distributed, so Maison's own licence must stay GPL-3.0-compatible (MIT, BSD-2/3-Clause and Apache-2.0 are), or those
    files must say GPL-3.0-or-later.
 2. **Never bundle an FFmpeg build** (or x264, x265, HandBrake, MKVToolNix, SoX) in a release: those builds are GPL, and

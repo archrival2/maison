@@ -87,11 +87,15 @@ The tools for coding agents on the pool are in this table. [Sandbox](sandbox.md)
 | `agent_pipeline` | submit | One agent implements, the tests run, another reviews, repeat. `maison mcp` only |
 
 `maison mcp` also has one tool per plugin that declares a command, with the plugin's parameters as arguments. A key
-needs the submit and read scopes to see them. The built-in plugins give `render`, `encode`, `ffmpeg`,
+needs the submit and read scopes to see them. The built-in plugins give `render`, `blender`, `encode`, `ffmpeg`,
 `transcode_audio`, `generate_image`, `lora`, `screenshot`, `screenshot_app`, `apple_app`, `container_image`,
 `godot_export`, `mutate` and `release`. Each does what `run_plugin` does for its plugin; [Plugins](plugins.md) has
 the plugins. When the coordinator can't be reached as `maison mcp` starts, it has no plugin tools, and `run_plugin`
 works once the coordinator is back.
+
+`render` and `blender` answer with a picture once they have passed: up to 12 of the run's PNG files in one, each with
+its frame number or name. `job` does the same for such a run. With `compare`, the pictures of an earlier run are above
+them. This works in `maison mcp` only.
 
 The read tools are marked read-only for the client. `cancel` and `session_control` are marked destructive, and the
 agent tools are marked open-world.

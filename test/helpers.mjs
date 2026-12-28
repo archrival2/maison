@@ -4,7 +4,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import net from "node:net";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { ListRootsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import WebSocket from "ws";
 import { openDb } from "../packages/coordinator/dist/db.js";
 import { Coordinator } from "../packages/coordinator/dist/core.js";
@@ -413,4 +416,27 @@ export async function cliPush(url, repoDir, ...extra) {
   const { code, out, err } = await runCli(["push", "--json", ...extra], { url, cwd: repoDir });
   if (code !== 0) throw new Error(`push failed (${code}): ${err}`);
   return JSON.parse(out.trim().split("\n").at(-1));
+}
+
+/** `maison mcp` as an agent client starts it: a child process speaking MCP over stdio, in `cwd`. */
+export async function stdioClient(t, url, cwd, { roots, env = {} } = {}) {
+  const home = tmpDir("bm-mcp-");
+  const client = new Client({ name: "test-agent", version: "0" }, roots ? { capabilities: { roots: {} } } : {});
+  if (roots) client.setRequestHandler(ListRootsRequestSchema, async () => ({ roots: roots.map((r) => ({ uri: pathToFileURL(r).href, name: path.basename(r) })) }));
+  const transport = new StdioClientTransport({ command: process.execPath, args: [CLI, "mcp"], cwd, env: { ...process.env, MAISON_URL: url, MAISON_HOME: home, ...env }, stderr: "pipe" });
+  await client.connect(transport);
+  const pid = transport.pid;
+  t.after(async () => {
+    // Bounded: a close that doesn't finish (Windows, a loaded machine) must not hold the file open.
+    await Promise.race([client.close(), sleep(5000)]);
+    try {
+      if (pid) process.kill(pid, "SIGKILL");
+    } catch {}
+    rmQuiet(home);
+  });
+  const call = async (name, args = {}) => {
+    const r = await client.callTool({ name, arguments: args });
+    return { text: r.content.map((c) => c.text).join("\n"), isError: !!r.isError, content: r.content };
+  };
+  return { client, call };
 }

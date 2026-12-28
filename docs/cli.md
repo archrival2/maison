@@ -499,6 +499,7 @@ Options:
 Advanced options:
 
 - `--inputs DIR`: send this folder with the files
+- `--from ID`: use the files that this job or group kept, and send none
 - `--chunk N`: frames or items per piece
 - `--worker W`: run on this worker only
 - `--needs FACT`: a fact the worker must have, such as docker, linux or node=24. Give it more than once, or as a list.

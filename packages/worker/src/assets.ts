@@ -134,15 +134,16 @@ export class AssetCache {
 
   /**
    * The folder holding the manifest's files under their paths, fetching the blobs this worker lacks. Returns it with
-   * what was fetched and what was already here. The folder stays until release(dir).
+   * what was fetched and what was already here. The folder stays until release(dir). into: a folder of the job's own,
+   * for a program that may write in it.
    */
-  async prepare(id: string, fetchApi: Fetch, o: { signal?: AbortSignal; log?: (l: string) => void; only?: string[] } = {}) {
+  async prepare(id: string, fetchApi: Fetch, o: { signal?: AbortSignal; log?: (l: string) => void; only?: string[]; into?: string } = {}) {
     const all = await this.manifest(id, fetchApi, o.signal);
     // A piece that needs only some of the files (one input file per piece) gets only those.
     const only = o.only ? new Set(o.only.map((p) => safeRelative(p) ?? p)) : undefined;
     const files = only ? all.filter((e) => only.has(safeRelative(e.path) ?? e.path)) : all;
     if (only && files.length < only.size) throw new Error(`not among the files sent: ${[...only].filter((p) => !files.some((e) => (safeRelative(e.path) ?? e.path) === p)).slice(0, 5).join(", ")}`);
-    const dir = path.join(this.scenes, only ? `${id.slice(0, 20)}-${crypto.createHash("sha256").update([...only].sort().join("\0")).digest("hex").slice(0, 11)}` : id.slice(0, 32));
+    const dir = o.into ?? path.join(this.scenes, only ? `${id.slice(0, 20)}-${crypto.createHash("sha256").update([...only].sort().join("\0")).digest("hex").slice(0, 11)}` : id.slice(0, 32));
     const blobs = files.map((e) => path.join(this.blobs, e.sha256));
     for (const p of [dir, ...blobs]) this.hold(p);
     try {

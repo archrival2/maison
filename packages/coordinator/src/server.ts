@@ -1132,7 +1132,7 @@ export function startServer(c: Coordinator, cfg: CoordinatorConfig, opts: { tls?
         return json(res, r.ok ? 200 : 404, r);
       }
 
-      if (p.startsWith("/api/assets/")) return await assetsRoute(req, res, p);
+      if (p.startsWith("/api/assets/")) return await assetsRoute(req, res, p, who, prof);
 
       m = p.match(/^\/api\/groups\/(g-[0-9a-f]+)$/);
       if (m && req.method === "GET") {
@@ -1423,9 +1423,10 @@ export function startServer(c: Coordinator, cfg: CoordinatorConfig, opts: { tls?
    *   GET  /api/assets/blobs/<sha256>  (Range allowed)    workers fetch what they lack, or a slice; a file still
    *        being sent is read as it comes in (HEAD: x-maison-written)
    *   POST /api/assets/manifests {files:[{path, sha256, size, mode}]} -> {manifestId} (409 + missing when incomplete)
+   *   POST /api/assets/manifests {from: "j-..." or "g-..."} -> {manifestId, files: [path]}  what a run kept
    *   GET  /api/assets/manifests/<id>
    */
-  async function assetsRoute(req: Req, res: Res, p: string) {
+  async function assetsRoute(req: Req, res: Res, p: string, who: Principal | undefined, prof: Applied) {
     if (p === "/api/assets/missing" && req.method === "POST") {
       const b = JSON.parse(await readBody(req, 8 * 1024 * 1024));
       const hashes: string[] = Array.isArray(b.hashes) ? b.hashes.filter((h: unknown) => typeof h === "string" && SHA256.test(h)) : [];
@@ -1487,6 +1488,16 @@ export function startServer(c: Coordinator, cfg: CoordinatorConfig, opts: { tls?
     if (p === "/api/assets/manifests" && req.method === "POST") {
       const b = JSON.parse(await readBody(req, 16 * 1024 * 1024));
       try {
+        if (typeof b.from === "string") {
+          // The answer names a run's files, and with them the job may do anything: what reading them needs.
+          if (cfg.requireAuth && !Auth.ok(who, "read")) return json(res, 403, { error: `this key (${who?.name}) may not read what a run kept; it has: ${who?.scopes.join(", ")}` });
+          const why = profileRefuses(["list_artifacts", "fetch_artifacts"], prof);
+          if (why) return json(res, 403, { error: why });
+          const files = await c.stages.keptFiles(b.from);
+          const r = c.assets.putManifest(files, true);
+          if (!r.id) return json(res, 409, { error: `the files that ${b.from} kept were just deleted; run it again` });
+          return json(res, 201, { manifestId: r.id, files: files.map((f) => f.path), bytes: r.bytes });
+        }
         const r = c.assets.putManifest(b.files);
         if (!r.id) return json(res, 409, { error: `${r.missing.length} file(s) not sent yet`, missing: r.missing });
         return json(res, 201, { manifestId: r.id, files: b.files.length, bytes: r.bytes });
@@ -1504,12 +1515,9 @@ export function startServer(c: Coordinator, cfg: CoordinatorConfig, opts: { tls?
 
   /** The files one job made, or a split job's pieces together, as a zip that opens anywhere. */
   async function zipRoute(res: Res, id: string) {
-    const jobs = id.startsWith("g-") ? c.groupJobs(id) : [c.getJob(id)].filter((j): j is NonNullable<typeof j> => !!j);
+    const jobs = c.stages.resultJobs(id);
     if (!jobs.length) return json(res, 404, { error: "no such job" });
-    // A joined result is the result; the pieces it was joined from are not.
-    const joined = jobs.filter((j) => j.plugin?.stage === "join");
-    const from = (joined.length ? joined : jobs).filter((j) => !j.dupOf || j.status === "passed");
-    const sources = from.flatMap((j): ZipSource[] => {
+    const sources = jobs.flatMap((j): ZipSource[] => {
       const a = c.artifacts.archive(j.id);
       return a ? [{ file: a.file, encoding: a.encoding, prefix: j.shard ? `piece-${j.shard.index + 1}` : (j.requirements?.os ?? j.id) }] : [];
     });

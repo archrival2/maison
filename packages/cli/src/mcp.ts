@@ -9,10 +9,11 @@ import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { MAX_WAIT_SEC, DEFAULT_WAIT_SEC, buildInfo, MCP_TOOLS, MCP_OUTPUTS, JobResult, allows, instructionsFor, jobResult, msessionText, pluginsListText, pluginsResult, sessionResult, mcpOk as ok, mcpFail as fail, mcpNext as NEXT, mcpWait as wait } from "@maison/shared";
+import { MAX_WAIT_SEC, DEFAULT_WAIT_SEC, buildInfo, MCP_TOOLS, MCP_OUTPUTS, JobResult, allows, instructionsFor, jobResult, msessionText, pluginsListText, pluginsResult, sessionResult, mcpCompare, mcpOk as ok, mcpFail as fail, mcpNext as NEXT, mcpWait as wait } from "@maison/shared";
 import { MaisonError, api, apiTry, clientConfig, coordinatorList, coordinatorTool, bisectTask, pushDir, getArtifacts, groupOutcome, outcomeOf, runTask, uncommittedDiff, waitGroup, waitJob, type Hints } from "./core.js";
 import { APP_TOOL_PICTURES, appAnswer, appClosed, appPictures, closeApp, doInApp, openApp } from "./app.js";
-import { pluginNamed, plugins, pluginsData, pluginTask, sentLine, type PluginInfo } from "./plugin.js";
+import { pluginNamed, plugins, pluginsData, pluginTask, sentLine, takesFrom, type PluginInfo } from "./plugin.js";
+import { sheetOf } from "./sheet.js";
 
 
 const HINTS: Hints = {
@@ -20,6 +21,16 @@ const HINTS: Hints = {
   continueHint: (id) => `job ${id} is still running: call the job tool with jobId "${id}" (it waits up to ${MAX_WAIT_SEC} s) until it reports passed, failed or error.`,
   logHint: (id) => `job ${id}; the full log: \`maison logs ${id}\` in a shell`,
 };
+
+/** A run's answer, with its pictures as one when it has passed and its plugin makes pictures to look at. */
+async function withPicture(answer: ReturnType<typeof ok>, job: any, o: { compare?: string; asked: number; pictures?: boolean }) {
+  const passed = job?.groupId ? job.done && groupOutcome(job).code === 0 : job?.status === "passed";
+  if (!passed || !(o.pictures ?? (job.plugin && (await pluginNamed(job.plugin.name))?.expose?.pictures))) return answer;
+  // Within the call's own time: no call takes longer than MAX_WAIT_SEC.
+  const { png, text } = await sheetOf(job.groupId ?? job.jobId, { compare: o.compare, until: o.asked + MAX_WAIT_SEC * 1000 });
+  if (text) answer.content[0]!.text += `\n${text}`;
+  return png ? { ...answer, content: [...answer.content, { type: "image" as const, data: png.toString("base64"), mimeType: "image/png" }] } : answer;
+}
 
 /** The MCP tool a plugin declares (expose.command): its parameters as fields, its split as frames/items/files. */
 function registerPluginTool(server: McpServer, r: PluginInfo, resolveDir: (p?: string) => Promise<{ dir: string }>) {
@@ -55,7 +66,11 @@ function registerPluginTool(server: McpServer, r: PluginInfo, resolveDir: (p?: s
   } else if (by.includes("range") || by.includes("list")) shape.frames = z.string().optional().describe(`The ${r.split!.units} to do: "1-120", or a list "1,5,10-20". Cut into small pieces across the pool.`);
   if (by.includes("list") && !r.split?.repo) shape.items = z.array(z.string()).optional().describe(`Or a list of ${r.split!.units} by name.`);
   if (by.includes("files")) shape.files = z.array(z.string()).optional().describe("Input files (relative to the workspace root), one or more per piece.");
+  const sends = !pt && Object.values(r.params).some((p) => p.type === "file");
+  if (sends) shape.inputs = z.string().optional().describe("The folder to send, relative to the workspace root, when the file needs others outside its own folder (default: the file's folder)");
+  if (takesFrom(r)) shape.from = z.string().optional().describe("Use the files that an earlier run kept instead of sending any: its jobId or groupId. The file is then a path among those, as `list_artifacts` shows it");
   shape.needs = z.array(z.string()).optional().describe('Extra needs, e.g. "linux" or "blender>=5". Describe needs instead of naming machines.');
+  if (e.pictures) shape.compare = mcpCompare;
   if (pt) shape.worker = z.string().optional().describe("The worker a worker:PATH file is on, when more than one shares that folder, or when the user names a machine");
   shape.wait = wait("the work", DEFAULT_WAIT_SEC);
   server.registerTool(
@@ -66,6 +81,7 @@ function registerPluginTool(server: McpServer, r: PluginInfo, resolveDir: (p?: s
         `${e.description ?? r.description} ` +
         `(Plugin ${r.name}.) There is no machine to choose: the pool places the pieces. ` +
         `Returns after wait seconds (default ${DEFAULT_WAIT_SEC}, at most ${MAX_WAIT_SEC}): "passed" with where each piece ran and why, "failed" naming the piece, or "running" with progress (then call \`job\` with the id). ` +
+        (e.pictures ? "When it has passed, the answer has its PNG pictures as one picture, numbered or named, at most 12 of them. " : "") +
         "When it has passed, call `fetch_artifacts` with the id to bring the outputs into one folder.",
       inputSchema: z.object(shape).strict(),
       outputSchema: JobResult,
@@ -73,10 +89,11 @@ function registerPluginTool(server: McpServer, r: PluginInfo, resolveDir: (p?: s
     },
     async (a: Record<string, any>) =>
       guard(async () => {
+        const asked = Date.now();
         const params: Record<string, string> = {};
         for (const [k, p] of Object.entries(r.params)) {
           if (a[k] === undefined || k === pt) continue;
-          params[k] = p.type === "file" ? (await resolveDir(String(a[k]))).dir : p.type === "args" ? JSON.stringify(a[k]) : String(a[k]);
+          params[k] = p.type === "file" && !a.from ? (await resolveDir(String(a[k]))).dir : p.type === "args" ? JSON.stringify(a[k]) : String(a[k]);
         }
         const files = a.files ? await Promise.all((a.files as string[]).map(async (f) => (await resolveDir(f)).dir)) : undefined;
         const base = pt ? (await resolveDir(".")).dir : undefined;
@@ -87,6 +104,8 @@ function registerPluginTool(server: McpServer, r: PluginInfo, resolveDir: (p?: s
           frames: a.frames,
           items: a.items,
           files,
+          ...(a.inputs ? { inputs: (await resolveDir(a.inputs)).dir } : {}),
+          from: a.from,
           needs: a.needs,
           ...(a.worker ? { worker: a.worker } : {}),
           waitSec: a.wait ?? DEFAULT_WAIT_SEC,
@@ -94,7 +113,7 @@ function registerPluginTool(server: McpServer, r: PluginInfo, resolveDir: (p?: s
           ...(pt ? { passthrough: a[pt] as string[], resolvePath: (x: string) => path.resolve(base!, x) } : {}),
         });
         const text = res.job?.groupId ? groupOutcome(res.job, HINTS).text : res.text;
-        return ok(`${text}${res.sent ? `\n${sentLine(res.sent)}` : ""}`, asResult(res.job));
+        return withPicture(ok(`${text}${res.sent ? `\n${sentLine(res.sent)}` : ""}`, asResult(res.job)), res.job, { compare: a.compare, asked, pictures: !!e.pictures });
       }),
   );
 }
@@ -261,12 +280,13 @@ export async function serveMcp() {
     job: (a) =>
       guard(async () => {
         const sec = a.wait ?? DEFAULT_WAIT_SEC;
+        const o = { compare: a.compare, asked: Date.now() };
         if (a.jobId.startsWith("g-")) {
           const g = sec > 0 ? await waitGroup(a.jobId, sec) : await api("GET", `/api/groups/${encodeURIComponent(a.jobId)}`);
-          return ok(groupOutcome(g, HINTS).text, asResult(g));
+          return withPicture(ok(groupOutcome(g, HINTS).text, asResult(g)), g, o);
         }
         const j = sec > 0 ? await waitJob(a.jobId, sec) : await api("GET", `/api/jobs/${encodeURIComponent(a.jobId)}`);
-        return ok((await outcomeOf(j, HINTS)).text, asResult(j));
+        return withPicture(ok((await outcomeOf(j, HINTS)).text, asResult(j)), j, o);
       }),
     fetch_artifacts: (a) =>
       guard(async () => {

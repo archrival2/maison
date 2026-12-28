@@ -2898,6 +2898,7 @@ export class Coordinator {
           ...(r.expose ? { expose: r.expose } : {}),
           idempotent: r.idempotent,
           sendFolder: r.sendFolder,
+          ...(r.ownFolder ? { ownFolder: true } : {}),
           ...(this.opts.disabledPlugins?.includes(r.name) ? { disabled: true } : {}),
           ...(r.split ? { split: { by: r.split.by, unit: r.split.unit, units: r.split.units, ...(r.split.repoFiles || r.split.repo ? { repo: true } : {}), ...(r.split.param ? { param: r.split.param } : {}) } } : {}),
           outputs: r.outputs.globs,

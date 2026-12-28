@@ -246,6 +246,9 @@ These plugin fields decide where a piece runs and what it gets:
   the sessions open on the GPU now, by any program, leave room under the worker's `maxEncoderSessions` (default 8).
 - `sendFolder` (default `true`): send the other files of a file parameter's folder, such as textures and linked
   files. `false` sends only the files named, which suits a video encode that needs only its video.
+- `ownFolder` (default `false`): each run gets its own copy of the files sent, so the program may write among them.
+  Without it, jobs that sent the same files share one folder. Files the program leaves in its copy aren't kept, and the
+  result names them. Results go to `{out}`, which is also in the environment as `MAISON_OUT`.
 - `outputSize` (default 1): the outputs' size as a multiple of the inputs'. It is used for the free-space check
   before placing: inputs plus outputs plus the worker's margin.
 - `stream`, on a `file` or `args` parameter: the program reads that input where it is, by URL, a part at a time,
@@ -259,7 +262,10 @@ These plugin fields decide where a piece runs and what it gets:
 - `command`: `maison <command>` and the MCP tool of that name;
 - `summary` and `description`: the help text, and the tool's text for agents;
 - `positional`: which parameter is the first argument;
+- `rest`: an `args` parameter that gets everything after `--`, as typed;
 - `out`: the default output folder;
+- `pictures`: the outputs are pictures to look at. AI apps then get a run's PNG files as one picture in the answer, and
+  the command has `--sheet` and `--compare`;
 - `unavailable`: how a refusal starts when no machine can run it, for service tools.
 
 Core command names are reserved. Two plugins claiming one name is reported, and neither gets it. `maison plugin run
@@ -684,7 +690,8 @@ generated from `expose`. This is `plugins/blender-render/plugin.jsonc`:
     "summary": "Render frames of a Blender scene across the pool",
     "description": "... (text for agents) ...",
     "positional": "scene",
-    "out": "renders"
+    "out": "renders",
+    "pictures": true
   },
   "idempotent": true,                          // a piece only writes its own frames
   "tool": "blender",

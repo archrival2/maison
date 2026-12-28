@@ -36,7 +36,7 @@ import {
   globPaths,
   workerPathInside,
   workerPathOf, askToPair, checkedPool, pollPairing, redeemCode, type PairingKept, type AgentName } from "@maison/shared";
-import { hashFiles, noteFiles, uploadArtifacts } from "./artifacts.js";
+import { hashFiles, leftBehind, noteFiles, uploadArtifacts } from "./artifacts.js";
 import { isolateJob } from "./isolate.js";
 import { sandboxKind } from "./sandbox.js";
 import { probeAgents } from "./agent.js";
@@ -1492,7 +1492,7 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
           emit("system", `streamed, not copied: ${big.map((e) => `${e.path} (${mbs(e.size)}${streamed.get(safeRelative(e.path) ?? e.path)!.startsWith("http:") ? ", the parts read" : ", from the coordinator's store on this machine"})`).join(", ")}`);
         }
       }
-      const a = await assetCache.prepare(job.source.manifest, apiFetch, { signal: ac.signal, log: (l) => emit("system", l), only });
+      const a = await assetCache.prepare(job.source.manifest, apiFetch, { signal: ac.signal, log: (l) => emit("system", l), only, ...(plugin?.ownFolder ? { into: path.join(jobDir, "in") } : {}) });
       sceneDir = a.dir;
       heldInputs.push(a.dir);
       assetStats = { fetched: a.fetched, fetchedBytes: a.fetchedBytes, cached: a.cached, cachedBytes: a.cachedBytes };
@@ -1597,7 +1597,7 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
     else steps = planSteps(job, cwd, resultsDir, checkout!, { nodeReuse, adapters: defs.adapters, tools: caps.find((c) => c.type === job.type)?.tools, vars: { ...cacheVars(job.sandbox ? sandboxCache : paths.cache), ...toolAdapterVars(defs.adapters.get(job.type), tools), ...(job.sandbox && sbKind === "seatbelt" ? { seatbelt: true } : {}) } });
     if (job.sandbox || job.type === "agent") fs.mkdirSync(sandboxDir);
     iso = job.sandbox || job.type === "agent"
-      ? await isolateJob({ job, steps, cwd, checkout: checkout!, jobDir, scratch: sandboxDir, tmp: jobTmp.dir, resultsDir, cache: sandboxCache, kind: sbKind, agents: agentProbe.agents, hidden: [configFile, paths.config], readable: [process.execPath, ...(sdk ? [sdk.install.root] : []), ...((d) => (d ? [d] : []))((defs.adapters.get(job.type) as { dir?: string } | undefined)?.dir), ...sharedUsed(job, cfg.sharedFolders)], private: [paths.home, paths.work], repos: paths.repos, homeExtra: cfg.sandboxReadable, emit })
+      ? await isolateJob({ job, steps, cwd, checkout: checkout!, jobDir, scratch: sandboxDir, tmp: jobTmp.dir, resultsDir, cache: sandboxCache, kind: sbKind, agents: agentProbe.agents, hidden: [configFile, paths.config], readable: [process.execPath, ...(sdk ? [sdk.install.root] : []), ...((d) => (d ? [d] : []))((defs.adapters.get(job.type) as { dir?: string } | undefined)?.dir), ...(plugin?.dir ? [plugin.dir] : []), ...sharedUsed(job, cfg.sharedFolders)], private: [paths.home, paths.work], repos: paths.repos, homeExtra: cfg.sandboxReadable, emit })
       : undefined;
     if (iso) {
       steps = iso.steps;
@@ -1644,7 +1644,7 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
           frameProgress();
         }
       : undefined;
-    const ownEnv = { ...(job.plugin ? toolEnv(plugin ? defs.tools.get(plugin.tool) : undefined, pluginEnv(job, cfg.jobEnv?.pass), job.plugin.install.path) : jobEnv(iso ? sandboxCache : paths.cache, job, { nodeReuse, pass: cfg.jobEnv?.pass, adapters: defs.adapters })), ...job.secrets, ...tmpEnv(jobTmp.dir), ...iso?.env };
+    const ownEnv = { ...(job.plugin ? toolEnv(plugin ? defs.tools.get(plugin.tool) : undefined, pluginEnv(job, outDir, cfg.jobEnv?.pass), job.plugin.install.path) : jobEnv(iso ? sandboxCache : paths.cache, job, { nodeReuse, pass: cfg.jobEnv?.pass, adapters: defs.adapters })), ...job.secrets, ...tmpEnv(jobTmp.dir), ...iso?.env };
     const env = sdk ? withInstall(ownEnv, sdk.install) : ownEnv;
     const svc = job.plugin && plugin ? defs.tools.get(plugin.tool)?.service : undefined;
     const progress = (done: number, total: number) =>
@@ -1661,6 +1661,7 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
       setImmediate(() => handle?.cancel(why));
     };
     if (job.same) sameBefore = noteFiles(keptRoots(), job.same);
+    const ownBefore = plugin?.ownFolder && sceneDir ? noteFiles([{ dir: sceneDir, prefix: "" }], ["**"]) : undefined;
     const h = job.app
       ? appHandle({
           leftSec: left,
@@ -1722,6 +1723,8 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
         if (g.length) result.summary.note = `${result.summary.note ?? ""}${result.summary.note ? "; " : ""}GPU memory now: ${g.map((x) => `${x.name} ${x.memUsedMB} of ${x.memTotalMB} MB in use`).join(", ")}`;
       }
     }
+    const notKept = ownBefore && leftBehind([{ dir: sceneDir!, prefix: "" }], ownBefore, outDir);
+    if (notKept) result.summary.note = [result.summary.note, notKept].filter(Boolean).join("; ");
     await iso?.finish(result);
     const pk = peaks.get(job.jobId);
     if (pk) result.summary.peak = { ramMB: Math.max(0, pk.ram - pk.ram0), ...(gpuMon.current().length ? { vramMB: Math.max(0, pk.vram - pk.vram0) } : {}) };

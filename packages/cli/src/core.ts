@@ -533,9 +533,8 @@ async function unpackJob(id: string, dir: string, force = false, shared?: Set<st
 
 const listed = (xs: string[]) => `${xs.slice(0, 8).join(", ")}${xs.length > 8 ? `, and ${xs.length - 8} more` : ""}`;
 
-/** maison artifacts: download a job's (or every job of an all-OS group's) artifacts into `dir`. */
-export type FetchedJob = { jobId: string; status: string; dir?: string; files?: number; bytes?: number; skipped?: string[]; kept?: string[] };
-export async function getArtifacts(id: string, dir: string, waitSec: number, force = false): Promise<{ code: 0 | 2 | 3; text: string; jobs: FetchedJob[] }> {
+/** The jobs that hold a run's results, and the folder each one's files go into; pieces: they make one output together. */
+export async function resultsOf(id: string, dir: string) {
   const jobs: { id: string; dir: string; label: string; own?: string }[] = [];
   let pieces = false;
   if (id.startsWith("g-")) {
@@ -550,6 +549,13 @@ export async function getArtifacts(id: string, dir: string, waitSec: number, for
         if (j.status !== "cancelled" || j.artifacts?.status === "stored") jobs.push({ id: j.jobId, dir, label: `${j.jobId} (piece ${j.shard.index + 1}, ${j.shard.label})`, own: pieceName(j, g.jobs) });
     } else for (const j of [...g.jobs].sort((a: any, b: any) => String(a.os).localeCompare(String(b.os)))) jobs.push({ id: j.jobId, dir: path.join(dir, j.os ?? j.jobId), label: `${j.jobId} (${j.os})` });
   } else jobs.push({ id, dir, label: id });
+  return { jobs, pieces };
+}
+
+/** maison artifacts: download a job's (or every job of an all-OS group's) artifacts into `dir`. */
+export type FetchedJob = { jobId: string; status: string; dir?: string; files?: number; bytes?: number; skipped?: string[]; kept?: string[] };
+export async function getArtifacts(id: string, dir: string, waitSec: number, force = false): Promise<{ code: 0 | 2 | 3; text: string; jobs: FetchedJob[] }> {
+  const { jobs, pieces } = await resultsOf(id, dir);
   const lines: string[] = [];
   const got: FetchedJob[] = [];
   let code: 0 | 2 | 3 = 0;

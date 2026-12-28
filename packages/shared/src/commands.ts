@@ -386,6 +386,7 @@ export const COMMANDS: CommandDef[] = [
       WAIT("The default is to wait until it's done."),
       JSON_OPT,
       { flag: "--inputs DIR", desc: "send this folder with the files", advanced: true },
+      { flag: "--from ID", desc: "use the files that this job or group kept, and send none", advanced: true },
       { flag: "--chunk N", desc: "frames or items per piece", advanced: true },
       { ...WORKER, advanced: true },
       { ...NEEDS, advanced: true },
