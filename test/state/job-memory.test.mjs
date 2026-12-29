@@ -9,7 +9,9 @@ import { cgroupMemory, keepServiceRunning, machineMemory, memoryLimits, MemoryWa
 import { JobMemory, usesOf } from "../../packages/worker/dist/job-memory.js";
 import { endNow, jobObjectMemory, ownGroup, useJobObjects } from "../../packages/worker/dist/own-programs.js";
 import { parseWindowsBlock, ProcSampler } from "../../packages/worker/dist/procs.js";
-import { plainWait } from "../../packages/coordinator/dist/views.js";
+import * as memory from "../../packages/worker/dist/memory.js";
+import { jobGroups } from "../../packages/worker/dist/own-programs.js";
+import { firstError, plainWait } from "../../packages/coordinator/dist/views.js";
 import { formatVerdict } from "../../packages/shared/dist/report.js";
 import { servicePlan } from "../../packages/cli/dist/setup-service.js";
 import { FakeWorker, makeRepo, rmQuiet, shellJob, startCoordinator, startRealWorker, systemLog, tmpDir, waitFor, waitJobs } from "../helpers.mjs";
@@ -28,6 +30,13 @@ test("the memory that is left, on this system", () => {
   assert.ok(m.availableMB > 0 && m.availableMB <= m.totalMB, JSON.stringify(m));
   // Linux in a container or a limited service has less than the machine.
   if (process.platform !== "linux") assert.ok(Math.abs(m.availableMB - process.availableMemory() / 1048576) < 1500, JSON.stringify(m));
+});
+
+test("macOS: what programs can still get, also where Node counts only the free pages (its own builds up to 24.15)", () => {
+  const vmStat = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:        64000.\nPages active:      163980.\nPages inactive:    128000.\nPages speculative:  32000.\nPages purgeable:    3200.\nPages wired down: 112422.\n";
+  assert.equal(memory.macAvailableMB(vmStat), 3550);
+  assert.equal(memory.macAvailableMB(""), undefined);
+  if (process.platform === "darwin") assert.ok(Math.abs(memory.availableMB("1.51.0") - memory.availableMB("1.53.0")) < 1500, `${memory.availableMB("1.51.0")} and ${memory.availableMB("1.53.0")}`);
 });
 
 test("a container's or a service's own limit is the machine there, and its file cache can be had back", (t) => {
@@ -81,6 +90,48 @@ test("whose memory it is: by the job in its environment, its group, its parent; 
   assert.deepEqual(Object.fromEntries([...uses].map(([j, u]) => [j, [u.mb, u.pids.sort((a, b) => a - b)]])), { "j-a": [392, [10, 11, 14, 15]], "j-b": [9071, [13, 20, 22]] });
 });
 
+test("a number that was a job's says nothing once it is another program's", async () => {
+  // Windows, whose programs keep the number of a starter that is long gone: only those seen under the job count.
+  const list = [
+    { pid: 50, ppid: 1, name: "node", memMB: 100 },
+    { pid: 60, ppid: 50, name: "explorer", memMB: 900 },
+    { pid: 61, ppid: 60, name: "browser", memMB: 5000 },
+  ];
+  const uses = usesOf(new Map(list.map((p) => [p.pid, p])), [{ pid: 50, job: "j-a", pids: new Set([50]) }], new Map());
+  assert.deepEqual(uses.get("j-a"), { mb: 100, pids: [50] });
+  if (process.platform === "win32") return;
+  // macOS and Linux: a step that is over, with nothing left in its group.
+  const p = spawn(process.execPath, ["-e", ""], { detached: true, stdio: "ignore" });
+  ownGroup(p, "j-over");
+  assert.ok(jobGroups(new Map()).some((g) => g.job === "j-over"));
+  await new Promise((r) => p.once("exit", r));
+  assert.ok(!jobGroups(new Map()).some((g) => g.job === "j-over"));
+});
+
+test("Windows: ending a job's program leaves what only has its number as its starter", { skip: process.platform !== "win32" }, async (t) => {
+  const p = spawn(process.execPath, ["-e", `const c = require("child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { detached: true, stdio: "ignore", windowsHide: true }); console.log(c.pid); setTimeout(() => {}, 60000);`], { stdio: ["ignore", "pipe", "inherit"], windowsHide: true });
+  const child = Number(await new Promise((r) => p.stdout.once("data", r)));
+  t.after(() => process.kill(child));
+  const gone = new Promise((r) => p.once("exit", r));
+  await endNow("j-none", [p.pid]);
+  await gone;
+  process.kill(child, 0);
+});
+
+test("a job that the system hit keeps its own failures beside the reason; one that Maison stopped has none", () => {
+  const r = { status: "failed", exitCode: 1, durationMs: 5, summary: { failures: [{ name: "adds" }], errors: ["boom"], steps: [], tail: ["x"] } };
+  const hit = memory.outOfMemory(r, "w", { usedMB: 2048, totalMB: 4096 });
+  assert.deepEqual([hit.status, hit.summary.failures, hit.summary.errors, hit.summary.tail], ["error", [{ name: "adds" }], ["stopped on w: the machine ran out of memory", "the job was using at least 2 GB of 4 GB", "boom"], ["x"]]);
+  const stopped = memory.outOfMemory(r, "w", { usedMB: 2048, leftMB: 100, totalMB: 4096 });
+  assert.deepEqual([stopped.summary.failures, stopped.summary.errors.length], [[], 2]);
+});
+
+test("the job's page leads with the memory, and names the machines with more", () => {
+  const errors = ["stopped on laptop: the machine ran out of memory", "the job was using at least 26.4 GB of 30.7 GB", "machines with more memory: office-pc (64 GB)", "boom"];
+  const j = { status: "error", summary: { failures: [{ name: "adds" }], errors, steps: [], outOfMemory: { usedMB: 27_000, totalMB: 31_400 } } };
+  assert.deepEqual(firstError(j, () => ["Error: worker process died"]), { text: errors[0], detail: errors.slice(1).join("\n") });
+});
+
 test("Windows counters: each program's own memory", () => {
   const s = parseWindowsBlock(["P 5768 900 160 node", "W 5768 314572800", "P 900 4 0 services"], 16);
   assert.equal(s.procs.get(5768).memMB, 300);
@@ -117,6 +168,7 @@ function watched(over = {}) {
   s.w = new MemoryWatch({
     read: () => ({ totalMB: 32_000, availableMB: s.left }),
     running: () => Object.keys(s.uses),
+    started: (j) => !s.preparing?.includes(j),
     last: uses,
     uses: async () => uses(),
     stop: (job, use, m) => s.stopped.push([job, use.mb, m.availableMB]),
@@ -264,6 +316,14 @@ test("Linux: a job's programs are the first that the system ends, before Maison 
   assert.ok(co.c.getLogs(id, 0, 1000).lines.some((l) => /^(\[\w+\] )?1000$/.test(l)) && co.c.getLogs(id, 0, 1000).lines.some((l) => /it's \/bin\/sh$/.test(l)), co.c.getLogs(id, 0, 1000).lines.join("\n"));
 });
 
+test("what the system ended isn't blamed on a job that has started no program yet", async () => {
+  const s = watched({ uses: { "j-big": 26_000, "j-new": null }, preparing: ["j-new"] });
+  await s.tick(20_000);
+  s.kills = 1;
+  await s.tick();
+  assert.deepEqual(s.killed, ["j-big"]);
+});
+
 /** A pool of stand-ins, each with its memory in GB; a job that runs on one of them runs out of memory there. */
 async function pool(sizes, o = {}) {
   const co = await startCoordinator(o.co);
@@ -303,6 +363,22 @@ test("a job that was stopped for memory moves once, to a larger machine, and its
   const [j] = await waitJobs(p.co.c, [id], 5000);
   assert.deepEqual([j.status, j.workerId, p.ran], ["passed", "large", ["small", "large"]]);
   assert.ok(systemLog(p.co.c, id).some((l) => l.includes("stopped on small: almost out of memory (job: 12.0 GB); moving it to large")), systemLog(p.co.c, id).join("\n"));
+});
+
+test("a coordinator that restarted still knows which machines are too small for a moved job", async (t) => {
+  const p = await pool({ small: 16, large: 61 });
+  await all(p);
+  p.co.c.workers.get("large").info.placement = "paused";
+  const id = p.submit();
+  await waitFor(() => p.ran.length === 1 && p.co.c.getJob(id).status === "queued", { what: "stopped on the small one" });
+  await p.co.close({ keep: true });
+  const again = await pool({ small: 16, large: 61 }, { co: { home: p.co.home }, passes: "large" });
+  t.after(() => again.co.close());
+  await again.add("small");
+  await new Promise((r) => setTimeout(r, 300));
+  assert.deepEqual([again.co.c.getJob(id).status, again.ran], ["queued", []]);
+  await again.add("large");
+  assert.deepEqual([(await waitJobs(again.co.c, [id], 5000))[0].status, again.ran], ["passed", ["large"]]);
 });
 
 test("stopped again, sent by name, or with nothing larger: an error that names the machines with more memory", async (t) => {
@@ -350,7 +426,7 @@ test("a job that was cancelled while it was being stopped is cancelled, not move
   t.after(() => p.co.close());
   await all(p);
   const [j] = await waitJobs(p.co.c, [p.submit()], 5000);
-  assert.equal(p.ran.length, 1);
+  assert.deepEqual([p.ran.length, j.status], [1, "cancelled"]);
   assert.ok(!systemLog(p.co.c, j.id).some((l) => l.includes("moving it to")), systemLog(p.co.c, j.id).join("\n"));
 });
 

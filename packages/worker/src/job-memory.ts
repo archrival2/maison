@@ -18,7 +18,9 @@ const SERVER = /\/nodemode:\d|VBCSCompiler|GradleDaemon|KotlinCompileDaemon|A-se
 export function usesOf(procs: Map<number, Proc>, groups: { pid: number; job: string; pids?: Set<number> }[], about: Map<number, About>): Map<string, JobUse> {
   const jobs = new Set(groups.map((g) => g.job));
   const byGroup = new Map(groups.map((g) => [g.pid, g.job]));
-  // (Windows has no groups: the programs known to be under each.)
+  // Windows has no groups, but the programs known to be under each. Only those count: a program there keeps the number of
+  // its starter for good, also once that is another program's.
+  const seen = groups.some((g) => g.pids);
   const known = new Map(groups.flatMap((g) => [...(g.pids ?? [])].map((pid): [number, string] => [pid, g.job])));
   const found = new Map<number, string | undefined>();
   const jobOf = (pid: number): string | undefined => {
@@ -26,7 +28,7 @@ export function usesOf(procs: Map<number, Proc>, groups: { pid: number; job: str
     found.set(pid, undefined); // (two programs that name each other as their starter)
     const p = procs.get(pid);
     const marked = about.get(pid)?.job;
-    const job = marked && jobs.has(marked) ? marked : (known.get(pid) ?? byGroup.get(pid) ?? byGroup.get(p?.pgid ?? -1) ?? (p && p.ppid > 1 ? jobOf(p.ppid) : undefined));
+    const job = marked && jobs.has(marked) ? marked : seen ? known.get(pid) : (byGroup.get(p?.pgid ?? pid) ?? (p && p.ppid > 1 ? jobOf(p.ppid) : undefined));
     found.set(pid, job);
     return job;
   };

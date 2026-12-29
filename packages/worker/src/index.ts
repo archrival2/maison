@@ -62,7 +62,7 @@ import { STREAM_MIN_BYTES, streamedInputs } from "./plugin.js";
 import { defRegex, expand, lengthDef, realInside, safeRelative, skippedPath, sdksOf } from "@maison/shared";
 import { StreamProxy } from "./stream.js";
 import { ProbeCache, probeTools, programArgs, watchServices, type Later, type ToolsConfig } from "./tools.js";
-import { endJob, endLeftGroups, endNow, sawPrograms, useJobObjects } from "./own-programs.js";
+import { endJob, endLeftGroups, endNow, hasSteps, sawPrograms, useJobObjects } from "./own-programs.js";
 import { JobMemory } from "./job-memory.js";
 import { gb, keepServiceRunning, machineMemory, MemoryWatch, outOfMemory, systemKills } from "./memory.js";
 import { eachVars, judge, mark, seamVars, seamWindows, wholeAround, OutputWatch, readTally, pluginArgs, pluginVars } from "./plugin.js";
@@ -1343,6 +1343,7 @@ sampler.start();
 const memoryWatch = new MemoryWatch({
   read: machineMemory,
   running: () => [...running.keys()],
+  started: hasSteps,
   last: () => jobMemory.last,
   uses: async () => noteJobMemory(await jobMemory.now()),
   stop: (job, use, m) => {

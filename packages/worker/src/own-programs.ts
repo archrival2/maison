@@ -100,9 +100,14 @@ export function fromJob<P extends { pid: number; ppid: number; at: number }>(all
  */
 export const SHARED = /\/nodemode:\d|VBCSCompiler|mspdbsrv|GradleDaemon|KotlinCompileDaemon|sccache|\bbazel\b|A-server\.jar|watchman|\badb\b|podman|conmon|catatonit|aardvark-dns|rootlessport|slirp4netns|\bpasta\b|krunkit|vfkit|gvproxy|qemu-system/i;
 
-/** The steps of the jobs running here; on Windows with the programs seen under each. */
+/** Whether a job has started a command here. */
+export const hasSteps = (job: string) => [...groups.values()].some((g) => g.job === job);
+/**
+ * The steps of the jobs running here; on Windows with the programs seen under each. Elsewhere without those whose group
+ * is empty: the number may be another program's by now.
+ */
 export const jobGroups = (procs: Map<number, Proc>) =>
-  [...groups.values()].flatMap((g) => (g.job ? [{ pid: g.pid, job: g.job, ...(process.platform === "win32" ? { pids: new Set([...g.seen].filter(([pid, k]) => Math.abs((procs.get(pid)?.at ?? -Infinity) - k.at) <= 2).map(([pid]) => pid)) } : {}) }] : []));
+  [...groups.values()].flatMap((g) => (g.job && (process.platform === "win32" || !(g.gone ||= !inUse(g.pid))) ? [{ pid: g.pid, job: g.job, ...(process.platform === "win32" ? { pids: new Set([...(g.gone ? [] : [g.pid]), ...[...g.seen].filter(([pid, k]) => Math.abs((procs.get(pid)?.at ?? -Infinity) - k.at) <= 2).map(([pid]) => pid)]) } : {}) }] : []));
 
 /** Windows: the programs in each job's job objects and their memory, now. Empty when there is no answer. */
 export async function jobObjectMemory(): Promise<Map<string, { pid: number; bytes: number }[]>> {
@@ -119,8 +124,10 @@ export async function jobObjectMemory(): Promise<Map<string, { pid: number; byte
 /** End a job's programs at once, without asking them: the machine is running out of memory. */
 export async function endNow(job: string, pids: number[]) {
   if (process.platform === "win32") {
-    const all = [...new Set([...[...groups.values()].filter((g) => g.job === job && !g.gone).map((g) => g.pid), ...pids])];
-    return void (await command("taskkill", ["/F", "/T", ...all.flatMap((p) => ["/pid", String(p)])]));
+    const steps = [...groups.values()].filter((g) => g.job === job && !g.gone).map((g) => g.pid);
+    // (/T goes by the starter's number alone, which may have been another program's: only for the steps themselves.)
+    const kill = (these: number[], ...how: string[]) => (these.length ? command("taskkill", ["/F", ...how, ...these.flatMap((p) => ["/pid", String(p)])]) : undefined);
+    return void (await Promise.all([kill(steps, "/T"), kill(pids.filter((p) => !steps.includes(p)))]));
   }
   for (const g of groups.values()) if (g.job === job && !g.gone) endGroup(g);
   for (const pid of pids)

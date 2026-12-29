@@ -1,6 +1,6 @@
 // The memory this machine has left, and what happens when it is nearly gone: the job that uses the most is stopped
 // before the system ends programs of its own choice, or stops responding.
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -43,8 +43,29 @@ export function cgroupMemory(root: string, self: string): { limitMB: number; ava
   return limit === Infinity ? undefined : { limitMB: Math.round(limit / MB), availableMB: Math.max(0, Math.round(available / MB)) };
 }
 
+/** macOS: free, inactive and purgeable memory, from vm_stat. */
+export function macAvailableMB(vmStat: string): number | undefined {
+  const pages = (what: string) => Number(new RegExp(`^Pages ${what}:\\s+(\\d+)\\.`, "m").exec(vmStat)?.[1] ?? NaN);
+  const mb = (["free", "speculative", "inactive", "purgeable"].reduce((n, w) => n + pages(w), 0) * Number(/page size of (\d+) bytes/.exec(vmStat)?.[1])) / MB;
+  return Number.isFinite(mb) ? Math.round(mb) : undefined;
+}
+
+/**
+ * What programs can still get. macOS keeps little memory free, so there the free pages alone say nothing; Node counts
+ * the others from libuv 1.52 on. When they can't be read, all of it: no job is stopped on a guess.
+ */
+export function availableMB(uv = process.versions.uv): number {
+  if (process.platform === "linux") return Math.round(os.freemem() / MB); // (with a limit, availableMemory counts file cache as used)
+  if (process.platform !== "darwin" || Number(uv.split(".")[1]) >= 52) return Math.round(process.availableMemory() / MB);
+  try {
+    return macAvailableMB(execFileSync("/usr/bin/vm_stat", { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] })) ?? Math.round(os.totalmem() / MB);
+  } catch {
+    return Math.round(os.totalmem() / MB);
+  }
+}
+
 let pretended: MemoryNow | undefined;
-/** Memory in all, and what programs can still get: macOS counts little of that as free (os.freemem). */
+/** Memory in all, and what programs can still get. */
 export function machineMemory(): MemoryNow {
   // Tests only: a file with the figures, so that no machine is really filled.
   if (process.env.MAISON_TEST_MEMORY) {
@@ -53,10 +74,8 @@ export function machineMemory(): MemoryNow {
     } catch {} // (just being written)
     if (pretended) return pretended;
   }
-  const linux = process.platform === "linux";
-  // (Linux: with a limit, availableMemory counts file cache as used.)
-  const whole = { totalMB: Math.round(os.totalmem() / MB), availableMB: Math.round((linux ? os.freemem() : process.availableMemory()) / MB) };
-  const box = linux ? cgroupMemory("/sys/fs/cgroup", read("/proc/self/cgroup")) : undefined;
+  const whole = { totalMB: Math.round(os.totalmem() / MB), availableMB: availableMB() };
+  const box = process.platform === "linux" ? cgroupMemory("/sys/fs/cgroup", read("/proc/self/cgroup")) : undefined;
   return box && box.limitMB < whole.totalMB ? { totalMB: box.limitMB, availableMB: Math.min(box.availableMB, whole.availableMB) } : whole;
 }
 
@@ -82,11 +101,10 @@ export function outOfMemory(r: Ended, worker: string, e: { usedMB?: number; left
   // (leftMB: the worker stopped it. Without: the system did, and the figure is from before.)
   const used = e.usedMB === undefined ? `it has ${gb(e.totalMB)}` : e.leftMB === undefined ? `the job was using at least ${gb(e.usedMB)} of ${gb(e.totalMB)}` : `the job was using ${gb(e.usedMB)}, and ${gb(e.leftMB)} of ${gb(e.totalMB)} was left`;
   const { steps, timings, peak, ran, assets } = r.summary;
-  return {
-    ...r,
-    status: "error",
-    summary: { failures: [], errors: [`stopped on ${worker}: the machine ${e.leftMB === undefined ? "ran" : "was almost"} out of memory`, used], steps, timings, peak, ran, assets, outOfMemory: { usedMB: e.usedMB, totalMB: e.totalMB } },
-  };
+  const errors = [`stopped on ${worker}: the machine ${e.leftMB === undefined ? "ran" : "was almost"} out of memory`, used];
+  // What the system ended may be a helper that the job did without: what failed then is the job's own.
+  const kept = e.leftMB === undefined ? { ...r.summary, errors: [...errors, ...r.summary.errors] } : { failures: [], errors, steps, timings, peak, ran, assets };
+  return { ...r, status: "error", summary: { ...kept, outOfMemory: { usedMB: e.usedMB, totalMB: e.totalMB } } };
 }
 
 /** How long a stopped job may take to end before the next one is looked at. */
@@ -104,6 +122,8 @@ export class MemoryWatch {
       read: () => MemoryNow;
       /** Jobs running here, oldest first. */
       running: () => string[];
+      /** Whether it has started a program yet. */
+      started: (job: string) => boolean;
       /** What each used at the last sample, and what each uses now. */
       last: () => Map<string, JobUse>;
       uses: () => Promise<Map<string, JobUse>>;
@@ -138,7 +158,7 @@ export class MemoryWatch {
     const running = this.o.running();
     const last = this.o.last();
     // One without a figure is newer than the last sample: it grew the fastest.
-    const job = running.findLast((j) => !last.has(j)) ?? largest(last, running);
+    const job = running.findLast((j) => !last.has(j) && this.o.started(j)) ?? largest(last, running);
     if (job) this.o.killed(job);
   }
 

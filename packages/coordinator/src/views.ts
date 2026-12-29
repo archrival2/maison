@@ -57,6 +57,7 @@ const plain = (e: string) => e.replace(/^\[err\] /, "").trim();
 export function firstError(j: Job, log: () => string[] = () => []): FirstError | undefined {
   if (!FAILED.has(j.status)) return undefined;
   const s = j.summary;
+  if (s?.outOfMemory) return { text: s.errors[0], detail: s.errors.slice(1).join("\n").slice(0, 600) };
   const f = s?.failures?.[0];
   if (f) return { text: f.name, ...(f.message ? { detail: f.message.slice(0, 600) } : {}), ...(f.location ? { where: f.location } : {}), ...(s!.failures.length > 1 ? { more: s!.failures.length - 1 } : {}) };
   if (j.status === "timeout") return { text: `Stopped after reaching its ${Math.round(j.timeoutSec / 60)}-minute limit.` };
