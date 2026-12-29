@@ -3,6 +3,19 @@
 This page is for anyone updating Maison. It lists what changed in each version, newest first. Versions follow
 semantic versioning, with 0.x versions until 1.0.
 
+## 0.3.3 (not released yet)
+
+New:
+
+- A job that fills its machine's memory no longer takes the machine down. Maison stops the job in time, says how much it
+  used, and starts it again on a machine with more memory.
+- `maison job` and the job's page show the most memory that the job held.
+
+Fixed:
+
+- On Linux, the worker and all its jobs stopped when the system ended one job for memory.
+- The memory of a Mac was shown as nearly full, which could keep renders and other plugin jobs away from it.
+
 ## 0.3.2 (2026-12-28)
 
 New in this version:

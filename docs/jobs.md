@@ -61,6 +61,7 @@ maison run --worker office-pc        # on this machine only
 maison run --version 8.0             # where this version of the tool is, such as .NET SDK 8.0
 maison run --needs docker            # where Docker works
 maison run --needs "gpu.vram>=16000" # where a graphics card has 16 GB or more
+maison run --needs "memoryMB>=32000" # where the machine has 32 GB of memory or more
 ```
 
 `maison worker list` shows your machines, and `maison worker list --hardware` what is in them.
@@ -165,6 +166,21 @@ files for 7 days, and `maison artifacts forget` deletes them sooner. The job's p
 A failed test comes with what the pool knows about it: whether it's new, failed before, or fails only now and then. When
 it passed at an earlier commit, `maison bisect` with the job's id finds the commit that broke it. [Find the commit that
 broke a test](how-to/find-the-commit.md) shows how.
+
+## If a job needs too much memory
+
+Maison watches the memory of every machine. When one has almost none left, Maison stops the job there that uses the
+most, and the machine and its other jobs go on. The job then starts again on a machine with more memory, once. If there
+is no such machine, or you sent the job to that one by name, the result says what happened:
+
+```
+error: stopped on laptop: the machine was almost out of memory
+  the job was using 26.4 GB, and 1.5 GB of 30.7 GB was left
+  machines with more memory: office-pc (64 GB)
+```
+
+`maison job` shows the most memory that a finished job held. If a job always needs a large machine, say so with
+`--needs`, as in the example above. The reference has [the exact limits](job-reference.md#when-memory-runs-out).
 
 ## If something goes wrong
 

@@ -333,6 +333,18 @@ test("stopped again, sent by name, or with nothing larger: an error that names t
   assert.deepEqual([p.ran, j.status, j.summary.errors.at(-1)], [["small", "medium"], "error", "machines with more memory: large (61 GB)"]);
 });
 
+test("a piece of a split job moves the same way, and the rest of its group goes on", async (t) => {
+  const p = await pool({ small: 16, large: 61 }, { passes: "large" });
+  t.after(() => p.co.close());
+  await all(p);
+  p.co.c.workers.get("large").info.placement = "paused";
+  const id = p.submit({ groupId: "g-00000000d1", shard: { index: 0, count: 1, start: 0, end: 0 } });
+  await waitFor(() => p.ran.length === 1 && p.co.c.getJob(id).status === "queued", { what: "stopped on the small one" });
+  p.co.c.workers.get("large").info.placement = "normal";
+  p.co.c.schedule();
+  assert.deepEqual([(await waitJobs(p.co.c, [id], 5000))[0].status, p.ran], ["passed", ["small", "large"]]);
+});
+
 test("a job that was cancelled while it was being stopped is cancelled, not moved", async (t) => {
   const p = await pool({ small: 16, large: 61 }, { first: (co, j) => co.c.cancelJob(j.jobId) });
   t.after(() => p.co.close());
