@@ -107,6 +107,7 @@ function draw() {
         !live && times(e.timings),
         h("section", { "data-key": "facts" }, h("h3", {}, "Details"), h("dl", {},
           fact("Project", e.project), fact("Machine", list(e.machines)), fact("Tests", t && `${t.passed.toLocaleString()} passed, ${t.failed.toLocaleString()} failed${t.skipped ? `, ${t.skipped.toLocaleString()} skipped` : ""}`),
+          fact("Memory", j.peak?.jobMB && `${j.peak.jobMB >= 1024 ? `${(j.peak.jobMB / 1024).toFixed(1)} GB` : `${j.peak.jobMB} MB`} at most`),
           fact("Attempts", j.attempts > 1 && `${j.attempts}${j.retriedBecause ? `: ${j.retriedBecause}` : ""}`), fact("Kept folder", j.kept && `${j.kept.dir} on ${j.kept.worker ?? "the machine"}, until ${new Date(j.kept.until).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`),
           fact("Files kept until", j.artifacts?.expiresAt && new Date(j.artifacts.expiresAt).toLocaleDateString([], { day: "numeric", month: "long" })), fact("Job ID", id)))))
   ].filter(Boolean));

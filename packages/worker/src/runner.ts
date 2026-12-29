@@ -13,6 +13,11 @@ import { killTree, ownGroup } from "./own-programs.js";
 import { adapterEnv, builtinAdapters, durationMs as parseDuration, planAdapter, q, type Adapters, type Step, winText } from "./adapters.js";
 
 const isWin = process.platform === "win32";
+/**
+ * Linux: when memory runs out, the system ends a job's programs first, not Maison or the owner's. The shell says so for
+ * itself before it runs the command ($0), so that everything the command starts has it.
+ */
+const END_FIRST = '{ echo 1000 > /proc/self/oom_score_adj; } 2>/dev/null; exec /bin/sh -c "$0"';
 
 export { q, nodeInstall, INSTALL_MARKER, type Step } from "./adapters.js";
 
@@ -330,7 +335,8 @@ export function runSteps(opts: {
       const key = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
       const stepEnv = step.path ? { ...env, [key]: [...step.path, env[key]].filter(Boolean).join(path.delimiter) } : env;
       try {
-        p = spawn(step.cmd, { cwd: step.cwd ?? cwd, env: stepEnv, shell: true, detached: !isWin, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+        const how = { cwd: step.cwd ?? cwd, env: stepEnv, detached: !isWin, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] as ["ignore", "pipe", "pipe"] };
+        p = process.platform === "linux" ? spawn("/bin/sh", ["-c", END_FIRST, step.cmd], how) : spawn(step.cmd, { ...how, shell: true });
       } catch (e: any) {
         emit("system", `failed to start: ${e.message}`);
         return resolve(127);

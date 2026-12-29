@@ -10,12 +10,12 @@
 // falls back to whole-machine numbers.
 import fs from "node:fs";
 import os from "node:os";
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { spawnProgram, runProgram } from "./tools.js";
 import { stopChild } from "@maison/shared";
 import { DrmSampler } from "./gpuload.js";
 
-export type Proc = { pid: number; ppid: number; name: string; /** Windows: when it started (ms), exactly as Win32_Process has it. */ at?: number; cpuPct?: number; gpuPct?: number; gpuMemMB?: number };
+export type Proc = { pid: number; ppid: number; name: string; /** Windows: when it started (ms), exactly as Win32_Process has it. */ at?: number; cpuPct?: number; gpuPct?: number; gpuMemMB?: number; /** Its process group (not on Windows). */ pgid?: number; /** The memory it holds. */ memMB?: number };
 export type Snapshot = {
   at: number;
   procs: Map<number, Proc>;
@@ -72,10 +72,10 @@ export function othersLoad(s: Snapshot, ours: Set<number>) {
   return { cpuPct: Math.min(100, cpu), gpuPct: Math.min(100, gpu), gpuMemMB: gpuMem, oursGpuMemMB: oursGpuMem, users };
 }
 
-/** The Windows sampler: prints one block per sample (P pid ppid cpu name / T pid start / G pid engtype util / M pid bytes / E). */
+/** The Windows sampler: prints one block per sample (P pid ppid cpu name / T pid start / W pid bytes / G pid engtype util / M pid bytes / E). */
 /**
  * Windows: a job object for each step of a job, in which Windows itself keeps what the step started, also when its starter
- * is long gone. Requests come on stdin ("add <pid>", "left <pid>", "drop <pid>") and are answered beside the samples
+ * is long gone. Requests come on stdin ("add <pid>", "left <pid>", "mem <pid>", "drop <pid>") and are answered beside the samples
  * ("J <op> <pid> <answer>", on a line of its own also in the middle of another one). A program that wants out of a job object may leave it, or some would not start at all.
  */
 const WINDOWS_JOBS = `
@@ -115,6 +115,14 @@ public static class MaisonJobs {
       return "ok " + string.Join(",", s.ToArray());
     } finally { Marshal.FreeHGlobal(b); }
   }
+  static string Mem(int pid) {
+    string l = Left(pid);
+    if (!l.StartsWith("ok ")) return l;
+    List<string> s = new List<string>();
+    foreach (string id in l.Substring(3).Split(','))
+      try { using (System.Diagnostics.Process p = System.Diagnostics.Process.GetProcessById(int.Parse(id))) s.Add(id + ":" + p.WorkingSet64); } catch { }
+    return "ok " + string.Join(",", s.ToArray());
+  }
   static void Say(string l) { Console.Out.Write("\\n" + l + "\\n"); Console.Out.Flush(); }
   public static void Start() {
     Say("J ready");
@@ -122,7 +130,7 @@ public static class MaisonJobs {
       string l;
       while ((l = Console.In.ReadLine()) != null) {
         string[] a = l.Split(' '); int pid = int.Parse(a[1]); string r = "ok";
-        if (a[0] == "add") r = Add(pid); else if (a[0] == "left") r = Left(pid); else Drop(pid);
+        if (a[0] == "add") r = Add(pid); else if (a[0] == "left") r = Left(pid); else if (a[0] == "mem") r = Mem(pid); else Drop(pid);
         Say("J " + a[0] + " " + pid + " " + r);
       }
       Environment.Exit(0); // the worker is gone
@@ -136,7 +144,7 @@ public static class MaisonJobs {
 
 export const WINDOWS_SCRIPT = (intervalSec: number, jobs = true) => `
 $ErrorActionPreference = 'SilentlyContinue'
-${jobs ? WINDOWS_JOBS : ""}$paths = '\\Process(*)\\ID Process', '\\Process(*)\\Creating Process ID', '\\Process(*)\\% Processor Time', '\\Process(*)\\Elapsed Time', '\\GPU Engine(*)\\Utilization Percentage', '\\GPU Process Memory(*)\\Dedicated Usage', '\\GPU Adapter Memory(*)\\Dedicated Usage', '\\GPU Adapter Memory(*)\\Shared Usage'
+${jobs ? WINDOWS_JOBS : ""}$paths = '\\Process(*)\\ID Process', '\\Process(*)\\Creating Process ID', '\\Process(*)\\% Processor Time', '\\Process(*)\\Elapsed Time', '\\Process(*)\\Working Set - Private', '\\GPU Engine(*)\\Utilization Percentage', '\\GPU Process Memory(*)\\Dedicated Usage', '\\GPU Adapter Memory(*)\\Dedicated Usage', '\\GPU Adapter Memory(*)\\Shared Usage'
 while ($true) {
   $s = (Get-Counter -Counter $paths -ErrorAction SilentlyContinue).CounterSamples
   $p = @{}
@@ -144,8 +152,8 @@ while ($true) {
     $path = $x.Path.ToLowerInvariant()
     if ($path -match '\\\\process\\((.+)\\)\\\\(.+)$') {
       $i = $matches[1]; $c = $matches[2]
-      if (-not $p.ContainsKey($i)) { $p[$i] = @{ id = -1; pp = 0; cpu = 0; at = 0 } }
-      if ($c -eq 'id process') { $p[$i].id = [int]$x.RawValue } elseif ($c -eq 'creating process id') { $p[$i].pp = [int]$x.RawValue } elseif ($c -eq 'elapsed time') { $p[$i].at = [math]::Floor($x.RawValue / 10000) - 11644473600000 } else { $p[$i].cpu = $x.CookedValue }
+      if (-not $p.ContainsKey($i)) { $p[$i] = @{ id = -1; pp = 0; cpu = 0; at = 0; ws = 0 } }
+      if ($c -eq 'id process') { $p[$i].id = [int]$x.RawValue } elseif ($c -eq 'creating process id') { $p[$i].pp = [int]$x.RawValue } elseif ($c -eq 'elapsed time') { $p[$i].at = [math]::Floor($x.RawValue / 10000) - 11644473600000 } elseif ($c -eq 'working set - private') { $p[$i].ws = $x.RawValue } else { $p[$i].cpu = $x.CookedValue }
     } elseif ($path -match 'pid_(\\d+)_luid_(0x[0-9a-f]+_0x[0-9a-f]+)_.*engtype_([a-z0-9]+)\\)\\\\utilization') {
       if ($x.CookedValue -gt 0.1) { "G $($matches[1]) $($matches[3]) $([math]::Round($x.CookedValue, 1)) $($matches[2])" }
     } elseif ($path -match 'gpu adapter memory\\(luid_(0x[0-9a-f]+_0x[0-9a-f]+)_phys_\\d+\\)\\\\(dedicated|shared) usage') {
@@ -154,7 +162,7 @@ while ($true) {
       if ($x.RawValue -gt 0) { "M $($matches[1]) $($x.RawValue)" }
     }
   }
-  foreach ($k in $p.Keys) { $v = $p[$k]; if ($v.id -gt 0) { "P $($v.id) $($v.pp) $([math]::Round($v.cpu, 1)) $($k -replace '#\\d+$', '')"; "T $($v.id) $($v.at)" } }
+  foreach ($k in $p.Keys) { $v = $p[$k]; if ($v.id -gt 0) { "P $($v.id) $($v.pp) $([math]::Round($v.cpu, 1)) $($k -replace '#\\d+$', '')"; "T $($v.id) $($v.at)"; "W $($v.id) $($v.ws)" } }
   'E'
   [Console]::Out.Flush()
   Start-Sleep -Seconds ${intervalSec}
@@ -177,6 +185,9 @@ export function parseWindowsBlock(lines: string[], cores = os.cpus().length): Sn
     } else if (t[0] === "T" && t.length === 3) {
       const p = procs.get(Number(t[1]));
       if (p) p.at = Number(t[2]);
+    } else if (t[0] === "W" && t.length === 3) {
+      const p = procs.get(Number(t[1]));
+      if (p) p.memMB = Number(t[2]) / 1048576;
     } else if (t[0] === "G" && (t.length === 4 || t.length === 5)) {
       const m = eng.get(Number(t[1])) ?? new Map<string, number>();
       m.set(t[2], (m.get(t[2]) ?? 0) + Number(t[3]));
@@ -238,6 +249,32 @@ export function parsePmon(lines: string[]): Map<number, { gpuPct: number; gpuMem
   return out;
 }
 
+let pageKB: number | undefined;
+/** macOS and Linux: every program now, with its memory; Linux with its CPU time (ticks), macOS with its CPU use. */
+export async function listPrograms(): Promise<(Proc & { ticks?: number })[]> {
+  const out: (Proc & { ticks?: number })[] = [];
+  if (process.platform === "linux") {
+    try {
+      pageKB ??= Number(execFileSync("getconf", ["PAGESIZE"], { encoding: "utf8" })) / 1024;
+    } catch {
+      pageKB = 4;
+    }
+    for (const n of fs.readdirSync("/proc").filter((x) => /^\d+$/.test(x)))
+      try {
+        const st = fs.readFileSync(`/proc/${n}/stat`, "utf8");
+        const f = st.slice(st.lastIndexOf(")") + 2).split(" ");
+        out.push({ pid: Number(n), ppid: Number(f[1]), pgid: Number(f[2]), name: st.slice(st.indexOf("(") + 1, st.lastIndexOf(")")), ticks: Number(f[11]) + Number(f[12]), memMB: (Number(f[21]) * pageKB) / 1024 });
+      } catch {}
+    return out;
+  }
+  const r = await runProgram("ps", ["-A", "-o", "pid=,ppid=,pgid=,rss=,%cpu=,comm="], 10_000);
+  for (const l of r.out.split(/\r?\n/)) {
+    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+(.*)$/.exec(l);
+    if (m) out.push({ pid: Number(m[1]), ppid: Number(m[2]), pgid: Number(m[3]), memMB: Number(m[4]) / 1024, cpuPct: Number(m[5]) / os.cpus().length, name: m[6].split("/").pop() ?? m[6] });
+  }
+  return out;
+}
+
 export class ProcSampler {
   private snap?: Snapshot;
   private child?: ChildProcess;
@@ -285,7 +322,7 @@ export class ProcSampler {
   }
 
   /** Windows: ask about the job object of the step started as `pid` (WINDOWS_JOBS); undefined when there is no answer. */
-  jobObject(op: "add" | "left" | "drop", pid: number): Promise<string | undefined> {
+  jobObject(op: "add" | "left" | "mem" | "drop", pid: number): Promise<string | undefined> {
     const { asked, child } = this;
     if (!asked) return Promise.resolve(undefined);
     return new Promise((res) => {
@@ -393,29 +430,17 @@ export class ProcSampler {
     const now = Date.now();
     const dt = this.prevAt ? (now - this.prevAt) / 1000 : 0;
     let cpu = false;
+    const list = await listPrograms();
     if (process.platform === "linux") {
       const hz = 100;
-      const ticks = new Map<number, number>();
-      for (const n of fs.readdirSync("/proc").filter((x) => /^\d+$/.test(x))) {
-        try {
-          const st = fs.readFileSync(`/proc/${n}/stat`, "utf8");
-          const name = st.slice(st.indexOf("(") + 1, st.lastIndexOf(")"));
-          const f = st.slice(st.lastIndexOf(")") + 2).split(" ");
-          const pid = Number(n);
-          const t = Number(f[11]) + Number(f[12]);
-          ticks.set(pid, t);
-          const prev = this.prevTicks.get(pid);
-          procs.set(pid, { pid, ppid: Number(f[1]), name, ...(dt && prev !== undefined ? { cpuPct: (100 * (t - prev)) / hz / dt / os.cpus().length } : {}) });
-        } catch {}
+      for (const { ticks = 0, ...p } of list) {
+        const prev = this.prevTicks.get(p.pid);
+        procs.set(p.pid, { ...p, ...(dt && prev !== undefined ? { cpuPct: (100 * (ticks - prev)) / hz / dt / os.cpus().length } : {}) });
       }
-      this.prevTicks = ticks;
+      this.prevTicks = new Map(list.map((p) => [p.pid, p.ticks ?? 0]));
       cpu = dt > 0;
     } else {
-      const r = await runProgram("ps", ["-A", "-o", "pid=,ppid=,%cpu=,comm="], 10_000);
-      for (const l of r.out.split(/\r?\n/)) {
-        const m = /^\s*(\d+)\s+(\d+)\s+([\d.]+)\s+(.*)$/.exec(l);
-        if (m) procs.set(Number(m[1]), { pid: Number(m[1]), ppid: Number(m[2]), cpuPct: Number(m[3]) / os.cpus().length, name: m[4].split("/").pop() ?? m[4] });
-      }
+      for (const p of list) procs.set(p.pid, p);
       cpu = procs.size > 0;
     }
     this.prevAt = now;

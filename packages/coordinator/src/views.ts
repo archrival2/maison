@@ -96,6 +96,7 @@ export function plainWait(c: Coordinator, j: Job): string {
   const every = (re: RegExp) => why.every(([, y]) => re.test(y));
   if (every(/^paused/)) return `${names(why)} ${why.length > 1 ? "are" : "is"} paused.`;
   if (every(/^updating/)) return `${names(why)} ${why.length > 1 ? "are" : "is"} updating.`;
+  if (every(/out of memory/)) return `${names(why)} ${why.length > 1 ? "are" : "is"} almost out of memory. The job starts when there is room again.`;
   if (every(/^problem$/)) return `${names(why)} ${why.length > 1 ? "have" : "has"} a problem and can't run jobs.`;
   if (every(/in use|someone|idle/i)) return `${names(why)} ${why.length > 1 ? "are" : "is"} in use. The job starts when ${why.length > 1 ? "one of them is" : "it's"} idle.`;
   if (every(/GPU memory/)) return `Not enough free graphics memory on ${names(why)}. Other programs are using it.`;

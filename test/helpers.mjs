@@ -358,7 +358,10 @@ export function startRealWorker(url, { workerId = "real-worker", maxJobs = 1, en
   const noGpu = path.join(home, "no-nvidia-smi");
   // Nor the machine's podman or Apple tools: a test that wants them gives stand-ins (MAISON_PODMAN,
   // MAISON_APPLE_TOOLS). Only NVIDIA's GPU load, which noGpu hides (other vendors' would be the machine's).
-  const e = { ...process.env, MAISON_HOME: home, MAISON_URL: url, MAISON_WORKER_CONFIG: cfgFile, MAISON_FAKE_BENCH: "1000", MAISON_NVIDIA_SMI: noGpu, MAISON_GPU_LOAD: "nvidia", MAISON_GPU_BENCH: "0", MAISON_PODMAN: path.join(home, "no-podman"), MAISON_APPLE_TOOLS: path.join(home, "no-apple-tools"), MAISON_LLM_URLS: "", ...env };
+  // Plenty of memory, whatever else the machine does: one that runs short would take no jobs.
+  const memory = path.join(home, "memory.json");
+  fs.writeFileSync(memory, JSON.stringify({ totalMB: Math.round(os.totalmem() / 1048576), availableMB: Math.round(os.totalmem() / 1048576) }));
+  const e = { ...process.env, MAISON_HOME: home, MAISON_URL: url, MAISON_WORKER_CONFIG: cfgFile, MAISON_FAKE_BENCH: "1000", MAISON_NVIDIA_SMI: noGpu, MAISON_GPU_LOAD: "nvidia", MAISON_GPU_BENCH: "0", MAISON_PODMAN: path.join(home, "no-podman"), MAISON_APPLE_TOOLS: path.join(home, "no-apple-tools"), MAISON_LLM_URLS: "", MAISON_TEST_MEMORY: memory, ...env };
   delete e.MAISON_LOG_FILE;
   // Set by the test runner: a job's own `node --test` would report to this run instead of failing.
   delete e.NODE_TEST_CONTEXT;
