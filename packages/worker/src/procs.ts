@@ -255,7 +255,7 @@ export async function listPrograms(): Promise<(Proc & { ticks?: number })[]> {
   const out: (Proc & { ticks?: number })[] = [];
   if (process.platform === "linux") {
     try {
-      pageKB ??= Number(execFileSync("getconf", ["PAGESIZE"], { encoding: "utf8" })) / 1024;
+      pageKB ??= Number(execFileSync("getconf", ["PAGESIZE"], { encoding: "utf8", windowsHide: true })) / 1024;
     } catch {
       pageKB = 4;
     }

@@ -335,8 +335,8 @@ export function runSteps(opts: {
       const key = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
       const stepEnv = step.path ? { ...env, [key]: [...step.path, env[key]].filter(Boolean).join(path.delimiter) } : env;
       try {
-        const how = { cwd: step.cwd ?? cwd, env: stepEnv, detached: !isWin, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] as ["ignore", "pipe", "pipe"] };
-        p = process.platform === "linux" ? spawn("/bin/sh", ["-c", END_FIRST, step.cmd], how) : spawn(step.cmd, { ...how, shell: true });
+        const linux = process.platform === "linux";
+        p = spawn(linux ? "/bin/sh" : step.cmd, linux ? ["-c", END_FIRST, step.cmd] : [], { cwd: step.cwd ?? cwd, env: stepEnv, shell: !linux, detached: !isWin, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
       } catch (e: any) {
         emit("system", `failed to start: ${e.message}`);
         return resolve(127);
