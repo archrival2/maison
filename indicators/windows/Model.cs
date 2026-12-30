@@ -7,7 +7,7 @@ namespace Maison.Indicator;
 
 public record Slots(int Used, int Max);
 public record PoolSummary(int WorkersOnline, int Workers, Slots Slots, int Running, int Queued, bool LastFailed);
-public record WorkerView(string Id, bool Online, bool Healthy, string Os, Slots Slots, string Mode, string? Busy = null, string? Problem = null);
+public record WorkerView(string Id, bool Online, bool Healthy, string Os, Slots Slots, string Mode, string? Busy = null, string? Problem = null, bool ModeLocked = false);
 public record JobProgress(double Done, double Total);
 public record JobTests(int Total, int Failed);
 public record JobView(string Id, string Title, string Status, string? Worker, double CreatedAt)
@@ -105,6 +105,9 @@ public static class Model
 
     public static readonly (string Mode, string Label)[] Modes = [("normal", "Any time"), ("on-request", "When asked"), ("paused", "Paused")];
 
+    /// <summary>The dashboard's page for this machine's mode when the icon isn't allowed to change it, else null.</summary>
+    public static string? ModePage(WorkerView w) => w.ModeLocked ? $"/settings#machine-{Uri.EscapeDataString(w.Id)}" : null;
+
     public static Uri EventsUrl(string b, string host)
     {
         b = b.TrimEnd('/');
@@ -134,6 +137,8 @@ public static class SelfTest
         Eq(Model.WorkerLine(new("mini", true, false, "m", new(0, 2), "normal", Problem: "disk low")), "mini   0/2   can't run jobs: disk low", "worker unhealthy");
         Eq(Model.WorkerLine(new("pc-2", true, true, "w", new(1, 4), "paused")), "pc-2   1/4   paused", "worker paused");
         Eq(Model.WorkerLine(new("wsl", true, true, "l", new(0, 2), "normal", Busy: "GPU busy with another program")), "wsl   0/2   busy: GPU busy with another program", "worker busy");
+        Eq(Model.ModePage(new("pc-2", true, true, "w", new(1, 4), "paused")), null, "the mode is changed in the menu");
+        Eq(Model.ModePage(new("pc 2", true, true, "w", new(1, 4), "normal", ModeLocked: true)), "/settings#machine-pc%202", "only the dashboard can change the mode");
         static string Jobs(PoolSummary p, params (string Id, string Status)[] all)
         {
             var (jobs, more) = Model.MenuJobs(new(p, [], [.. all.Select(x => new JobView(x.Id, "t", x.Status, null, 0))], ""));

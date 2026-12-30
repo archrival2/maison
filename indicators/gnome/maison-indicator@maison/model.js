@@ -103,6 +103,9 @@ export const MODES = [
   ['paused', 'Paused'],
 ];
 
+/** The dashboard's page for this machine's mode when the icon isn't allowed to change it, else null. */
+export const modePage = (w) => (w.modeLocked ? `/settings#machine-${encodeURIComponent(w.id)}` : null);
+
 /** The /events URL for a coordinator URL and this machine's name. */
 export function eventsUrl(base, host) {
   return `${base.replace(/\/+$/, '').replace(/^http/, 'ws')}/events?host=${encodeURIComponent(host ?? '')}`;

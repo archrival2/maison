@@ -206,7 +206,8 @@ sealed class TrayApp : ApplicationContext
             if (own is not null)
             {
                 var sub = new ToolStripMenuItem($"This machine ({own.Id}): {Model.Modes.First(x => x.Mode == own.Mode).Label}");
-                foreach (var (mode, label) in Model.Modes)
+                if (Model.ModePage(own) is { } page) sub.DropDownItems.Add("Change on the dashboard", null, (_, _) => OpenDashboard(page));
+                else foreach (var (mode, label) in Model.Modes)
                     sub.DropDownItems.Add(new ToolStripMenuItem(label, null, (_, _) => SetMode(mode)) { Checked = mode == own.Mode });
                 m.Items.Add(sub);
             }

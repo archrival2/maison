@@ -390,7 +390,9 @@ class MaisonButton extends PanelMenu.Button {
         if (models) this.menu.addMenuItem(new PopupMenu.PopupMenuItem(models, {reactive: false}));
         if (own) {
             const sub = new PopupMenu.PopupSubMenuMenuItem(`This machine (${own.id}): ${model.MODES.find(([m]) => m === own.mode)[1]}`);
-            for (const [mode, label] of model.MODES) {
+            const page = model.modePage(own);
+            if (page) sub.menu.addAction('Change on the dashboard', () => this._openDashboard(page));
+            for (const [mode, label] of page ? [] : model.MODES) {
                 const item = new PopupMenu.PopupMenuItem(label);
                 item.setOrnament(mode === own.mode ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
                 item.connect('activate', () => this.setMode(mode));
