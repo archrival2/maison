@@ -27,6 +27,9 @@ private func iconAndLines() {
     expect(Model.workerLine(w("mini", healthy: false, max: 2, problem: "disk low")) == "mini   0/2   can't run jobs: disk low")
     expect(Model.workerLine(w("pc-2", mode: "paused", used: 1)) == "pc-2   1/4   paused")
     expect(Model.workerLine(w("wsl", max: 2, busy: "GPU busy with another program")) == "wsl   0/2   busy: GPU busy with another program")
+    expect(Model.modePage(w("pc-2", mode: "paused")) == nil)
+    var locked = w("pc 2"); locked.modeLocked = true
+    expect(Model.modePage(locked) == "/settings#machine-pc%202")
     func jobs(_ failed: Bool, _ all: [(String, String)]) -> String {
         var p = pool; p.lastFailed = failed
         let list = all.map { JobView(id: $0.0, title: "t", status: $0.1, createdAt: 0) }

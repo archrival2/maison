@@ -131,9 +131,12 @@ test("machine mode: refused unless that machine's helper allows workerMode; then
   try {
     await waitFor(() => co.c.workers.get("box1")?.status === "online", { what: "worker" });
     const v = listen(co.url, "box1");
+    await waitFor(() => v.state, { what: "state" });
+    assert.equal(v.state.workers[0].modeLocked, true, "the icon is told that it can't change the mode");
     let r = await post("on-request");
     assert.equal(r.status, 409);
-    assert.match(r.body.error, /no helper|helper/);
+    assert.match(r.body.error, /^box1 wasn't changed: .*dashboard.*"Pause from the icon"/);
+    assert.ok(r.body.error.length < 255, "Windows cuts a longer notification");
     assert.equal((await post("sideways")).status, 400);
 
     fs.writeFileSync(path.join(hhome, "helper.json"), JSON.stringify({ schemaVersion: 1, machine: "box1", helperId: "box1-me", features: { workerMode: { enabled: true } } }));
@@ -141,6 +144,7 @@ test("machine mode: refused unless that machine's helper allows workerMode; then
     delete e.NODE_TEST_CONTEXT;
     h = track(spawn(process.execPath, [path.join(ROOT, "packages/worker/dist/helper/index.js"), "serve"], { env: e, stdio: "ignore" }));
     await waitFor(() => co.c.helpers.find("box1")?.features.find((f) => f.name === "workerMode")?.enabled, { timeoutMs: 20_000, what: "helper with workerMode" });
+    await waitFor(() => v.state.workers[0].modeLocked === undefined, { timeoutMs: 5000, what: "the icon told that it can now" });
 
     r = await post("on-request");
     assert.equal(r.status, 200, JSON.stringify(r.body));

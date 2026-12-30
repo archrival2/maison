@@ -446,6 +446,8 @@ export function startServer(c: Coordinator, cfg: CoordinatorConfig, opts: { tls?
   const access = new Access(c.db, auth);
   c.access = access;
   const helpers = (c.helpers ??= new Helpers());
+  // (What the icon on its machine may do is part of what the icons are told.)
+  helpers.onChange = () => c.changes.emit("workers");
   const views = new Views(c, () => cfg.retentionDays);
   const backups = opts.home ? new Backups(opts.home, undefined, (fn) => c.store.withLock(UPKEEP, fn)) : undefined;
   const updates = opts.home
@@ -803,8 +805,7 @@ export function startServer(c: Coordinator, cfg: CoordinatorConfig, opts: { tls?
           const placement = ({ normal: null, "on-request": "on-request", paused: "paused" } as Record<string, string | null>)[b.mode];
           if (placement === undefined) return json(res, 400, { error: 'send {"mode": "normal" | "on-request" | "paused"}' });
           if (!c.workers.has(machine)) return json(res, 404, { error: `no worker ${machine}` });
-          const why = helpers.whyUnavailable(machine, "workerMode");
-          if (why) return json(res, 409, { error: why });
+          if (helpers.whyUnavailable(machine, "workerMode")) return json(res, 409, { error: `${machine} wasn't changed: its icon isn't allowed to. Change it on the dashboard, under Settings, or turn on "Pause from the icon" in Maison on that computer, under Extras.` });
           if (!settings) return json(res, 409, { error: "this coordinator was started without its config file, so settings can't be changed here" });
           const r = settings.setWorker(machine, "placement", placement, `${who?.name ?? "anyone"} (indicator)`, `helper on ${machine}`);
           // Placement is decided here, so it takes effect now; the worker registers with the same value once no job

@@ -132,9 +132,13 @@ struct MenuContent: View {
             if let m = Model.modelsLine(s) { Text(m) }
             if let own = s.workers.first(where: { $0.id == pool.conn?.machine }) {
                 Menu("This machine (\(own.id)): \(Model.modes.first { $0.0 == own.mode }?.1 ?? own.mode)") {
-                    ForEach(Model.modes, id: \.0) { m in
-                        Button { app.setMode(m.0) } label: {
-                            if m.0 == own.mode { Label(m.1, systemImage: "checkmark") } else { Text(m.1) }
+                    if let page = Model.modePage(own) {
+                        Button("Change on the dashboard") { app.open(page) }
+                    } else {
+                        ForEach(Model.modes, id: \.0) { m in
+                            Button { app.setMode(m.0) } label: {
+                                if m.0 == own.mode { Label(m.1, systemImage: "checkmark") } else { Text(m.1) }
+                            }
                         }
                     }
                 }

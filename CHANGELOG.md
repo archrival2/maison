@@ -3,6 +3,13 @@
 This page is for anyone updating Maison. It lists what changed in each version, newest first. Versions follow
 semantic versioning, with 0.x versions until 1.0.
 
+## 0.3.4 (not released yet)
+
+Fixed:
+
+- The icon in the tray or menu bar offered to pause its machine even when it wasn't allowed to, and the machine went on
+  taking jobs. The icon now opens the dashboard's page for that machine instead.
+
 ## 0.3.3 (2026-12-30)
 
 New in this version:

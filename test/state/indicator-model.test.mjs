@@ -74,6 +74,8 @@ test("job lines, notifications, reconnect delays, URLs", () => {
   assert.deepEqual([0, 1, 2, 3, 9].map(m.reconnectDelayMs), [1000, 2000, 5000, 10000, 10000]);
   assert.equal(m.eventsUrl("https://c:7878/", "box 1"), "wss://c:7878/events?host=box%201");
   assert.equal(m.ownWorker(state(), "pc-2").mode, "paused");
+  assert.equal(m.modePage(m.ownWorker(state(), "pc-2")), null, "the mode is changed in the menu");
+  assert.equal(m.modePage({ id: "pc 2", mode: "normal", modeLocked: true }), "/settings#machine-pc%202", "only the dashboard can change it");
   assert.equal(m.SILENCE_MS, 35000);
 });
 

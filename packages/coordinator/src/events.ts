@@ -73,6 +73,7 @@ export function poolState(c: Coordinator) {
       os: w.info.os.family,
       slots: { used: w.running.size, max: w.info.maxConcurrentJobs },
       mode: w.info.placement === "on-request" ? "on-request" : w.info.placement === "paused" ? "paused" : "normal",
+      ...(c.helpers?.whyUnavailable(w.info.workerId, "workerMode") ? { modeLocked: true } : {}),
       ...(w.busy?.gpu || w.busy?.cpu ? { busy: busyLine((w.busy.gpu ?? w.busy.cpu)!) } : {}),
       ...(w.problem && w.healthy === false ? { problem: w.problem.slice(0, 160) } : {}),
       // "Intel Core i9-10900K · NVMe 1586 MB/s · Hyper-V"

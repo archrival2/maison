@@ -22,6 +22,7 @@ struct WorkerView: Codable, Equatable, Identifiable {
     var mode: String
     var busy: String?
     var problem: String?
+    var modeLocked: Bool? = nil
 }
 
 struct Progress: Codable, Equatable { var done: Double; var total: Double }
@@ -136,6 +137,11 @@ enum Model {
     }
 
     static let modes: [(String, String)] = [("normal", "Any time"), ("on-request", "When asked"), ("paused", "Paused")]
+
+    /// The dashboard's page for this machine's mode when the icon isn't allowed to change it, else nil.
+    static func modePage(_ w: WorkerView) -> String? {
+        w.modeLocked == true ? "/settings#machine-\(w.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? w.id)" : nil
+    }
 
     static func eventsURL(_ base: String, host: String) -> URL? {
         var b = base

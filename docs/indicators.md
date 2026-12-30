@@ -75,8 +75,9 @@ The coordinator sends JSON, one message per frame. There are four kinds:
 - `state`: `{at, pool, workers, jobs, models}`. It comes at once and then whenever something changed, at most one
   every 0.5 s. Its parts are these:
   - `pool`: `{workersOnline, workers, slots: {used, max}, running, queued, lastFailed}`.
-  - `workers[]`: `{id, online, healthy, os, slots: {used, max}, mode: normal|on-request|paused, busy?, problem?,
-    hw?}`. `hw` is the machine's hardware in short: `Intel Core i9-10900K · NVMe 1586 MB/s · Hyper-V`.
+  - `workers[]`: `{id, online, healthy, os, slots: {used, max}, mode: normal|on-request|paused, modeLocked?,
+    busy?, problem?, hw?}`. `modeLocked` is true when the machine's icon isn't allowed to change the mode. `hw` is the
+    machine's hardware in short: `Intel Core i9-10900K · NVMe 1586 MB/s · Hyper-V`.
   - `jobs[]`: running and queued jobs first, then up to 15 finished in the last day. Each is `{id, title, status,
     worker, groupId?, piece?, createdAt, startedAt?, finishedAt?, durationSec?, stage?, timings?: {queue, prep,
     build, test}, progress?: {done, total}, tests?: {total, failed}, note?, origin?}`, with timings in seconds.
@@ -110,7 +111,8 @@ The menu has these parts, from the top:
    `✗ maison node/test · pc-2 · 1:01 · 1 of 181 tests`. Each job has Open on the dashboard, Copy `maison logs <id>`, and
    Cancel while it is queued or running.
 4. The local models, when one is loaded.
-5. This machine, when it runs jobs: Any time, When asked or Paused, with the current one checked.
+5. This machine, when it runs jobs: Any time, When asked or Paused, with the current one checked. When the icon isn't
+   allowed to change that, there is only "Change on the dashboard".
 6. Open dashboard, Setup for this computer, and Quit.
 
 A notification comes only when a `finished` message is `mine`. Its title is "Maison: passed" or "Maison: failed",
@@ -125,8 +127,8 @@ Each control in the menu is one request to the coordinator:
 - **This machine's worker** sends `POST /api/machines/<machine>/mode` with
   `{"mode": "normal" | "on-request" | "paused"}`. The coordinator does it only when this machine's [per-user
   helper](helper.md) allows it: "Pause from the icon", under Extras in setup. It records the change in the settings
-  history like a dashboard change. Paused means no new jobs at all, and running ones finish. When the helper refuses,
-  the menu says why ("turned off in the helper's settings").
+  history like a dashboard change. Paused means no new jobs at all, and running ones finish. Without that permission,
+  the menu offers the dashboard's page for this machine instead (`modeLocked`).
 - **Setup for this computer** opens this machine's own page in the browser, as opening Maison from the Start menu or
   Applications does. It says "this PC" on Windows and "this Mac" on macOS. It's missing where the program isn't: a
   release from the tarball on macOS and Windows.

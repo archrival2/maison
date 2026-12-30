@@ -487,8 +487,8 @@ jobs count its GPU memory as another program's.
   `MAISON_URL` overrides, and that `/events` answers. A reverse proxy must pass WebSocket upgrades. On macOS, a
   `.local` name in that URL needs the Local Network permission (System Settings > Privacy & Security > Local
   Network). `maison indicator on` writes the address it found, which needs none.
-- The mode items say "no helper is running on X" or "workerMode is turned off": open Maison there, choose Extras and
-  turn on "Pause from the icon".
+- The menu has only "Change on the dashboard" for this machine: to pause it from the icon, open Maison there, choose
+  Extras and turn on "Pause from the icon".
 - To try the GNOME extension without touching a session, run
   `bash indicators/gnome/live-check.sh URL MACHINE FAIL_WORKER LONG_WORKER [URL2]`. It uses a headless shell and
   its own buses, and stops everything at the end.
