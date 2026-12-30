@@ -76,8 +76,11 @@ function wrong(e) {
   return h("div", { class: "wrong", "data-key": "wrong" }, h("p", { class: "name" }, x.text), x.detail && h("p", {}, x.detail), x.where && h("p", {}, h("code", {}, x.where.replace(/^(.*\D):(\d+)(?::\d+)?$/, "$1, line $2"))), known(j.failures?.[0]),
     (x.more || rest) && h("p", { class: "sub" }, [x.more && `${x.more} more ${t?.failed ? (x.more === 1 ? "test" : "tests") : x.more === 1 ? "error" : "errors"} below.`, rest].filter(Boolean).join(" ")));
 }
-/** Failures after the first, folded: the first is at the top. */
-const others = () => j.failures?.length > 1 && section("others", h("details", { "data-key": "others" }, h("summary", { class: "name" }, `${plural((j.failureCount ?? j.failures.length) - 1, "more failure")}`), h("div", { class: "sheet" }, j.failures.slice(1).map((f) => h("div", { class: "row" }, h("div", { class: "grow" }, h("div", { class: "name" }, f.name), h("div", { class: "sub" }, [f.location, f.message].filter(Boolean).join(": ")), known(f)))))));
+/** Failures after the first, folded: the first is at the top, unless something else went wrong before it. */
+const others = () => {
+  const at = j.failures?.[0]?.name === j.page.error?.text ? 1 : 0;
+  return j.failures?.length > at && section("others", h("details", { "data-key": "others" }, h("summary", { class: "name" }, `${plural((j.failureCount ?? j.failures.length) - at, at ? "more failure" : "failure")}`), h("div", { class: "sheet" }, j.failures.slice(at).map((f) => h("div", { class: "row" }, h("div", { class: "grow" }, h("div", { class: "name" }, f.name), h("div", { class: "sub" }, [f.location, f.message].filter(Boolean).join(": ")), known(f)))))));
+};
 function times(t) {
   const all = [["Waiting", t.queueMs], ["Fetching code", t.prepMs], [j.page.command || j.page.plugin ? "Running" : "Building", t.buildMs], ["Testing", t.testMs]].filter(([, ms]) => ms >= 500), sum = all.reduce((a, [, ms]) => a + ms, 0);
   return all.length > 0 && h("section", { "data-key": "times" }, h("h3", {}, "Timing"), h("ul", { class: "time" }, all.map(([n, ms]) => h("li", {}, h("span", {}, n), h("span", {}, took(ms)), h("div", { class: "bar" }, h("i", { style: `width:${Math.max(2, Math.round((100 * ms) / sum))}%` }))))));
@@ -107,6 +110,7 @@ function draw() {
         !live && times(e.timings),
         h("section", { "data-key": "facts" }, h("h3", {}, "Details"), h("dl", {},
           fact("Project", e.project), fact("Machine", list(e.machines)), fact("Tests", t && `${t.passed.toLocaleString()} passed, ${t.failed.toLocaleString()} failed${t.skipped ? `, ${t.skipped.toLocaleString()} skipped` : ""}`),
+          fact("Memory", j.peak?.jobMB && `${j.peak.jobMB >= 1024 ? `${(j.peak.jobMB / 1024).toFixed(1)} GB` : `${j.peak.jobMB} MB`} at most`),
           fact("Attempts", j.attempts > 1 && `${j.attempts}${j.retriedBecause ? `: ${j.retriedBecause}` : ""}`), fact("Kept folder", j.kept && `${j.kept.dir} on ${j.kept.worker ?? "the machine"}, until ${new Date(j.kept.until).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`),
           fact("Files kept until", j.artifacts?.expiresAt && new Date(j.artifacts.expiresAt).toLocaleDateString([], { day: "numeric", month: "long" })), fact("Job ID", id)))))
   ].filter(Boolean));

@@ -100,6 +100,8 @@ export type JobViewLike = {
   /** More than 1 when it ran again, and why. */
   attempts?: number;
   retriedBecause?: string;
+  /** What it took: jobMB is the memory of its own programs. */
+  peak?: { jobMB?: number };
   note?: string;
   error?: string;
   exitCode?: number;
@@ -136,9 +138,11 @@ export function seedsText(made: { seed?: number }[]): string {
 
 const fmtWhen = (iso: string) => iso.replace("T", " ").replace(/:\d\d(\.\d+)?Z$/, " UTC");
 
+const memoryText = (mb: number) => (mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`);
 /** The artifacts and kept-folder lines of a finished job's verdict. */
 export function extraLines(v: JobViewLike): string[] {
   const out: string[] = [];
+  if (v.peak?.jobMB) out.push(`memory: ${memoryText(v.peak.jobMB)} at most`);
   if (v.made?.length) out.push(`made ${v.made.length} file${v.made.length === 1 ? "" : "s"}${seedsText(v.made) ? ` (${seedsText(v.made)}; give seed to make one again)` : ""}: ${v.made.slice(0, 8).map((m) => m.file).join(", ")}${v.made.length > 8 ? ", ..." : ""}`);
   const a = v.artifacts;
   if (a && a.status !== "pending") {

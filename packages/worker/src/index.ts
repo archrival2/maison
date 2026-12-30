@@ -62,7 +62,9 @@ import { STREAM_MIN_BYTES, streamedInputs } from "./plugin.js";
 import { defRegex, expand, lengthDef, realInside, safeRelative, skippedPath, sdksOf } from "@maison/shared";
 import { StreamProxy } from "./stream.js";
 import { ProbeCache, probeTools, programArgs, watchServices, type Later, type ToolsConfig } from "./tools.js";
-import { endJob, endLeftGroups, sawPrograms, useJobObjects } from "./own-programs.js";
+import { endJob, endLeftGroups, endNow, hasSteps, sawPrograms, useJobObjects } from "./own-programs.js";
+import { JobMemory } from "./job-memory.js";
+import { gb, keepServiceRunning, machineMemory, MemoryWatch, outOfMemory, systemKills } from "./memory.js";
 import { eachVars, judge, mark, seamVars, seamWindows, wholeAround, OutputWatch, readTally, pluginArgs, pluginVars } from "./plugin.js";
 import { BackOff, BACKOFF_DEFAULTS, GpuMonitor, otherGpuLoad } from "./gpu.js";
 import { benchNotRun, benchTasks, DISTURBED_PCT, GpuBenchRunner, IDLE_MS as GPU_IDLE_MS, IDLE_PCT, IdleWindow } from "./gpubench.js";
@@ -527,6 +529,11 @@ let guestsBusyAt = 0;
 const GUEST_GRACE_MS = 15_000;
 const sampler = new ProcSampler({ intervalSec: Number(process.env.MAISON_SAMPLE_SEC ?? 5), log });
 useJobObjects(sampler);
+const jobMemory = new JobMemory(sampler);
+/** Why no new job starts here now: memory is nearly gone. */
+let tightMemory: string | undefined;
+/** Jobs stopped for memory: what they used, and what was left (not known when the system stopped them). */
+const memoryEnds = new Map<string, { usedMB?: number; leftMB?: number; totalMB: number }>();
 /** What other programs used at the last sample (for the heartbeat and logs). */
 let others: (ReturnType<typeof othersLoad> & { snap: Snapshot }) | undefined;
 const gpuIdle = new IdleWindow();
@@ -534,6 +541,7 @@ const gpuOthersWin = new IdleWindow();
 let gpuBenchActive = false;
 sampler.onSample((snap) => {
   sawPrograms(snap.procs);
+  jobMemory.sample(snap.procs).then(noteJobMemory).catch((e) => log(`reading the jobs' memory failed: ${e.message}`));
   // A guest worker's VM (WSL, the container's) running Maison jobs is Maison's load, not other programs'; for a
   // while after its jobs end too, while the VM winds down. Idle, it counts like any program (the owner may use it).
   const ours = treeOf(process.pid, snap.procs);
@@ -633,9 +641,22 @@ function gpuOthers(): number | undefined {
   }, 0);
   return (othersMB = Math.max(0, gpuMemUsed(g) - ours));
 }
-const memUsedMB = () => Math.round((os.totalmem() - os.freemem()) / 1048576);
-/** Per running job: memory and GPU memory in use when it started, and the most since (its footprint). */
-const peaks = new Map<string, { ram0: number; vram0: number; ram: number; vram: number }>();
+const memUsedMB = () => {
+  const m = machineMemory();
+  return m.totalMB - m.availableMB;
+};
+/**
+ * Per running job: memory and GPU memory in use when it started, and the most since (its footprint); and the most that
+ * its own programs held.
+ */
+const peaks = new Map<string, { ram0: number; vram0: number; ram: number; vram: number; job?: number }>();
+function noteJobMemory(uses: Awaited<ReturnType<JobMemory["now"]>>) {
+  for (const [id, u] of uses) {
+    const p = peaks.get(id);
+    if (p) p.job = Math.max(p.job ?? 0, u.mb);
+  }
+  return uses;
+}
 setInterval(() => {
   const m = memUsedMB();
   for (const p of peaks.values()) p.ram = Math.max(p.ram, m);
@@ -778,7 +799,7 @@ async function info(): Promise<WorkerInfo> {
     os: { family: osFamily(), version: await osVersion(), arch: os.arch() },
     cpuCores: os.cpus().length,
     cpuModel: os.cpus()[0]?.model ?? "",
-    memTotalMB: Math.round(os.totalmem() / 1024 / 1024),
+    memTotalMB: machineMemory().totalMB,
     diskFreeMB: diskFreeMB(paths.work),
     // Adapters on a tool's installs (godot): from the tools as last probed.
     capabilities: [...caps, ...toolAdapterCaps(defs.adapters, tools)],
@@ -1236,7 +1257,7 @@ function heartbeat() {
   send({
     type: "heartbeat",
     load1: process.platform === "win32" ? 0 : os.loadavg()[0],
-    memFreeMB: Math.round(os.freemem() / 1024 / 1024),
+    memFreeMB: machineMemory().availableMB,
     diskFreeMB: fs.existsSync(paths.work) ? diskFreeMB(paths.work) : 0,
     runningJobs: [...running.keys()],
     finishedJobs: [...unacked.keys()],
@@ -1250,7 +1271,7 @@ function heartbeat() {
     ...(gpuMon.current().length ? { gpu: gpuMon.current() } : {}),
     ...(gpuOthers() !== undefined ? { gpuOthersMB: gpuOthers() } : {}),
     ...(presence.current() ? { presence: presence.current() } : {}),
-    ...(backOff.why.gpu || backOff.why.cpu || inUse ? { busy: { ...backOff.why, ...(inUse ? { user: inUse } : {}) } } : {}),
+    ...(backOff.why.gpu || backOff.why.cpu || inUse || tightMemory ? { busy: { ...backOff.why, ...(inUse ? { user: inUse } : {}), ...(tightMemory ? { memory: tightMemory } : {}) } } : {}),
     ...(streams.localStore ? { assetsHere: true } : {}),
     // (Taken only when this heartbeat really goes out: before "registered" it would be dropped.)
     ...(registered && ws?.readyState === WebSocket.OPEN && hw.hardware && hw.takeChange() ? { hardware: hwReport(hw.hardware) } : {}),
@@ -1314,9 +1335,38 @@ setInterval(() => {
 // ---------------- jobs ----------------
 interface Running {
   cancel(reason: string): void;
+  /** Stop its steps; the job isn't cancelled, its result says what happened. */
+  stop(reason: string): void;
 }
 const running = new Map<string, Running>();
 sampler.start();
+const memoryWatch = new MemoryWatch({
+  read: machineMemory,
+  running: () => [...running.keys()],
+  started: hasSteps,
+  last: () => jobMemory.last,
+  uses: async () => noteJobMemory(await jobMemory.now()),
+  stop: (job, use, m) => {
+    log(`almost out of memory (${gb(m.availableMB)} of ${gb(m.totalMB)} left): stopping ${job}, which uses ${gb(use.mb)}`);
+    memoryEnds.set(job, { usedMB: use.mb, leftMB: m.availableMB, totalMB: m.totalMB });
+    // At once: what asks a program to end gives it time to take the rest.
+    void endNow(job, use.pids);
+    running.get(job)?.stop(`the machine is almost out of memory, and this job uses the most (${gb(use.mb)})`);
+  },
+  kills: systemKills,
+  killed: (job) => {
+    log(`the system ended a program of ${job}: out of memory`);
+    if (!memoryEnds.has(job)) memoryEnds.set(job, { usedMB: peaks.get(job)?.job, totalMB: machineMemory().totalMB });
+  },
+  tight: (why) => {
+    tightMemory = why;
+    log(why ? `${why}: no new jobs until there is room` : "memory: there is room again");
+    heartbeat();
+  },
+  log,
+});
+setInterval(() => memoryWatch.tick().catch((e) => log(`watching the memory failed: ${e.message}`)), 1000).unref();
+void keepServiceRunning(log);
 /** Finished jobs still uploading artifacts or cleaning up (their folders are not maintenance's to remove). */
 const afterJob = new Set<string>();
 let shuttingDown = false;
@@ -1340,6 +1390,7 @@ function onJob(job: JobSpec) {
       ac.abort(new Error(`cancelled: ${reason}`));
       handle?.cancel(reason);
     },
+    stop: (reason) => handle?.cancel(reason),
   });
   void runJob(job, () => cancelled, (h) => (handle = h), ac).finally(() => {
     running.delete(job.jobId); // (normally already deleted)
@@ -1727,9 +1778,12 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
     if (notKept) result.summary.note = [result.summary.note, notKept].filter(Boolean).join("; ");
     await iso?.finish(result);
     const pk = peaks.get(job.jobId);
-    if (pk) result.summary.peak = { ramMB: Math.max(0, pk.ram - pk.ram0), ...(gpuMon.current().length ? { vramMB: Math.max(0, pk.vram - pk.vram0) } : {}) };
+    if (pk) result.summary.peak = { ramMB: Math.max(0, pk.ram - pk.ram0), ...(pk.job ? { jobMB: pk.job } : {}), ...(gpuMon.current().length ? { vramMB: Math.max(0, pk.vram - pk.vram0) } : {}) };
     if (assetStats) result.summary.assets = { ...assetStats, ...(streamGrant ? { streamedBytes: streamGrant.bytes() } : {}), ...(streamLocal ? { localBytes: streamLocal } : {}) };
     streamGrant?.end();
+    memoryWatch.checkKills();
+    const mem = memoryEnds.get(job.jobId);
+    if (mem && result.status !== "passed" && !isCancelled() && !shuttingDown) result = outOfMemory(result, cfg!.workerId, mem);
     flush();
     ok = result.status === "passed";
     cutShort = result.status === "cancelled" || result.status === "timeout";
@@ -1801,6 +1855,7 @@ async function runJob(job: JobSpec, isCancelled: () => string | undefined, setHa
     }
   }
   peaks.delete(job.jobId);
+  memoryEnds.delete(job.jobId);
   // Free the slot *before* reporting: the coordinator hands out the next job as soon as the result arrives.
   running.delete(job.jobId);
   if (secretValues.length) final = new Redactor(secretValues).deep(final);

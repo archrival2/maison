@@ -20,6 +20,7 @@ const ALLOWED = [
   ["packages/worker/src/helper/desk-programs.ts", 'process.kill(-root, "SIGKILL");', "the group of an app started detached to stay open; apps.ts asks for it only with its pid"],
   ["packages/worker/src/helper/desk-programs.ts", "if (!Number(d.length)) { if (root > 1) $.kill(-root, 9); return; }", "macOS: the same group, once the helper is gone (it runs in osascript, which has no child of its own)"],
   ["packages/worker/src/own-programs.ts", "process.kill(-pid, signal);", "the group of a job started detached, its pid checked when it was noted; one written down is checked to be over 1"],
+  ["packages/worker/src/own-programs.ts", 'process.kill(pid, "SIGKILL");', "a job's programs when memory runs out: pids just read from the system's list, never 0"],
   ["packages/worker/src/own-programs.ts", "return process.kill(-pid, 0);", "signal 0: is anything of that group left"],
   ["packages/worker/src/agent-run.ts", 'child.kill("SIGTERM");', "the agent runner is copied alone into a job folder (node only, no @maison/shared); its own child, still running"],
   ["packages/worker/src/agent-run.ts", 'child.kill("SIGKILL")', "the same, hard, 5 s later"],

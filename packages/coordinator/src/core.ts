@@ -105,7 +105,7 @@ export interface LiveWorker {
   /** Its GPUs' load from the last heartbeat (undefined: none reported). */
   gpu?: GpuState[];
   /** Other programs keep it busy: no new pieces until this clears. */
-  busy?: { gpu?: string; cpu?: string; user?: string };
+  busy?: { gpu?: string; cpu?: string; user?: string; memory?: string };
   /** On the coordinator's machine: reads its file store, fetching nothing over the network. */
   assetsHere?: boolean;
   /** GPU memory other programs hold, from the heartbeat. */
@@ -190,6 +190,9 @@ const MAX_LINE_LEN = 4000;
  * the coordinator after the result (an older worker resends the result first).
  */
 const LATE_LOG_MS = 60_000;
+/** Clearly more memory: two machines sold with the same amount differ by a little. */
+const hasMore = (w: { info: WorkerInfo }, thanMB: number) => w.info.memTotalMB > thanMB * 1.1;
+const gbText = (mb: number) => `${(mb / 1024).toFixed(1)} GB`;
 const MAX_ATTEMPTS = 3;
 /**
  * How many times a job may be given out and never started: those aren't attempts, but a job that a worker
@@ -433,6 +436,13 @@ export class Coordinator {
         healthy: true,
       });
     }
+    // A job that moved because its machine's memory was full: not back to one that is no larger.
+    const moved = db.prepare("SELECT line FROM logs WHERE job_id=? AND stream='system' AND line LIKE 'requeued: stopped on %' LIMIT 1");
+    for (const { id } of db.prepare("SELECT id FROM jobs WHERE status IN ('queued','running')").all() as { id: string }[]) {
+      const on = /^requeued: stopped on (.+?): /.exec((moved.get(id) as { line: string } | undefined)?.line ?? "")?.[1];
+      const was = on && this.workers.get(on);
+      if (was) this.avoid.set(id, this.notLarger(was.info.memTotalMB));
+    }
     this.guarded("noting that no worker is connected yet", () => db.prepare("UPDATE workers SET status='offline'").run());
     // Jobs that were running when the coordinator stopped: give workers a grace period to reconnect and claim them.
     // Each periodic task logs a failure and runs again at its next turn: a full disk or a locked database must
@@ -567,7 +577,7 @@ export class Coordinator {
       benchScore?: number;
       bench?: WorkerInfo["bench"];
       gpu?: GpuState[];
-      busy?: { gpu?: string; cpu?: string; user?: string };
+      busy?: { gpu?: string; cpu?: string; user?: string; memory?: string };
       gpuOthersMB?: number;
       presence?: { idleSec: number; source: string };
       hardware?: WorkerInfo["hardware"];
@@ -585,11 +595,11 @@ export class Coordinator {
     w.gpuOthersMB = hb.gpuOthersMB;
     w.presence = hb.presence ? { ...hb.presence, at: Date.now() } : undefined;
     // Logged when it starts or stops being busy (GPU, CPU), not each time the reason's figures change.
-    const kinds = (b?: { gpu?: string; cpu?: string; user?: string }) => `${!!b?.gpu}/${!!b?.cpu}/${!!b?.user}`;
+    const kinds = (b: typeof w.busy) => `${!!b?.gpu}/${!!b?.cpu}/${!!b?.user}/${!!b?.memory}`;
     const was = kinds(w.busy);
-    w.busy = hb.busy && (hb.busy.gpu || hb.busy.cpu || hb.busy.user) ? hb.busy : undefined;
+    w.busy = hb.busy && (hb.busy.gpu || hb.busy.cpu || hb.busy.user || hb.busy.memory) ? hb.busy : undefined;
     if (kinds(w.busy) !== was) {
-      log.info(w.busy ? `worker ${workerId} busy (${[w.busy.gpu, w.busy.cpu, w.busy.user].filter(Boolean).join("; ")}): no new pieces` : `worker ${workerId} calm again: takes pieces`);
+      log.info(w.busy ? `worker ${workerId} busy (${[w.busy.gpu, w.busy.cpu, w.busy.user, w.busy.memory].filter(Boolean).join("; ")}): no new ${w.busy.memory ? "jobs" : "pieces"}` : `worker ${workerId} calm again: takes pieces`);
       setImmediate(() => this.closed || this.guarded("placing jobs", () => this.schedule()));
     }
     if (hb.benchScore && hb.bench && JSON.stringify(hb.bench) !== JSON.stringify(w.info.bench)) {
@@ -1649,6 +1659,9 @@ export class Coordinator {
     if (msg.summary?.outOfGpuMemory && r!.plugin_json) this.learnOutOfGpuMemory(r!, workerId);
     const cancelled = this.cancelAsked.has(msg.jobId);
     if (!twin && !cancelled && this.retryElsewhere(r!, workerId, msg)) return;
+    if (msg.summary?.outOfMemory && cancelled) msg = { ...msg, status: "cancelled" };
+    // (After the worker's two lines about it, before what else went wrong.)
+    else if (msg.summary?.outOfMemory) msg = { ...msg, summary: { ...msg.summary, errors: msg.summary.errors.toSpliced(2, 0, this.largerText(rowToJob(r!), msg.summary.outOfMemory.totalMB)) } };
     // A list that was ready before the cancel arrived: its pieces aren't wanted, and it alone isn't a passed test run.
     if (cancelled && msg.status === "passed" && r!.shard_json && JSON.parse(r!.shard_json).list) msg = { ...msg, status: "cancelled" };
     msg = this.stages.judge(rowToJob(r!), msg);
@@ -1688,14 +1701,19 @@ export class Coordinator {
    * A piece of a sharded job that failed for a reason of the machine's (the worker says so: GPU out of memory, device
    * lost; or an "error" before the job ran, such as a failed download): run it on another eligible worker instead
    * of failing the group, at most MAX_ATTEMPTS times. When the others are off, it waits for one as a job pinned to a
-   * machine does (see sweep). True when requeued.
+   * machine does (see sweep). A job of any kind that was stopped because its machine ran out of memory: once, on a
+   * machine with more. True when requeued.
    */
   private retryElsewhere(r: JobRow, workerId: string, msg: { status: JobStatus; exitCode: number | null; durationMs: number; summary: JobSummary }): boolean {
-    if ((!r.shard_json && !r.plugin_json) || msg.status === "passed" || msg.status === "cancelled") return false;
+    const mem = msg.summary?.outOfMemory;
+    if ((!r.shard_json && !r.plugin_json && !mem) || msg.status === "passed" || msg.status === "cancelled") return false;
+    // (Read from the log: a coordinator that restarted knows it too.)
+    if (mem && this.db.prepare(`SELECT 1 FROM logs WHERE job_id=? AND stream='system' AND line LIKE 'requeued: stopped on %' LIMIT 1`).get(r.id)) return false;
     const why = msg.summary?.retryElsewhere ?? (msg.status === "error" ? (msg.summary?.errors?.[0] ?? "error before the job ran") : undefined);
     if (!why || r.attempts >= MAX_ATTEMPTS) return false;
     const avoid = this.avoid.get(r.id) ?? new Set<string>();
     avoid.add(workerId);
+    if (mem) for (const id of this.notLarger(mem.totalMB)) avoid.add(id);
     const job = rowToJob(r);
     // After it ran out of GPU memory, not one with a smaller GPU. (One not reported yet may do.)
     const had = msg.summary?.outOfGpuMemory ? cardMB(this.workers.get(workerId) ?? {}) : undefined;
@@ -1703,8 +1721,20 @@ export class Coordinator {
     if (!others.length) return false;
     this.avoid.set(r.id, avoid);
     this.otherMachine.set(r.id, { since: this.watched(), msg: { status: msg.status, exitCode: msg.exitCode, durationMs: msg.durationMs, summary: msg.summary } });
-    this.requeue(r.id, `${workerId} could not run it (${why.slice(0, 300)}); moving it to ${others.map((w) => w.info.workerId).join(" or ")}`);
+    const to = others.map((w) => w.info.workerId).join(" or ");
+    this.requeue(r.id, mem ? `stopped on ${workerId}: almost out of memory${mem.usedMB ? ` (job: ${gbText(mem.usedMB)})` : ""}; moving it to ${to}` : `${workerId} could not run it (${why.slice(0, 300)}); moving it to ${to}`);
     return true;
+  }
+
+  private notLarger(thanMB: number): Set<string> {
+    return new Set([...this.workers.values()].filter((w) => !hasMore(w, thanMB)).map((w) => w.info.workerId));
+  }
+
+  /** The machines that could run this job, were it not sent to one by name, and have more memory than it had. */
+  private largerText(job: Job, totalMB: number): string {
+    const any = { ...job, requirements: { ...job.requirements, workerId: undefined } };
+    const more = [...this.workers.values()].filter((w) => w.status === "online" && hasMore(w, totalMB) && this.canRun(any, w));
+    return more.length ? `machines with more memory: ${more.map((w) => `${w.info.workerId} (${Math.round(w.info.memTotalMB / 1024)} GB)`).join(", ")}` : "no machine that can run it has more memory";
   }
 
   /** The other copy of a piece run twice, while it is unfinished. */
@@ -2338,6 +2368,7 @@ export class Coordinator {
     if (this.holds.has(w.info.workerId) && this.holds.get(w.info.workerId) !== job.id) return "updating (it takes jobs again in a moment)";
     if (w.info.placement === "paused") return "paused (no new jobs until it is set back to normal)";
     if (this.usesDesktop(job) && this.apps.on(w.info.workerId)) return "an app is open there for pictures";
+    if (w.busy?.memory) return w.busy.memory;
     const gpu = usesGpu(job);
     if (w.busy?.gpu && gpu) return `busy: ${w.busy.gpu}`;
     if (w.busy?.cpu && !gpu && (job.shard || job.plugin)) return `busy: ${w.busy.cpu}`;

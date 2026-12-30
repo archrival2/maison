@@ -226,6 +226,8 @@ These apply to Linux machines:
 - The services are systemd user units, which stop when you log out unless lingering is on. Setup prints the command and
   doesn't run it: `sudo loginctl enable-linger $USER`.
 - Logs are in `<data>/logs/worker.log`, and start-up errors in `journalctl --user -u maison-worker`.
+- The worker's unit has `OOMPolicy=continue`, so the worker goes on when the system ends a job that filled the memory. A
+  worker adds that line to a unit from an earlier version.
 - A unit waits up to 5 minutes for its data folder, which covers USB disks that mount late, and restarts on any
   exit.
 

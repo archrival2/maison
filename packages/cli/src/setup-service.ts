@@ -298,7 +298,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-Environment=${sdWord(`MAISON_HOME=${o.data}`)}
+${o.role === "worker" ? "OOMPolicy=continue\n" : ""}Environment=${sdWord(`MAISON_HOME=${o.data}`)}
 Environment=${sdWord(`MAISON_LOG_FILE=${log}`)}
 Environment=${sdWord(`PATH=${pathVar}`)}
 ${tc.dotnetRoot ? `Environment=${sdWord(`DOTNET_ROOT=${tc.dotnetRoot}`)}\n` : ""}# Wait for the data dir (e.g. a late mount) instead of crash-looping; never create it here.

@@ -98,7 +98,43 @@ export function fromJob<P extends { pid: number; ppid: number; at: number }>(all
  * Programs that serve every job of the account and end by themselves when idle, or hold containers: build servers,
  * compiler caches, adb, Podman's. Another job may be using them now.
  */
-const SHARED = /\/nodemode:\d|VBCSCompiler|mspdbsrv|GradleDaemon|KotlinCompileDaemon|sccache|\bbazel\b|A-server\.jar|watchman|\badb\b|podman|conmon|catatonit|aardvark-dns|rootlessport|slirp4netns|\bpasta\b|krunkit|vfkit|gvproxy|qemu-system/i;
+export const SHARED = /\/nodemode:\d|VBCSCompiler|mspdbsrv|GradleDaemon|KotlinCompileDaemon|sccache|\bbazel\b|A-server\.jar|watchman|\badb\b|podman|conmon|catatonit|aardvark-dns|rootlessport|slirp4netns|\bpasta\b|krunkit|vfkit|gvproxy|qemu-system/i;
+
+/** Whether a job has started a command here. */
+export const hasSteps = (job: string) => [...groups.values()].some((g) => g.job === job);
+/**
+ * The steps of the jobs running here; on Windows with the programs seen under each. Elsewhere without those whose group
+ * is empty: the number may be another program's by now.
+ */
+export const jobGroups = (procs: Map<number, Proc>) =>
+  [...groups.values()].flatMap((g) => (g.job && (process.platform === "win32" || !(g.gone ||= !inUse(g.pid))) ? [{ pid: g.pid, job: g.job, ...(process.platform === "win32" ? { pids: new Set([...(g.gone ? [] : [g.pid]), ...[...g.seen].filter(([pid, k]) => Math.abs((procs.get(pid)?.at ?? -Infinity) - k.at) <= 2).map(([pid]) => pid)]) } : {}) }] : []));
+
+/** Windows: the programs in each job's job objects and their memory, now. Empty when there is no answer. */
+export async function jobObjectMemory(): Promise<Map<string, { pid: number; bytes: number }[]>> {
+  const out = new Map<string, { pid: number; bytes: number }[]>();
+  await Promise.all(
+    [...groups.values()].map(async (g) => {
+      const a = g.job && !g.gone ? await jobObject("mem", g.pid) : undefined;
+      if (a?.startsWith("ok ")) out.set(g.job!, [...(out.get(g.job!) ?? []), ...a.slice(3).split(",").filter(Boolean).map((x) => ({ pid: Number(x.split(":")[0]), bytes: Number(x.split(":")[1]) }))]);
+    }),
+  );
+  return out;
+}
+
+/** End a job's programs at once, without asking them: the machine is running out of memory. */
+export async function endNow(job: string, pids: number[]) {
+  if (process.platform === "win32") {
+    const steps = [...groups.values()].filter((g) => g.job === job && !g.gone).map((g) => g.pid);
+    // (/T goes by the starter's number alone, which may have been another program's: only for the steps themselves.)
+    const kill = (these: number[], ...how: string[]) => (these.length ? command("taskkill", ["/F", ...how, ...these.flatMap((p) => ["/pid", String(p)])]) : undefined);
+    return void (await Promise.all([kill(steps, "/T"), kill(pids.filter((p) => !steps.includes(p)))]));
+  }
+  for (const g of groups.values()) if (g.job === job && !g.gone) endGroup(g);
+  for (const pid of pids)
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {}
+}
 
 /** Without those programs, and without what they started: a build server's children may be at another job's work. */
 export function notShared<P extends { pid: number; ppid: number; cmd: string }>(left: P[], all: P[]): P[] {
@@ -111,7 +147,7 @@ export function notShared<P extends { pid: number; ppid: number; cmd: string }>(
   });
 }
 
-const command = (exe: string, args: string[]) => new Promise<string>((res) => execFile(exe, args, { encoding: "utf8", timeout: 10_000, maxBuffer: 64e6, windowsHide: true, env: { ...process.env, LC_ALL: "C" } }, (_e, out) => res(out ?? "")));
+export const command = (exe: string, args: string[]) => new Promise<string>((res) => execFile(exe, args, { encoding: "utf8", timeout: 10_000, maxBuffer: 64e6, windowsHide: true, env: { ...process.env, LC_ALL: "C" } }, (_e, out) => res(out ?? "")));
 
 /**
  * What a job left running: on macOS and Linux, programs that carry its id (MAISON_JOB_ID), and those in a step's process

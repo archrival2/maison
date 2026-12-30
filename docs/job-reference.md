@@ -340,6 +340,30 @@ A job pinned to one worker with `requirements.workerId` waits while that worker 
 so. If the worker stays offline for `pinnedOfflineGraceSec` seconds, the job fails with "worker <id> offline". The
 setting is in `coordinator.json`, and the default is 600.
 
+## When memory runs out
+
+The worker looks at the machine's memory once a second. What it does depends on how much programs can still get:
+
+| Left | What happens |
+|---|---|
+| Under 10%, or under 2 GB | The machine takes no new job while others run there. |
+| Under 5%, or under 1 GB | The machine takes no new job. The second time in a row, the job that uses the most is stopped. |
+
+On a machine with less than 8 GB, the fixed amounts are a quarter and an eighth of its memory. In a container or a
+service with a memory limit, that limit counts as the machine's memory.
+
+A job that uses under 1 GB is never stopped for memory, and neither are programs that aren't Maison's. If other programs
+filled the memory, the worker's log says so. Build servers that several jobs share, such as MSBuild's nodes, don't count
+as a job's memory. On Windows, a test program started by a build server from an earlier job doesn't count either, so
+Maison can't see how much such a job uses. Programs in a job's containers and graphics memory aren't counted.
+
+A stopped job is an error, not a failed test, so the test history and `maison bisect` leave it out. It starts again on a
+machine with at least a tenth more memory, once. A job sent to one machine by name stays there.
+
+A job can also fill the memory faster than the worker can look. On Linux, the system then ends that job's programs
+first. The worker goes on and reports the same error. macOS and Windows have no such order, so the machine can be slow
+for a moment until the worker stops the job.
+
 ## How a worker keeps its disk free
 
 A worker cleans its work folder at start, every 30 minutes when idle, and at once when free disk falls below twice

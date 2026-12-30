@@ -444,8 +444,13 @@ export const JobSummary = z.object({
   retryElsewhere: z.string().optional(),
   /** It ran out of GPU memory (a plugin "gpu-memory" failure): the coordinator raises the job's GPU memory need. */
   outOfGpuMemory: z.boolean().optional(),
-  /** The most the job added to the machine's memory and GPU memory (learned footprints). */
-  peak: z.object({ ramMB: z.number().optional(), vramMB: z.number().optional() }).optional(),
+  /**
+   * The most the job added to the machine's memory and GPU memory (learned footprints), whatever else ran there; jobMB:
+   * the most its own programs held.
+   */
+  peak: z.object({ ramMB: z.number().optional(), vramMB: z.number().optional(), jobMB: z.number().optional() }).optional(),
+  /** Stopped because the machine's memory was nearly gone, or ended by the system: what the job used, if known. */
+  outOfMemory: z.object({ usedMB: z.number().optional(), totalMB: z.number() }).optional(),
   /** Which install ran it. */
   ran: z.object({ install: z.string().max(200), version: z.string().max(100).optional(), path: z.string().max(1000), fingerprint: z.string().max(300).optional() }).optional(),
   /** What a length or check stage measured: seconds, a count (frames), and the times segments may start at. */
@@ -540,7 +545,7 @@ export const W2C = z.discriminatedUnion("type", [
     /** True when this worker can read the coordinator's file store (same machine): it fetches nothing over the network. */
     assetsHere: z.boolean().optional(),
     /** Load from programs other than Maison that should keep new pieces away until it settles. */
-    busy: z.object({ gpu: z.string().max(300).optional(), cpu: z.string().max(300).optional(), user: z.string().max(300).optional() }).optional(),
+    busy: z.object({ gpu: z.string().max(300).optional(), cpu: z.string().max(300).optional(), user: z.string().max(300).optional(), /** Nearly out of memory: no new job of any kind. */ memory: z.string().max(300).optional() }).optional(),
     /** GPU memory other programs hold, MB: used minus what this worker's own GPU jobs added. */
     gpuOthersMB: z.number().min(0).optional(),
     /** Someone at the machine: seconds since the last keyboard or mouse input, and how that was read (absent when the machine can't tell). */
