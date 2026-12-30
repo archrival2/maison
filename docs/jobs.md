@@ -179,8 +179,10 @@ error: stopped on laptop: the machine was almost out of memory
   machines with more memory: office-pc (64 GB)
 ```
 
-`maison job` shows the most memory that a finished job held. If a job always needs a large machine, say so with
-`--needs`, as in the example above. The reference has [the exact limits](job-reference.md#when-memory-runs-out).
+`maison job` shows the most memory that a finished job held. Maison measures every few seconds, so the figure can be
+missing or too low for a job that ran under 5 seconds, or under 20 on Windows. If a job always needs a large machine,
+say so with `--needs`, as in the example above. The reference has
+[the exact limits](job-reference.md#when-memory-runs-out).
 
 ## If something goes wrong
 

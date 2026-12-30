@@ -106,7 +106,8 @@ test("while one job waits for the coordinator, another one whose commit is alrea
     await sleep(1000);
     const t0 = Date.now();
     assert.equal((await ensureSource(dir, "r", { kind: "bundle", bundleId: "y", headSha: repo.head() }, f, () => {})).sha, repo.head());
-    assert.ok(Date.now() - t0 < 1500, `${Date.now() - t0} ms`);
+    // (With the lock still held it would wait for minutes; git alone can take seconds on a busy Windows machine.)
+    assert.ok(Date.now() - t0 < 20_000, `${Date.now() - t0} ms`);
     ac.abort(new Error("cancelled"));
     await assert.rejects(waits, /cancelled/);
   } finally {

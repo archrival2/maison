@@ -3,9 +3,9 @@
 This page is for anyone updating Maison. It lists what changed in each version, newest first. Versions follow
 semantic versioning, with 0.x versions until 1.0.
 
-## 0.3.3 (not released yet)
+## 0.3.3 (2026-12-30)
 
-New:
+New in this version:
 
 - A job that fills its machine's memory no longer takes the machine down. Maison stops the job in time, says how much it
   used, and starts it again on a machine with more memory.
