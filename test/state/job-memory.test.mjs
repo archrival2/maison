@@ -274,7 +274,8 @@ async function pretend(co, workerId, totalMB, o = {}) {
   await waitFor(() => co.c.workers.get(workerId)?.status === "online", { timeoutMs: 40_000, what: `${workerId} online` });
   return { ...w, left };
 }
-const FILES = { "hold.js": HOLD(400), "small.js": `const b = Buffer.alloc(60 * 1048576, 1); console.log("small"); setTimeout(() => console.log("small done", b[0]), 9000);`, "brief.js": `const b = Buffer.alloc(300 * 1048576, 1); setTimeout(() => console.log("done", b[0]), 5000);` };
+// (brief.js outlasts a sample: on a busy Windows machine, listing the programs takes up to 13 s.)
+const FILES = { "hold.js": HOLD(400), "small.js": `const b = Buffer.alloc(60 * 1048576, 1); console.log("small"); setTimeout(() => console.log("small done", b[0]), 9000);`, "brief.js": `const b = Buffer.alloc(300 * 1048576, 1); setTimeout(() => console.log("done", b[0]), ${process.platform === "win32" ? 30_000 : 5000});` };
 
 test("a real worker stops the job that fills the memory, says why, and the job beside it goes on", { timeout: 180_000 }, async (t) => {
   const co = await startCoordinator();
@@ -298,7 +299,7 @@ test("a real worker stops the job that fills the memory, says why, and the job b
   const next = submit("node brief.js");
   await waitFor(() => /memory/.test(co.c.workers.get("laptop").busy?.memory ?? ""), { what: "the machine says it is tight" });
   w.left(1500);
-  const [s, n] = await waitJobs(co.c, [small, next], 60_000);
+  const [s, n] = await waitJobs(co.c, [small, next], 90_000);
   assert.equal(s.status, "passed", JSON.stringify(s.summary));
   assert.equal(n.status, "passed", JSON.stringify(n.summary));
   assert.ok(n.summary.peak.jobMB >= 280 && n.summary.peak.jobMB < 700, JSON.stringify(n.summary.peak));
