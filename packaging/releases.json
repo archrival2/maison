@@ -333,6 +333,21 @@
         "worker-config": 1,
         "helper-config": 1
       }
+    },
+    {
+      "version": "0.3.5",
+      "tag": "v0.3.5",
+      "commit": "6faabb978c6482b0c594264452fd4cf395bde020",
+      "database": 31,
+      "formats": {
+        "tool": 1,
+        "plugin": 1,
+        "engine": 1,
+        "adapter": 1,
+        "coordinator-config": 1,
+        "worker-config": 1,
+        "helper-config": 1
+      }
     }
   ],
   "migrations": {
