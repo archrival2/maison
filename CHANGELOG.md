@@ -3,6 +3,14 @@
 This page is for anyone updating Maison. It lists what changed in each version, newest first. Versions follow
 semantic versioning, with 0.x versions until 1.0.
 
+## 0.3.5 (not released yet)
+
+New in this version:
+
+- You choose which jobs notify you, under Notifications in the icon's menu: every job, only failures, or none. Each of
+  your computers has its own choice.
+- A cancelled job no longer notifies you.
+
 ## 0.3.4 (2026-12-30)
 
 Fixed:

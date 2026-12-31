@@ -36,7 +36,7 @@ export interface IndicatorIo {
   extensions: string;
   /** Where Windows keeps .NET. */
   dotnet: string;
-  /** The indicator's own folder: connection.json and its log. */
+  /** The indicator's own folder: connection.json, its log and the choice of notifications. */
   settings: string;
   uid: number;
 }
@@ -243,7 +243,7 @@ export async function indicatorOff(io: IndicatorIo): Promise<boolean> {
     }
     fs.rmSync(ownCopy(io), { recursive: true, force: true });
   }
-  for (const f of ["connection.json", "indicator.log"]) fs.rmSync(path.join(io.settings, f), { force: true });
+  for (const f of ["connection.json", "indicator.log", "notifications"]) fs.rmSync(path.join(io.settings, f), { force: true });
   if (fs.existsSync(io.settings) && !fs.readdirSync(io.settings).length) fs.rmdirSync(io.settings);
   return was;
 }

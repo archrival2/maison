@@ -24,6 +24,14 @@ func readConnection() -> Connection? {
     return c
 }
 
+/// Which jobs notify, for this user on this computer (Model.notify).
+func readNotify() -> String { Model.notifyChoice(try? String(contentsOf: indicatorHome().appendingPathComponent("notifications"), encoding: .utf8)) }
+
+func writeNotify(_ choice: String) throws {
+    try FileManager.default.createDirectory(at: indicatorHome(), withIntermediateDirectories: true)
+    try choice.write(to: indicatorHome().appendingPathComponent("notifications"), atomically: true, encoding: .utf8)
+}
+
 /// A small log next to connection.json (what happened, never keys).
 func note(_ s: String) {
     let line = "\(ISO8601DateFormatter().string(from: Date())) \(s)\n"

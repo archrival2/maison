@@ -96,9 +96,16 @@ public static class Model
 
     public static bool Cancellable(JobView j) => j.Status is "running" or "queued";
 
-    public static Note? Notification(Finished f, string dashboard)
+    /// <summary>Which jobs notify, as the `notifications` file in the indicator's folder has it, and as the menu says it.</summary>
+    public static readonly (string Choice, string Label)[] Notify = [("all", "Every job"), ("failures", "Only failures"), ("off", "Off")];
+
+    /// <summary>What that file says: every job when it's missing or says something else.</summary>
+    public static string NotifyChoice(string? text) => Notify.FirstOrDefault(x => x.Choice == text?.Trim()).Choice ?? "all";
+
+    /// <summary>null for other machines' jobs, cancelled ones, and those the user doesn't want to hear of.</summary>
+    public static Note? Notification(Finished f, string dashboard, string choice = "all")
     {
-        if (!f.Mine) return null;
+        if (!f.Mine || f.Job.Status == "cancelled" || choice == "off" || (choice == "failures" && f.Job.Status == "passed")) return null;
         var word = f.Job.Status switch { "timeout" => "timed out", var s => s };
         return new Note($"Maison: {word}", f.Headline, dashboard.TrimEnd('/') + (f.Path ?? $"/jobs/{Uri.EscapeDataString(f.Job.Id)}"), f.Job.Status != "passed");
     }
@@ -160,6 +167,11 @@ public static class SelfTest
         Eq(Model.Notification(f, "http://c:7878/"), new Note("Maison: failed", f.Headline, "http://c:7878/jobs/j-1", true), "notification");
         Eq(Model.Notification(f with { Mine = false }, "http://c"), null, "quiet for others");
         Eq(Model.Notification(f with { Path = "/groups/g-1" }, "http://c")?.Url, "http://c/groups/g-1", "group url");
+        string Said(string choice) => string.Join(",", new[] { "passed", "failed", "error", "timeout", "cancelled" }.Where(st => Model.Notification(f with { Job = f.Job with { Status = st } }, "http://c", choice) is not null));
+        Eq(Said("all"), "passed,failed,error,timeout", "a cancelled job is quiet");
+        Eq(Said("failures"), "failed,error,timeout", "only failures");
+        Eq(Said("off"), "", "notifications off");
+        Eq(string.Join(",", new[] { null, "", "sometimes", "failures\r\n", "off" }.Select(Model.NotifyChoice)), "all,all,all,failures,off", "every job unless the file says otherwise");
         Eq(string.Join(",", new[] { 0, 1, 2, 3, 9 }.Select(a => Model.ReconnectDelay(a).TotalSeconds.ToString(CultureInfo.InvariantCulture))), "1,2,5,10,10", "reconnect");
         Eq(Model.EventsUrl("https://c:7878/", "box 1").AbsoluteUri, "wss://c:7878/events?host=box%201", "events url");
         var d = Directory.CreateTempSubdirectory("maison-newer-").FullName;
@@ -177,6 +189,10 @@ public static class SelfTest
         Eq(Newer.Pick(one, was, $"\"{Path.Combine(d, "gone", "MaisonIndicator.exe")}\""), null, "an update that isn't there");
         Exe("one", "333");
         Eq(Newer.Pick(one, was, null), one, "an update in the same place");
+        Environment.SetEnvironmentVariable("MAISON_INDICATOR_HOME", Path.Combine(d, "home"));
+        Eq(Pool.Notify, "all", "no choice made yet");
+        Pool.Notify = "failures";
+        Eq(Pool.Notify, "failures", "the choice is kept");
         Directory.Delete(d, true);
         Console.WriteLine(failed == 0 ? "selftest: all passed" : $"selftest: {failed} failed");
         return failed == 0 ? 0 : 1;

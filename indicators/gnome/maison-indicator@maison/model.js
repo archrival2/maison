@@ -85,10 +85,21 @@ export const modelsLine = (state) => (state.models === 'no local model loaded' ?
 /** Cancel makes sense only while it may still run. */
 export const cancellable = (j) => j.status === 'running' || j.status === 'queued';
 
-/** A notification for a `finished` message, or null (other machines' jobs are quiet). */
-export function notification(msg, dashboardUrl) {
-  if (!msg || msg.type !== 'finished' || !msg.mine) return null;
-  const word = { passed: 'passed', failed: 'failed', error: 'error', timeout: 'timed out', cancelled: 'cancelled' }[msg.job.status] ?? msg.job.status;
+/** Which jobs notify, as the `notifications` file in the indicator's folder has it, and as the menu says it. */
+export const NOTIFY = [
+  ['all', 'Every job'],
+  ['failures', 'Only failures'],
+  ['off', 'Off'],
+];
+
+/** What that file says: every job when it's missing or says something else. */
+export const notifyChoice = (text) => NOTIFY.find(([c]) => c === text?.trim())?.[0] ?? 'all';
+
+/** A notification for a `finished` message, or null: other machines' jobs and cancelled ones are quiet. */
+export function notification(msg, dashboardUrl, choice = 'all') {
+  if (!msg || msg.type !== 'finished' || !msg.mine || msg.job.status === 'cancelled') return null;
+  if (choice === 'off' || (choice === 'failures' && msg.job.status === 'passed')) return null;
+  const word = { passed: 'passed', failed: 'failed', error: 'error', timeout: 'timed out' }[msg.job.status] ?? msg.job.status;
   return { title: `Maison: ${word}`, body: msg.headline, url: `${dashboardUrl.replace(/\/+$/, '')}${msg.path ?? `/jobs/${encodeURIComponent(msg.job.id)}`}`, urgent: msg.job.status !== 'passed' };
 }
 

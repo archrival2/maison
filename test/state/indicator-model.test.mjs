@@ -71,6 +71,11 @@ test("job lines, notifications, reconnect delays, URLs", () => {
   assert.deepEqual(m.notification(fin, "http://c:7878/"), { title: "Maison: failed", body: fin.headline, url: "http://c:7878/jobs/j-1", urgent: true });
   assert.equal(m.notification({ ...fin, mine: false }, "http://c"), null);
   assert.equal(m.notification({ ...fin, path: "/groups/g-1" }, "http://c").url, "http://c/groups/g-1");
+  const said = (choice) => ["passed", "failed", "error", "timeout", "cancelled"].filter((status) => m.notification({ ...fin, job: { id: "j-1", status } }, "http://c", choice)).join();
+  assert.equal(said("all"), "passed,failed,error,timeout", "a cancelled job is quiet");
+  assert.equal(said("failures"), "failed,error,timeout");
+  assert.equal(said("off"), "");
+  assert.deepEqual([undefined, "", "sometimes", "failures\n", "off"].map(m.notifyChoice), ["all", "all", "all", "failures", "off"], "every job unless the file says otherwise");
   assert.deepEqual([0, 1, 2, 3, 9].map(m.reconnectDelayMs), [1000, 2000, 5000, 10000, 10000]);
   assert.equal(m.eventsUrl("https://c:7878/", "box 1"), "wss://c:7878/events?host=box%201");
   assert.equal(m.ownWorker(state(), "pc-2").mode, "paused");

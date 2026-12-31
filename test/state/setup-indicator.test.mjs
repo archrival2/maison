@@ -26,7 +26,7 @@ function machine(t, platform, answer = () => undefined, o = {}) {
     start: (f) => started.push(f), ...o,
   });
   const put = (f, text = "x") => (fs.mkdirSync(path.dirname(f), { recursive: true }), fs.writeFileSync(f, text));
-  const connect = async () => put(path.join(io.settings, "connection.json"), "{}");
+  const connect = async () => ["connection.json", "notifications"].forEach((f) => put(path.join(io.settings, f), "{}"));
   return { io, ran, started, put, connect };
 }
 

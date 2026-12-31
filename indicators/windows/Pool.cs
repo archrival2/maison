@@ -48,6 +48,13 @@ public sealed class Pool : IDisposable
         if (Environment.GetEnvironmentVariable("MAISON_INDICATOR_DEV") is not null) Console.Error.Write(line);
     }
 
+    /// <summary>Which jobs notify, for this user on this computer (Model.Notify).</summary>
+    public static string Notify
+    {
+        get { try { return Model.NotifyChoice(File.ReadAllText(Path.Combine(Home, "notifications"))); } catch { return Model.NotifyChoice(null); } }
+        set { Directory.CreateDirectory(Home); File.WriteAllText(Path.Combine(Home, "notifications"), value); }
+    }
+
     static Connection? ReadConnection()
     {
         try

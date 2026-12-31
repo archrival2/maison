@@ -1,6 +1,6 @@
 // Maison's tray indicator for Windows: a NotifyIcon with the pool's state and a menu, balloon/toast
 // notifications for jobs submitted from this machine, one WebSocket (Pool.cs). With MAISON_INDICATOR_DEV set it also
-// reads commands on stdin (state, cancel ID, mode M, quit) that call the same code as the menu, for Maison's own
+// reads commands on stdin (state, cancel ID, mode M, notify C, quit) that call the same code as the menu, for Maison's own
 // checks; it never listens on a port. --selftest runs the model's reference cases.
 using System.Diagnostics;
 using System.Text.Json;
@@ -136,7 +136,7 @@ sealed class TrayApp : ApplicationContext
 
     void Finished(Finished f)
     {
-        var n = Model.Notification(f, pool.Conn?.Url ?? "");
+        var n = Model.Notification(f, pool.Conn?.Url ?? "", Pool.Notify);
         if (n is null) return;
         Pool.Log($"notify: {n.Title}: {n.Body}");
         balloonUrl = n.Url;
@@ -167,6 +167,12 @@ sealed class TrayApp : ApplicationContext
         var (ok, j) = await pool.SetModeAsync(mode);
         lastError = ok ? null : Err(j);
         if (!ok) icon.ShowBalloonTip(5000, "Maison", lastError ?? "failed", ToolTipIcon.Warning);
+    }
+
+    void SetNotify(string choice)
+    {
+        try { Pool.Notify = choice; }
+        catch (Exception e) { icon.ShowBalloonTip(5000, "Maison", $"The choice of notifications wasn't saved: {e.Message}", ToolTipIcon.Warning); }
     }
 
     static string Err(JsonElement j) => j.ValueKind == JsonValueKind.Object && j.TryGetProperty("error", out var e) ? e.ToString() : "failed";
@@ -216,6 +222,11 @@ sealed class TrayApp : ApplicationContext
         m.Items.Add(new ToolStripSeparator());
         m.Items.Add("Open dashboard", null, (_, _) => OpenDashboard());
         if (File.Exists(Setup)) m.Items.Add("Setup for this PC", null, (_, _) => Open(Setup));
+        var current = Pool.Notify;
+        var notify = new ToolStripMenuItem($"Notifications: {Model.Notify.First(x => x.Choice == current).Label}");
+        foreach (var (choice, label) in Model.Notify)
+            notify.DropDownItems.Add(new ToolStripMenuItem(label, null, (_, _) => SetNotify(choice)) { Checked = choice == current });
+        m.Items.Add(notify);
         m.Items.Add("Quit", null, (_, _) => ExitThread());
     }
 
@@ -231,6 +242,7 @@ sealed class TrayApp : ApplicationContext
         if (more > 0) lines.Add($"  {more} more on the dashboard");
         if (Model.ModelsLine(s) is { } models) lines.Add($"  {models}");
         if (s.Workers.FirstOrDefault(w => w.Id == pool.Conn?.Machine) is { } own) lines.Add($"  This machine ({own.Id}): {own.Mode}");
+        lines.Add($"  Notifications: {Pool.Notify}");
         return string.Join("\n", lines);
     }
 
@@ -251,8 +263,9 @@ sealed class TrayApp : ApplicationContext
                         case "state": Console.Out.WriteLine(MenuText()); break;
                         case "cancel" when p.Length > 1: { var (ok, j) = await pool.CancelAsync(p[1]); Console.Out.WriteLine($"cancel {(ok ? "ok" : Err(j))}"); break; }
                         case "mode" when p.Length > 1: { var (ok, j) = await pool.SetModeAsync(p[1]); Console.Out.WriteLine($"mode {(ok ? "ok" : Err(j))}"); break; }
+                        case "notify" when p.Length > 1: SetNotify(p[1]); break;
                         case "quit": ExitThread(); break;
-                        default: Console.Out.WriteLine("commands: state | cancel ID | mode normal|on-request|paused | quit"); break;
+                        default: Console.Out.WriteLine("commands: state | cancel ID | mode normal|on-request|paused | notify all|failures|off | quit"); break;
                     }
                     Console.Out.Flush();
                 }, null);

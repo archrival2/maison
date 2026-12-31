@@ -8,7 +8,7 @@ The indicator is a status icon for the pool on GNOME, macOS and Windows. It show
 or failed, the workers and their state, the jobs that run or wait, and the local models that are loaded. A job
 submitted from this machine notifies you when it ends. From the menu you can cancel a job, copy its `maison logs`
 command, open the dashboard already signed in, and set this machine's worker to normal, to run only when asked or
-paused.
+paused. You can also choose which jobs [notify you](#notifications).
 
 It is a light client: nothing runs in it but drawing a menu, and it holds one WebSocket. Three native front ends
 share this behaviour:
@@ -113,11 +113,23 @@ The menu has these parts, from the top:
 4. The local models, when one is loaded.
 5. This machine, when it runs jobs: Any time, When asked or Paused, with the current one checked. When the icon isn't
    allowed to change that, there is only "Change on the dashboard".
-6. Open dashboard, Setup for this computer, and Quit.
+6. Open dashboard, Setup for this computer, Notifications, and Quit.
 
-A notification comes only when a `finished` message is `mine`. Its title is "Maison: passed" or "Maison: failed",
-and its body is the headline ("maison node/test failed on pc-2: 1 of 181 tests"). Clicking it opens `path`, the job
-or group page, on the dashboard. Other machines' jobs are quiet.
+## Notifications
+
+A notification comes only when a `finished` message is `mine`: other machines' jobs are quiet, and so is a job that was
+cancelled. Its title is "Maison: passed" or "Maison: failed", and its body is the headline ("maison node/test failed on
+pc-2: 1 of 181 tests"). Clicking it opens `path`, the job or group page, on the dashboard.
+
+Under Notifications in the menu you choose which jobs notify you:
+
+- **Every job**, unless you choose something else.
+- **Only failures**: a job that failed, timed out or ended with an error.
+- **Off**.
+
+The choice is yours on this computer, and your other computers keep their own. It is one word, `all`, `failures` or
+`off`, in the file `notifications` in the indicator's folder. Turning the indicator off removes it. Your system's own
+settings come first: if it doesn't let Maison notify you, no choice here changes that.
 
 ## Controls
 
