@@ -11,6 +11,11 @@ New in this version:
   your computers has its own choice.
 - A cancelled job no longer notifies you.
 
+Fixed:
+
+- A computer with a key to the pool could make the coordinator stop responding for a while, through a flaw in the
+  WebSocket library. Maison now includes the fixed version of that library (ws 8.23.4).
+
 ## 0.3.4 (2026-12-30)
 
 Fixed:
