@@ -128,9 +128,19 @@ enum Model {
 
     static func cancellable(_ j: JobView) -> Bool { j.status == "running" || j.status == "queued" }
 
-    static func notification(_ f: Finished, dashboard: String) -> Note? {
-        guard f.mine else { return nil }
-        let words = ["passed": "passed", "failed": "failed", "error": "error", "timeout": "timed out", "cancelled": "cancelled"]
+    /// Which jobs notify, as the `notifications` file in the indicator's folder has it, and as the menu says it.
+    static let notify: [(String, String)] = [("all", "Every job"), ("failures", "Only failures"), ("off", "Off")]
+
+    /// What that file says: every job when it's missing or says something else.
+    static func notifyChoice(_ text: String?) -> String {
+        let t = text?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return notify.first { $0.0 == t }?.0 ?? "all"
+    }
+
+    /// nil for other machines' jobs, cancelled ones, and those the user doesn't want to hear of.
+    static func notification(_ f: Finished, dashboard: String, choice: String = "all") -> Note? {
+        guard f.mine, f.job.status != "cancelled", choice != "off", choice != "failures" || f.job.status != "passed" else { return nil }
+        let words = ["passed": "passed", "failed": "failed", "error": "error", "timeout": "timed out"]
         let base = dashboard.hasSuffix("/") ? String(dashboard.dropLast()) : dashboard
         let id = f.job.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? f.job.id
         return Note(title: "Maison: \(words[f.job.status] ?? f.job.status)", body: f.headline, url: base + (f.path ?? "/jobs/\(id)"), urgent: f.job.status != "passed")

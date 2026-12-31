@@ -1,5 +1,5 @@
 // Maison's menu-bar indicator: SwiftUI MenuBarExtra, native notifications, one WebSocket (Pool.swift).
-// With MAISON_INDICATOR_DEV set it also reads commands on stdin (state, cancel ID, mode M, quit) that call the same
+// With MAISON_INDICATOR_DEV set it also reads commands on stdin (state, cancel ID, mode M, notify C, quit) that call the same
 // code as the menu, for Maison's own checks; it never listens on a port.
 import AppKit
 import SwiftUI
@@ -22,6 +22,7 @@ final class AppModel: ObservableObject {
     private let delegate = NotificationDelegate()
     private var notesAllowed = false
     @Published var lastError: String?
+    @Published private(set) var notify = readNotify()
 
     init() {
         // UNUserNotificationCenter needs an app bundle; run bare (swift run), notifications are only logged.
@@ -36,7 +37,7 @@ final class AppModel: ObservableObject {
     }
 
     func finished(_ f: Finished) {
-        guard let n = Model.notification(f, dashboard: pool.conn?.url ?? "") else { return }
+        guard let n = Model.notification(f, dashboard: pool.conn?.url ?? "", choice: notify) else { return }
         note("notify: \(n.title): \(n.body)")
         guard notesAllowed else { return }
         let content = UNMutableNotificationContent()
@@ -53,6 +54,11 @@ final class AppModel: ObservableObject {
 
     func setMode(_ m: String) {
         Task { let (ok, j) = await pool.setMode(m); lastError = ok ? nil : j["error"] as? String }
+    }
+
+    func setNotify(_ choice: String) {
+        do { try writeNotify(choice); lastError = nil } catch { lastError = "The choice of notifications wasn't saved: \(error.localizedDescription)" }
+        notify = readNotify()
     }
 
     func open(_ path: String = "") {
@@ -83,6 +89,7 @@ final class AppModel: ObservableObject {
         if more > 0 { lines.append("  \(more) more on the dashboard") }
         if let m = Model.modelsLine(s) { lines.append("  \(m)") }
         if let own = s.workers.first(where: { $0.id == pool.conn?.machine }) { lines.append("  This machine (\(own.id)): \(own.mode)") }
+        lines.append("  Notifications: \(notify)")
         return lines.joined(separator: "\n")
     }
 
@@ -97,8 +104,9 @@ final class AppModel: ObservableObject {
                         let (ok, j) = await self.pool.cancel(p[1]); print("cancel \(ok ? "ok" : (j["error"] as? String ?? "failed"))"); fflush(stdout)
                     case "mode" where p.count > 1:
                         let (ok, j) = await self.pool.setMode(p[1]); print("mode \(ok ? "ok" : (j["error"] as? String ?? "failed"))"); fflush(stdout)
+                    case "notify" where p.count > 1: self.setNotify(p[1])
                     case "quit": NSApp.terminate(nil)
-                    default: print("commands: state | cancel ID | mode normal|on-request|paused | quit"); fflush(stdout)
+                    default: print("commands: state | cancel ID | mode normal|on-request|paused | notify all|failures|off | quit"); fflush(stdout)
                     }
                 }
             }
@@ -135,11 +143,7 @@ struct MenuContent: View {
                     if let page = Model.modePage(own) {
                         Button("Change on the dashboard") { app.open(page) }
                     } else {
-                        ForEach(Model.modes, id: \.0) { m in
-                            Button { app.setMode(m.0) } label: {
-                                if m.0 == own.mode { Label(m.1, systemImage: "checkmark") } else { Text(m.1) }
-                            }
-                        }
+                        Choices(all: Model.modes, current: own.mode, pick: app.setMode)
                     }
                 }
             }
@@ -151,7 +155,25 @@ struct MenuContent: View {
         Divider()
         Button("Open dashboard") { app.open() }
         if AppModel.hasSetup { Button("Setup for this Mac") { app.openSetup() } }
+        Menu("Notifications: \(Model.notify.first { $0.0 == app.notify }?.1 ?? app.notify)") {
+            Choices(all: Model.notify, current: app.notify, pick: app.setNotify)
+        }
         Button("Quit") { NSApp.terminate(nil) }
+    }
+}
+
+/// One item for each choice, with the current one checked.
+struct Choices: View {
+    let all: [(String, String)]
+    let current: String
+    let pick: @MainActor (String) -> Void
+
+    var body: some View {
+        ForEach(all, id: \.0) { c in
+            Button { pick(c.0) } label: {
+                if c.0 == current { Label(c.1, systemImage: "checkmark") } else { Text(c.1) }
+            }
+        }
     }
 }
 

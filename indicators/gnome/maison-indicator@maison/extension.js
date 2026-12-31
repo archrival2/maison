@@ -19,15 +19,27 @@ const DEV = !!GLib.getenv('MAISON_INDICATOR_DEV');
 const dev = (s) => DEV && console.log(`maison-indicator: ${s}`);
 const encoder = new TextEncoder();
 
+/** The indicator's folder. */
+const home = () => GLib.getenv('MAISON_INDICATOR_HOME') ?? GLib.build_filenamev([GLib.get_user_config_dir(), 'maison-indicator']);
+
+/** A file's text in the indicator's folder; it throws when there is none. */
+const read = (name) => decoder.decode(GLib.file_get_contents(GLib.build_filenamev([home(), name]))[1]);
+
+/** Which jobs notify (model.NOTIFY). */
+function notifyChoice() {
+    try {
+        return model.notifyChoice(read('notifications'));
+    } catch (e) {
+        return model.notifyChoice();
+    }
+}
+
 /** connection.json in the indicator's folder (written by `maison indicator setup`), or null. */
 function readConnection() {
-    const dir = GLib.getenv('MAISON_INDICATOR_HOME') ?? GLib.build_filenamev([GLib.get_user_config_dir(), 'maison-indicator']);
     try {
-        const [ok, bytes] = GLib.file_get_contents(GLib.build_filenamev([dir, 'connection.json']));
-        if (!ok) return null;
-        const c = JSON.parse(decoder.decode(bytes));
+        const c = JSON.parse(read('connection.json'));
         const url = GLib.getenv('MAISON_URL') || c.url;
-        return url ? {...c, url: url.replace(/\/+$/, ''), dir} : null;
+        return url ? {...c, url: url.replace(/\/+$/, ''), dir: home()} : null;
     } catch (e) {
         return null;
     }
@@ -56,10 +68,9 @@ class MaisonButton extends PanelMenu.Button {
         return Gio.icon_new_for_string(GLib.build_filenamev([this._ext.path, 'icons', `maison-${state}-symbolic.svg`]));
     }
 
-    /** Dev mode: lines appended to <indicator folder>/commands (state, cancel ID, mode M) run like the menu's items. */
+    /** Dev mode: lines added to <indicator folder>/commands (state, cancel ID, mode M, notify C) run like the menu. */
     _devWatch() {
-        const dir = GLib.getenv('MAISON_INDICATOR_HOME') ?? GLib.build_filenamev([GLib.get_user_config_dir(), 'maison-indicator']);
-        const file = Gio.File.new_for_path(GLib.build_filenamev([dir, 'commands']));
+        const file = Gio.File.new_for_path(GLib.build_filenamev([home(), 'commands']));
         this._devDone = 0;
         try {
             this._devDone = file.query_info('standard::size', Gio.FileQueryInfoFlags.NONE, null).get_size();
@@ -81,6 +92,7 @@ class MaisonButton extends PanelMenu.Button {
                 if (cmd === 'state') dev(`menu:\n${this.menuText()}`);
                 else if (cmd === 'cancel' && arg) this.cancel(arg);
                 else if (cmd === 'mode' && arg) this.setMode(arg);
+                else if (cmd === 'notify' && arg) this.setNotify(arg);
                 else if (cmd === 'reconnect') this._reconnect();
             }
         });
@@ -194,7 +206,7 @@ class MaisonButton extends PanelMenu.Button {
             dev(`state: ${model.summaryLine(m)}`);
             this._setConnected(true);
         } else if (m.type === 'finished') {
-            const n = model.notification(m, this._c.url);
+            const n = model.notification(m, this._c.url, notifyChoice());
             if (n) {
                 dev(`notify: ${n.title}: ${n.body}`);
                 this._notify(n);
@@ -305,7 +317,7 @@ class MaisonButton extends PanelMenu.Button {
         return [`[${model.iconState(s, true)}] ${model.summaryLine(s)}`, ...s.workers.map((w) => `  ${model.workerLine(w)}`),
             ...jobs.map((j) => `  ${model.jobLine(j, Date.now())}`), ...(more ? [`  ${more} more on the dashboard`] : []),
             ...(model.modelsLine(s) ? [`  ${model.modelsLine(s)}`] : []),
-            ...(own ? [`  This machine (${own.id}): ${own.mode}`] : [])].join('\n');
+            ...(own ? [`  This machine (${own.id}): ${own.mode}`] : []), `  Notifications: ${notifyChoice()}`].join('\n');
     }
 
     /** The menu's actions, callable for checks. */
@@ -317,6 +329,17 @@ class MaisonButton extends PanelMenu.Button {
         const own = model.ownWorker(this._state, this._c?.machine);
         if (own) this._post(`/api/machines/${encodeURIComponent(own.id)}/mode`, {mode});
         else dev(`mode: no worker ${this._c?.machine} in the pool`);
+    }
+
+    /** Which jobs notify, for this user on this computer. */
+    setNotify(choice) {
+        try {
+            GLib.file_set_contents(GLib.build_filenamev([home(), 'notifications']), choice);
+        } catch (e) {
+            Main.notify('Maison', `The choice of notifications wasn't saved: ${e.message}`);
+        }
+        this._stale = true;
+        this._soon();
     }
 
     /** A list that scrolls when it's taller than the screen leaves room for: a menu of GNOME's own doesn't. */
@@ -392,16 +415,21 @@ class MaisonButton extends PanelMenu.Button {
             const sub = new PopupMenu.PopupSubMenuMenuItem(`This machine (${own.id}): ${model.MODES.find(([m]) => m === own.mode)[1]}`);
             const page = model.modePage(own);
             if (page) sub.menu.addAction('Change on the dashboard', () => this._openDashboard(page));
-            for (const [mode, label] of page ? [] : model.MODES) {
-                const item = new PopupMenu.PopupMenuItem(label);
-                item.setOrnament(mode === own.mode ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
-                item.connect('activate', () => this.setMode(mode));
-                sub.menu.addMenuItem(item);
-            }
+            else this._choices(sub.menu, model.MODES, own.mode, (mode) => this.setMode(mode));
             this._watch(sub.menu);
             this.menu.addMenuItem(sub);
         }
         this._tail();
+    }
+
+    /** One item for each choice, with the current one checked. */
+    _choices(menu, all, current, pick) {
+        for (const [value, label] of all) {
+            const item = new PopupMenu.PopupMenuItem(label);
+            item.setOrnament(value === current ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
+            item.connect('activate', () => pick(value));
+            menu.addMenuItem(item);
+        }
     }
 
     _watch(sub) {
@@ -426,6 +454,11 @@ class MaisonButton extends PanelMenu.Button {
         this.menu.addAction('Open dashboard', () => this._openDashboard());
         this._maison = GLib.find_program_in_path('maison');
         if (this._maison) this.menu.addAction('Setup for this computer', () => this.openSetup());
+        const choice = notifyChoice();
+        const sub = new PopupMenu.PopupSubMenuMenuItem(`Notifications: ${model.NOTIFY.find(([c]) => c === choice)[1]}`);
+        this._choices(sub.menu, model.NOTIFY, choice, (c) => this.setNotify(c));
+        this._watch(sub.menu);
+        this.menu.addMenuItem(sub);
         if (!this._connected) this.menu.addAction('Reconnect now', () => this._reconnect());
     }
 

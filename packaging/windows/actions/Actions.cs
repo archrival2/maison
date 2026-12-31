@@ -128,7 +128,7 @@ namespace Maison.Msi
                     using (var k = Registry.Users.OpenSubKey(user + RunKey, true)) k.DeleteValue(RunValue, false);
                     using (var p = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\" + user))
                         if (p?.GetValue("ProfileImagePath") is string home)
-                            foreach (var f in new[] { "connection.json", "indicator.log" }) File.Delete(Path.Combine(home, "AppData", "Local", "maison-indicator", f));
+                            foreach (var f in new[] { "connection.json", "indicator.log", "notifications" }) File.Delete(Path.Combine(home, "AppData", "Local", "maison-indicator", f));
                 }
                 catch (Exception e) { session.Log($"Maison: the tray app of {user} wasn't turned off: {e.Message}"); }
         }

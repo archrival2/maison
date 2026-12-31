@@ -60,11 +60,18 @@ private func jobLinesAndNotes() {
     expect(Model.notification(f, dashboard: "http://c:7878/") == Note(title: "Maison: failed", body: f.headline, url: "http://c:7878/jobs/j-1", urgent: true))
     expect(Model.notification(Finished(job: f.job, headline: "", mine: false), dashboard: "http://c") == nil)
     expect(Model.notification(Finished(job: f.job, headline: "h", mine: true, path: "/groups/g-1"), dashboard: "http://c")?.url == "http://c/groups/g-1")
+    func said(_ choice: String) -> String {
+        ["passed", "failed", "error", "timeout", "cancelled"].filter { Model.notification(Finished(job: job("t", $0), headline: "h", mine: true), dashboard: "http://c", choice: choice) != nil }.joined(separator: ",")
+    }
+    expect(said("all") == "passed,failed,error,timeout", "a cancelled job is quiet")
+    expect(said("failures") == "failed,error,timeout", "only failures")
+    expect(said("off") == "", "notifications off")
+    expect([nil, "", "sometimes", "failures\n", "off"].map(Model.notifyChoice) == ["all", "all", "all", "failures", "off"], "every job unless the file says otherwise")
     expect([0, 1, 2, 3, 9].map(Model.reconnectDelay) == [1, 2, 5, 10, 10])
     expect(Model.eventsURL("https://c:7878/", host: "box 1")?.absoluteString == "wss://c:7878/events?host=box%201")
 }
 
-private func updateInPlace() throws {
+private func filesOfItsOwn() throws {
     let fm = FileManager.default, d = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
     defer { try? fm.removeItem(atPath: d) }
     for (v, text) in [("one", "1"), ("two", "22")] {
@@ -78,13 +85,17 @@ private func updateInPlace() throws {
     expect(!own.changed, "between two versions")
     try fm.createSymbolicLink(atPath: "\(d)/current", withDestinationPath: "two")
     expect(own.changed, "an update")
+    setenv("MAISON_INDICATOR_HOME", "\(d)/home", 1)
+    expect(readNotify() == "all", "no choice made yet")
+    try writeNotify("failures")
+    expect(readNotify() == "failures", "the choice is kept")
 }
 
 enum SelfTest {
     static func run() -> Int32 {
         iconAndLines()
         jobLinesAndNotes()
-        do { try updateInPlace() } catch { expect(false, "\(error)") }
+        do { try filesOfItsOwn() } catch { expect(false, "\(error)") }
         for s in ["idle", "running", "failed", "unreachable"] { expect(IconView.image(s)?.isValid == true, "the icon \(s)") }
         print(failures == 0 ? "selftest: all passed" : "selftest: \(failures) failed")
         return failures == 0 ? 0 : 1
