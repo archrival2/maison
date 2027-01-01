@@ -1409,7 +1409,8 @@ export function startServer(c: Coordinator, cfg: CoordinatorConfig, opts: { tls?
       log.warn(`dashboard sign-in refused from ${req.socket.remoteAddress} (${typeof b.link === "string" ? "link unknown, used or expired" : "bad key"})`);
       return json(res, 401, { error: typeof b.link === "string" ? "this sign-in link is unknown, used or expired: make a new one (maison dashboard link)" : "that key is not valid" });
     }
-    void who;
+    // An icon's "Open dashboard" brings its machine's link each time. The owner's browser stays the owner's.
+    if (b.link && who?.sessionHash && Auth.ok(who, "owner") && !Auth.ok(as, "owner")) return json(res, 200, { name: who.name, scopes: who.scopes });
     return json(res, 200, { name: as.name, scopes: as.scopes, expiresInSec: startSession(req, res, as) });
   }
 

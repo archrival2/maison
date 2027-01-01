@@ -3,6 +3,13 @@
 This page is for anyone updating Maison. It lists what changed in each version, newest first. Versions follow
 semantic versioning, with 0.x versions until 1.0.
 
+## 0.3.6 (not released yet)
+
+Fixed:
+
+- Opening the dashboard from the icon replaced the owner's sign-in in that browser with the machine's, so the dashboard
+  asked to "Sign in as the owner" again. The owner's sign-in now stays.
+
 ## 0.3.5 (2026-12-31)
 
 New in this version:

@@ -216,6 +216,38 @@ test("a revoked key stops working within 5 seconds everywhere: requests, waiting
   }
 });
 
+test("a machine's sign-in link, as its icon opens one, leaves a browser that is signed in as the owner as it is", async () => {
+  const co = await authOn();
+  try {
+    const { auth } = co.c;
+    const owner = auth.createKey("me", ["owner"]);
+    const machine = auth.createKey("a machine", ["submit", "read"]);
+    const session = (body, cookie) => fetch(`${co.url}/api/session`, { method: "POST", headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) });
+    const link = (k) => auth.createSigninLink({ keyId: k.row.id }).secret;
+    const cookieOf = (r) => r.headers.get("set-cookie")?.split(";")[0];
+
+    const mine = cookieOf(await session({ key: owner.key }));
+    const secret = link(machine);
+    const r = await session({ link: secret }, mine);
+    assert.equal(r.status, 200);
+    assert.equal(cookieOf(r), undefined, "the owner's sign-in is not replaced");
+    assert.deepEqual((await r.json()).scopes, ["owner"]);
+    assert.equal((await fetch(`${co.url}/api/browsers`, { headers: { cookie: mine } })).status, 200, "still the owner");
+    assert.equal((await session({ link: secret })).status, 401, "the link is used up all the same");
+
+    // Every other browser is signed in by the link: a new one, one that was signed out, and one with fewer rights.
+    const theirs = cookieOf(await session({ link: link(machine) }));
+    assert.ok(theirs);
+    assert.ok(cookieOf(await session({ link: link(owner) }, theirs)), "the owner's link raises a machine's sign-in");
+    assert.ok(cookieOf(await session({ link: link(owner) }, mine)), "and renews the owner's");
+    assert.ok(cookieOf(await session({ key: machine.key }, mine)), "a key typed in is a choice");
+    await fetch(`${co.url}/api/session`, { method: "DELETE", headers: { cookie: mine } });
+    assert.ok(cookieOf(await session({ link: link(machine) }, mine)), "signed out");
+  } finally {
+    await co.close();
+  }
+});
+
 test("maison keys / whoami / dashboard link from the CLI; a new key is printed once, alone on stdout", async () => {
   const co = await authOn();
   const home = tmpDir("bm-cli-");
