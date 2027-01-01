@@ -8,6 +8,8 @@ import { cap, doing, list, soon } from "./words.js";
 /** What is open on the page: the question about rolling back, and the whole list of changes. */
 const open = { ask: false, all: false };
 export const closeUpdates = () => (open.ask = open.all = false);
+/** What GitHub is being asked for: "check" and "start" (a download). */
+const asking = new Set();
 
 const NEWS = 4;
 const some = (n, of) => (of === 1 ? null : `${n} of ${of} machines done.`);
@@ -76,6 +78,39 @@ function news(u, { redraw, button }) {
     u.news.length > NEWS && h("div", { class: "row" }, button(open.all ? "Show less" : `Show all ${u.news.length} changes`, () => { open.all = !open.all; redraw(); }, undefined, "link"))));
 }
 
+/** Ask GitHub for something, which can take a while: the button says so, and a second press does nothing. */
+async function ask(what, { send, redraw }) {
+  if (asking.has(what)) return;
+  asking.add(what);
+  redraw();
+  const u = await send({ do: what });
+  asking.delete(what);
+  redraw();
+  return u;
+}
+
+/** A button that says when it is waiting. It stays the same button, so the focus stays on it. */
+function asker(what, text, wait, o, onclick, cls) {
+  const b = o.button(asking.has(what) ? wait : text, onclick, text, cls);
+  if (asking.has(what)) b.setAttribute("aria-label", wait);
+  return b;
+}
+
+/** Looking for a new version on GitHub: now, and every hour. Not for a pool that runs from source code. */
+function checking(u, o) {
+  const { when, say } = o;
+  if (!u.check) return null;
+  const { at, error } = u.check, offered = (v) => (["ready", "current"].includes(v.phase) ? v.to : v.newer);
+  const now = async () => {
+    const v = await ask("check", o);
+    if (v) say(v.check.error ? `${v.check.error}.` : offered(v) ? `Maison ${offered(v)} is available.` : "No newer version.");
+  };
+  return h("section", { "data-key": "checking" }, h("h3", {}, "New versions"), h("div", { class: "sheet" },
+    line("check", null, "Latest check", !at ? "Not checked yet" : error ? `${error} ${when(at)}.` : `${cap(when(at))}.${offered(u) ? "" : " No newer version."}`,
+      asker("check", "Check for updates", "Checking", o, now)),
+    line("check-hourly", null, "Check GitHub every hour", "Nothing is downloaded or installed until you choose to update.", o.hourly())));
+}
+
 /** "Roll back?", on the dark sheet that every question which waits for an answer has. */
 function question(u, { send, redraw }) {
   if (!open.ask || !u.canGoBack) return null;
@@ -87,7 +122,7 @@ function question(u, { send, redraw }) {
     h("div", { class: "who" }, h("h2", {}, many ? `Roll back all machines to ${to}?` : `Roll back to ${to}?`), h("p", {}, `${many ? `Machines are rolled back one at a time${pool ? ", and the pool last" : ""}. ` : ""}${jobs}`)),
     h("div", { class: "answers" },
       h("button", { type: "button", class: "yes", onclick: () => { open.ask = false; void send({ do: "back" }); } }, "Roll back"),
-      h("button", { type: "button", onclick: () => { open.ask = false; redraw(); } }, `Keep ${u.to ?? u.own}`)));
+      h("button", { type: "button", onclick: () => { open.ask = false; redraw(); } }, `Keep ${u.phase === "ready" ? u.own : u.to ?? u.own}`)));
 }
 
 /** Where every machine stands, in a sentence. */
@@ -99,24 +134,30 @@ function versions(u) {
   return ` ${list(a[1])} ${a[1].length > 1 ? "have" : "has"} ${a[0]}, and ${b[1].length > 1 ? "the others have" : `${b[1][0]} has`} ${b[0]}.`;
 }
 
-/** The page. `o`: {send(body), redraw(), button(text, onclick, label, cls), when(ms), away} */
+/** The page. `o`: {send(body), redraw(), button(text, onclick, label, cls), when(ms), say(text), hourly(), away} */
 export function updatesPage(u, o) {
   const { send, redraw, button, when } = o;
   if (!u) return [title("Updates"), lead("Only the pool's owner can update machines.")];
   const of = u.machines.length, done = u.machines.filter((m) => m.step === "done").length, now = u.machines.find((m) => ["backup", "finishing", "updating", "testing", "returning"].includes(m.step));
-  const ask = () => { open.ask = true; redraw(); const b = document.querySelector(".ask .yes"); b?.focus(); b?.closest(".ask").scrollIntoView({ block: "nearest" }); };
-  const goBack = (label = "Roll back") => u.canGoBack && button(label, ask, `Roll back to ${u.canGoBack.name}`);
+  const askBack = () => { open.ask = true; redraw(); const b = document.querySelector(".ask .yes"); b?.focus(); b?.closest(".ask").scrollIntoView({ block: "nearest" }); };
+  const goBack = (label = "Roll back") => u.canGoBack && button(label, askBack, `Roll back to ${u.canGoBack.name}`);
   const rows = machines(u.machines.map((m) => during(m, u, o)));
   const buttons = (...b) => (b = b.filter(Boolean)).length > 0 && h("div", { class: "buttons", "data-key": "buttons" }, b);
+  const previous = u.canGoBack && h("section", { "data-key": "back" }, h("h3", {}, "Previous version"), h("div", { class: "sheet" }, line("goback", null, u.canGoBack.name, "", goBack())));
+  // One that failed or was paused needn't be finished when there is a later version.
+  const instead = u.newer && asker("start", `Update to ${u.newer} instead`, "Starting", o, () => ask("start", o));
   const everyBack = goBack(of > 1 ? `Roll back all to ${u.canGoBack?.name}` : `Roll back to ${u.canGoBack?.name}`);
 
   if (u.phase === "ready")
     return [
       title(`Maison ${u.to} is available`),
       lead(of > 1 ? "Machines update one at a time, about a minute each. If a machine doesn't start on the new version, it's restored to the previous one and the update stops." : "Updating takes about a minute. If the new version doesn't start, the previous one is restored."),
-      buttons(button(of > 1 ? "Update all machines" : "Update", () => send({ do: "start" }), undefined, "primary")),
+      buttons(asker("start", of > 1 ? "Update all machines" : "Update", u.download ? "Downloading" : "Starting", o, () => ask("start", o), "primary"), u.download && h("p", { class: "sub" }, "Downloads it from GitHub first.")),
       news(u, o),
       machines(u.machines.map((m) => before(m, u, o))),
+      previous,
+      checking(u, o),
+      question(u, o),
     ];
 
   if (u.phase === "running") {
@@ -139,9 +180,11 @@ export function updatesPage(u, o) {
       buttons(
         button("Try again", () => send({ do: "retry" }), undefined, "primary"),
         !pool && button(others ? `Skip ${f.machine}` : "Dismiss", () => send({ do: "skip", machine: f.machine })),
+        instead,
         everyBack),
       question(u, o),
       rows,
+      checking(u, o),
     ];
   }
 
@@ -149,9 +192,10 @@ export function updatesPage(u, o) {
     return [
       title(u.back ? "Rollback paused" : "Update paused"),
       lead(`${some(done, of) ?? ""}${versions(u)}`.trim()),
-      buttons(button("Resume", () => send({ do: "resume" }), undefined, "primary"), everyBack),
+      buttons(button("Resume", () => send({ do: "resume" }), undefined, "primary"), instead, everyBack),
       question(u, o),
       rows,
+      checking(u, o),
     ];
 
   // Done, or nothing new.
@@ -169,13 +213,16 @@ export function updatesPage(u, o) {
       lead(older.map((m) => ({ offline: `${m.id} is offline and updates when it's back online.`, installer: `${m.id} needs the latest installer.` })[m.step] ?? `${m.id} was skipped.`).join(" ") || `Finished ${when(u.past[0]?.at)}.`)]),
       buttons(can.length > 0 && button("Update remaining machines", () => send({ do: "start" }), undefined, "primary")),
       rows,
-      u.canGoBack && h("section", { "data-key": "back" }, h("h3", {}, "Previous version"), h("div", { class: "sheet" }, line("goback", null, u.canGoBack.name, "", goBack()))),
+      previous,
+      checking(u, o),
       question(u, o),
     ];
   return [
     ...(step || [title(u.cannot && u.to ? `Maison ${u.to} is available` : older.length ? `${of - older.length} of ${of} machines have ${name}` : "Maison is up to date"),
-    lead(u.cannot ?? older.length ? "" : `${of > 1 ? "All machines have version" : "Version"} ${name}.`)]),
+    lead(u.cannot ?? (older.length ? "" : `${of > 1 ? "All machines have version" : "Version"} ${name}.`))]),
     buttons(!u.cannot && u.rest && can.length > 0 && button("Update remaining machines", () => send({ do: "start" }), undefined, "primary")),
+    u.to && news(u, o),
+    checking(u, o),
     older.length + late.length > 0 && machines(u.machines.map((m) => before(m, u, o))),
     past.length > 0 && h("section", { "data-key": "past" }, h("h3", {}, "Earlier updates"), h("div", { class: "sheet" }, past)),
     question(u, o),

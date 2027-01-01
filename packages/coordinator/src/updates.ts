@@ -14,6 +14,7 @@ import {
 import type { Coordinator, LiveWorker } from "./core.js";
 import { SCHEMA_VERSION } from "./db.js";
 import { ownProcess } from "./backups.js";
+import { download, GITHUB, GitHubError, latest, type Found } from "./github.js";
 import { log } from "./log.js";
 import type { ReleaseInfo, Releases } from "./releases.js";
 import type { Entry } from "./views.js";
@@ -69,6 +70,8 @@ interface Past {
 interface State {
   run?: Run;
   past: Past[];
+  /** The last look at GitHub: when, why it failed, and the latest release it has seen there. */
+  check?: { at: number; error?: string; found?: Found; /** Somebody pressed the button, so it is shown whatever the switch says. */ asked?: boolean };
 }
 
 export class UpdateError extends Error {
@@ -82,6 +85,8 @@ export interface Self {
   version: Built & { commit: string };
   /** Why it can't be updated from here, as a sentence. */
   cannot?: string;
+  /** It runs from source code, so releases aren't for it. */
+  source?: true;
   update(id: string, archive: string): void;
   back(restoreDatabase: boolean): void;
   result(): { ok: boolean; reason?: string; line?: string } | undefined;
@@ -95,6 +100,7 @@ export function thisCoordinator(home: string): Self {
   return {
     version: { version: info.version, commit: info.commit, builtAt: (root && builtAt(root)) || info.builtAt, testBuild: root ? !!manifest(root).testBuild : true },
     ...(canUpdate() ? {} : { cannot: root ? "To update this pool, run maison setup service once on the machine that runs it." : "This pool runs from source code. The guide docs/checkout.md says how to update it." }),
+    ...(root ? {} : { source: true as const }),
     update(id, archive) {
       // Its own copy: the updater deletes it.
       const mine = updateArchive(home, id);
@@ -123,6 +129,9 @@ export function thisCoordinator(home: string): Self {
 }
 
 const MIN = 60_000;
+/** How often it looks for a release on GitHub, and how often it sees whether it is time to. */
+const EVERY_MS = 60 * MIN;
+const LOOK_MS = 5 * MIN;
 /** An update that nobody has heard of for this long has failed: the machine's own limit for a start is 3 minutes. */
 const LOST_MS = 10 * MIN;
 const TEST_MS = 2 * MIN;
@@ -145,14 +154,22 @@ export interface UpdatesOptions {
   doing: (worker: string, made?: Map<string, Entry>) => Entry | undefined;
   /** Makes the nightly backup now, when that is set up. */
   backup?: () => Promise<void>;
+  /** Whether it looks for releases by itself. */
+  looks?: () => boolean;
   tickMs?: number;
   extrasMs?: number;
+  github?: string;
+  lookMs?: number;
+  everyMs?: number;
 }
 
 export class Updates {
   private state: State;
   private self: Self;
   private timer: NodeJS.Timeout;
+  private looking: NodeJS.Timeout;
+  private check?: Promise<void>;
+  private getting = false;
   private readonly closed = new AbortController();
   private busy = false;
   /** Machines whose helper ("extras" on the page) has another version than their worker, and since when. */
@@ -174,10 +191,17 @@ export class Updates {
     if (m?.worker) c.holds.set(m.id, m.job ?? "");
     this.timer = setInterval(() => void this.tick(), o.tickMs ?? 1000);
     this.timer.unref();
+    this.looking = setInterval(() => {
+      const since = Date.now() - (this.state.check?.at ?? 0);
+      // (A clock that was set back doesn't put the next look off.)
+      if (this.o.looks?.() !== false && !this.self.source && (since < 0 || since >= (o.everyMs ?? EVERY_MS))) this.look(false).catch((e) => log.warn(`update: the look at GitHub isn't noted: ${e.message}`));
+    }, o.lookMs ?? LOOK_MS);
+    this.looking.unref();
   }
 
   close() {
     clearInterval(this.timer);
+    clearInterval(this.looking);
     this.closed.abort();
   }
 
@@ -223,10 +247,13 @@ export class Updates {
     const w = this.online(m.id)?.info.commit;
     return m.pool && !same(w, this.self.version.commit) ? undefined : w;
   }
-  /** The newest release that has been added, when it is newer than this coordinator. */
-  private newer(): ReleaseInfo | undefined {
-    const own = this.self.version;
-    const r = this.releases.list().filter((x) => x.complete && x.archives.some((a) => a.file.endsWith(".tar.gz"))).sort((a, b) => (b.builtAt ?? "").localeCompare(a.builtAt ?? ""))[0];
+  /** The newest release that has been added or is on GitHub, when it is newer than this coordinator. */
+  private newer(): ReleaseInfo | Found | undefined {
+    const own = this.self.version, here = this.releases.list().filter((x) => x.complete && x.archives.some((a) => a.file.endsWith(".tar.gz")));
+    const { found: seen, asked } = this.state.check ?? {}, run = this.state.run;
+    // Nobody asked for this one: it goes away with the switch, and isn't news again after going back from it.
+    const found = asked || (this.o.looks?.() !== false && !(run?.back && same(run.from.commit, seen?.commit))) ? seen : undefined;
+    const r = [...here, ...(found && !here.some((x) => x.id === found.id) ? [found] : [])].sort((a, b) => (b.builtAt ?? "").localeCompare(a.builtAt ?? ""))[0];
     return r && !same(r.commit, own.commit) && (r.builtAt ?? "") > (own.builtAt ?? "") ? r : undefined;
   }
   private step(m: Machine, step: Step) {
@@ -240,11 +267,51 @@ export class Updates {
 
   // ------------------------------------------------------------------------------------------ what the owner asks
 
+  /** Look for a release on GitHub now. What came of it is in view(). */
+  look(asked = true): Promise<void> {
+    if (this.self.source) throw new UpdateError(this.self.cannot ?? "This pool runs from source code.");
+    return (this.check ??= (async () => {
+      const was = this.state.check;
+      let now: State["check"];
+      try {
+        now = { at: Date.now(), asked, found: await latest(this.o.github ?? GITHUB, this.closed.signal) };
+        if (now.found!.id !== was?.found?.id) log.info(`update: the latest release on GitHub is ${now.found!.id}`);
+      } catch (e) {
+        const error = (e as Error).message;
+        now = { at: Date.now(), asked, error, ...(was?.found ? { found: was.found } : {}) };
+        // Once, not every hour.
+        if (error !== was?.error && !this.closed.signal.aborted) log.warn(`update: ${error}${(e as Error).cause ? ` (${((e as Error).cause as Error).message})` : ""}`);
+      }
+      this.check = undefined;
+      if (this.closed.signal.aborted) return;
+      this.state.check = now;
+      this.save();
+    })());
+  }
+
+  /** Get a release that is only on GitHub. */
+  private async get(r: Found): Promise<ReleaseInfo | undefined> {
+    if (this.getting) throw new UpdateError(`Maison ${r.version} is already being downloaded.`);
+    this.getting = true;
+    try {
+      await download(this.o.github ?? GITHUB, r, this.releases, this.closed.signal);
+      log.info(`update: ${r.id} downloaded from GitHub`);
+    } catch (e) {
+      log.warn(`update: ${r.id} wasn't downloaded: ${(e as Error).message}${(e as Error).cause ? ` (${((e as Error).cause as Error).message})` : ""}`);
+      throw new UpdateError(`Couldn't download Maison ${r.version}. ${e instanceof GitHubError ? e.message : `The pool couldn't store it: ${(e as Error).message}`}. Nothing was updated.`);
+    } finally {
+      this.getting = false;
+    }
+    this.idle();
+    return this.releases.get(r.id);
+  }
+
   /** Update every machine that hasn't the newest version, or the rest of them after some were left out. */
-  start(by: string): void {
+  async start(by: string): Promise<void> {
     this.idle();
     if (this.self.cannot) throw new UpdateError(this.self.cannot);
-    const r = this.newer() ?? this.releases.list().find((x) => x.complete && same(x.commit, this.self.version.commit));
+    const next = this.newer();
+    const r = (next && !("archives" in next) ? await this.get(next) : next) ?? this.releases.list().find((x) => x.complete && same(x.commit, this.self.version.commit));
     if (!r) throw new UpdateError("No newer version is available.");
     const to = { id: r.id, commit: r.commit, name: versionName(r) };
     const local = this.localWorker();
@@ -272,6 +339,7 @@ export class Updates {
       .filter((m) => m.step === "done" || same(this.commitOf(m), last.to.commit))
       .map((m): Machine => ({ id: m.id, ...(m.pool ? { pool: true as const } : {}), worker: m.worker, step: "waiting", from: m.want, want: m.from, since: Date.now() }))
       .sort((a, b) => Number(!!a.pool) - Number(!!b.pool));
+    if (this.state.check) this.state.check.asked = false;
     this.begin({ from: last.to, to: last.from, back: true, at: Date.now(), by, state: "running", machines });
   }
 
@@ -363,9 +431,9 @@ export class Updates {
     try {
       const r = this.state.run;
       if (r?.state === "done") {
-        // One that was off is back, and nothing newer has come since.
+        // One that was off is back. It gets this version even if there is a newer one by now: nobody has chosen that yet.
         const m = r.machines.find((x) => x.step === "offline" && this.online(x.id));
-        if (m && !(this.newer() && !r.back)) this.step(m, "waiting"), (r.state = "running"), this.save();
+        if (m) this.step(m, "waiting"), (r.state = "running"), this.save();
       }
       if (r?.state !== "running") return;
       const m = this.current();
@@ -621,7 +689,8 @@ export class Updates {
     };
     const made = new Map<string, Entry>();
     const doing = (id: string) => (this.online(id)?.running.size ? this.o.doing(id, made) : undefined);
-    const base = { own: own.name, past: this.state.past, ...(this.self.cannot ? { cannot: this.self.cannot } : {}) };
+    const { at, error } = this.state.check ?? {};
+    const base = { own: own.name, past: this.state.past, ...(this.self.source ? {} : { check: { at, error } }), ...(this.self.cannot ? { cannot: this.self.cannot } : {}) };
     const back = r && !this.cantGoBack() ? { name: r.from.name, losesJobs: r.machines.some((m) => m.pool && m.step === "done") && this.losesJobs() } : undefined;
 
     // An update that is on, stopped or failed; or that ended, until something newer comes or a day has passed.
@@ -637,6 +706,8 @@ export class Updates {
         ...(r.stopping ? { stopping: true } : {}),
         ...(r.failed ? { failed: r.failed } : {}),
         ...(back ? { canGoBack: back } : {}),
+        // A way out of one that failed.
+        ...(r.state !== "done" && !r.back && n && !this.self.cannot && !same(n.commit, r.to.commit) ? { newer: versionName(n) } : {}),
         machines: [...r.machines.map((m) => ({ id: m.id, ...(m.pool ? { pool: true } : {}), step: m.step, version: has(m.id, m.pool), ...extras(m.id), ...(m.step === "finishing" && doing(m.id) ? { doing: doing(m.id) } : {}) })), ...rest],
       };
     }
@@ -652,8 +723,8 @@ export class Updates {
     return {
       ...base,
       phase: n && !this.self.cannot ? ("ready" as const) : ("current" as const),
-      ...(n ? { to: versionName(n), news: changesSince(this.self.version, this.releases.changes(n.id)) } : {}),
-      ...(!n && back ? { canGoBack: back } : {}),
+      ...(n ? { to: versionName(n), news: changesSince(this.self.version, "changes" in n ? n.changes : this.releases.changes(n.id)), ...("archives" in n ? {} : { download: true }) } : {}),
+      ...(back ? { canGoBack: back } : {}),
       ...(!n && this.releases.list().some((x) => x.complete && same(x.commit, this.self.version.commit)) ? { rest: true } : {}),
       machines,
     };

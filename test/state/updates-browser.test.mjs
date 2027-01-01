@@ -2,15 +2,16 @@
 // own restart, a machine that fails, stopping and going back. The machines are stand-ins (test/update-pool.mjs).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import { waitFor } from "../helpers.mjs";
 import { findBrowser, launchBrowser } from "../browser.mjs";
-import { NEW, OLD, pool } from "../update-pool.mjs";
+import { GitHub, NEW, OLD, pool } from "../update-pool.mjs";
 
 const browser = findBrowser(), skip = browser ? false : "no Chrome, Edge or Chromium on this machine";
 
 /** A pool and a browser on it. `shot(name)` saves pictures when MAISON_TEST_SHOTS names a folder. */
-const page = (fn) =>
+const page = (fn, o) =>
   pool(async (p) => {
     const b = await launchBrowser({ exe: browser, width: 1200, height: 900 });
     const until = (expr, what) => waitFor(() => b.eval(expr).catch(() => undefined), { timeoutMs: 20_000, what });
@@ -27,7 +28,7 @@ const page = (fn) =>
     } finally {
       await b.close();
     }
-  });
+  }, o);
 
 test("the main page says a new version is ready; every machine gets it while the page stays open; and goes back", { timeout: 90_000, skip }, () =>
   page(async (p, { b, heading, shows, click, focus, shot }) => {
@@ -151,3 +152,79 @@ test("a machine finishes its job first: the page says what it runs and offers to
     await shot("skipped");
     end();
   }));
+
+test("Check for updates: what it says while it looks and after; a release on GitHub is downloaded and installed; the switch", { timeout: 90_000, skip }, async () => {
+  const gh = await new GitHub().open();
+  try {
+    await page(async (p, { b, heading, shows, click, shot }) => {
+      gh.latest = OLD;
+      await b.open(`${p.co.url}/settings#updates`);
+      await heading("/^Maison is up to date$/");
+      await shows("/New versions Latest check Not checked yet Check for updates Check GitHub every hour/");
+      await click("Check for updates");
+      await shows("/Latest check [^.]+\\. No newer version\\./");
+      assert.equal(await b.eval(`document.querySelector("#toast").textContent`), "No newer version.");
+      assert.equal(await b.eval(`document.activeElement.textContent`), "Check for updates", "the focus stays");
+      await shot("github-none");
+
+      gh.wrong = { "release.json": { status: 503 } };
+      await click("Check for updates");
+      await shows("/Latest check GitHub answered with an error \\(503\\) [^.]+\\./");
+      await shot("github-error");
+
+      await click("Check GitHub every hour");
+      await shows("/until you choose to update\\. Off/");
+      assert.equal(JSON.parse(fs.readFileSync(path.join(p.home, "coordinator.json"), "utf8")).checkForUpdates, false);
+
+      gh.wrong = {};
+      gh.latest = NEW;
+      await click("Check for updates");
+      await heading("/^Maison 0\\.3\\.0 is available$/");
+      await shows("/Downloads it from GitHub first\\. What's new Something from GitHub\\./");
+      await shot("github-ready");
+      gh.wrong = { "maison-0.3.0.zip": { status: 404 } };
+      await click("Update");
+      await waitFor(() => b.eval(`document.querySelector("#toast").textContent === "Couldn't download Maison 0.3.0. GitHub answered with an error (404). Nothing was updated."`));
+      await shot("github-failed");
+      gh.wrong = {};
+      await click("Update");
+      await heading("/^Updated to 0\\.3\\.0$/");
+      await shot("github-done");
+    }, { release: false, looks: { github: gh.url } });
+  } finally {
+    gh.close();
+  }
+});
+
+test("a later release while an update has failed, and after one that went well", { timeout: 90_000, skip }, async () => {
+  const gh = await new GitHub().open(), next = { version: "0.4.0", commit: "ddddddd4444", builtAt: "2026-03-01T00:00:00.000Z" };
+  try {
+    await page(async (p, { b, heading, shows, click, shot }) => {
+      p.hub = () => ({ version: OLD, left: { ok: false, reason: "Maison's coordinator didn't start." } });
+      await b.open(`${p.co.url}/settings#updates`);
+      await click("Check for updates");
+      await click("Update");
+      await heading("/^Update failed on hub$/");
+      gh.latest = next;
+      await click("Check for updates");
+      await waitFor(() => b.eval(`document.querySelector("#toast").textContent === "Maison 0.4.0 is available."`));
+      await shot("github-instead");
+      p.hub = (id) => ({ version: id === "back" ? OLD : next });
+      await click("Update to 0.4.0 instead");
+      await heading("/^Updated to 0\\.4\\.0$/");
+      gh.latest = { version: "0.5.0", commit: "eeeeeee5555", builtAt: "2026-04-01T00:00:00.000Z" };
+      await click("Check for updates");
+      await heading("/^Maison 0\\.5\\.0 is available$/");
+      await shot("github-ready-back");
+      await click("Roll back to 0.2.0");
+      await shows("/Roll back to 0\\.2\\.0\\? .*Keep 0\\.4\\.0/");
+      await click("Roll back");
+      await waitFor(() => p.asked.includes("hub back"));
+      await p.until("ready");
+      await b.eval(`(() => { const f = document.querySelector("#find"); f.value = "github"; f.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+      await shows("/Check GitHub every hour/");
+    }, { release: false, looks: { github: gh.url } });
+  } finally {
+    gh.close();
+  }
+});

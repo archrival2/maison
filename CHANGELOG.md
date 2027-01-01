@@ -5,7 +5,15 @@ semantic versioning, with 0.x versions until 1.0.
 
 ## 0.3.6 (not released yet)
 
+New in this version:
+
+- Maison looks for a new version on GitHub every hour, and the dashboard tells you when there is one. "Update all
+  machines" then downloads and installs it. Nothing about your pool is sent, and you can turn the check off.
+- "Check for updates" in Settings, Updates looks for a new version at once.
+
 Fixed:
+
+- Settings, Updates didn't say what to do when a pool can't be updated from the dashboard.
 
 - Opening the dashboard from the icon replaced the owner's sign-in in that browser with the machine's, so the dashboard
   asked to "Sign in as the owner" again. The owner's sign-in now stays.

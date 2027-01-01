@@ -22,7 +22,7 @@ message that says so has an Undo. "Find a setting" searches the whole page. The 
   [the Access page](access.md#the-access-page).
 - **Backups**: a backup every night, with its folder, time and passphrase, and how the last one went. See
   [nightly backups](RUNBOOK.md#nightly-backups).
-- **Updates**: a new version of Maison, updating every machine with one button, and going back. See
+- **Updates**: checking for a new version of Maison, updating every machine with one button, and going back. See
   [updating](updating.md#update-every-machine-from-the-dashboard).
 - **Advanced**: size limits, the address and the port.
 - **Recent changes**: every change, with who made it and what it was before. Undo puts the old value back.

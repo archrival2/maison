@@ -112,6 +112,11 @@ line for each subject, with "Change" beside it:
 "Leave or remove Maison" at the bottom takes the machine out of the pool, or deletes Maison's data. After leaving, the
 dashboard shows the machine as offline until you remove it there.
 
+## New versions
+
+Maison checks GitHub for a new version every hour, and the dashboard tells you when there is one. It doesn't install
+anything by itself. [Updating and rolling back](updating.md) explains the update, and how to turn the check off.
+
 ## Add more machines
 
 Install Maison on the new machine and let it open setup there. [Add a second computer](how-to/add-a-computer.md) shows

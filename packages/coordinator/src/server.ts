@@ -35,7 +35,7 @@ import { log } from "./log.js";
 import { BackupError } from "./backup.js";
 import { Backups } from "./backups.js";
 import { UPKEEP } from "./store.js";
-import { UpdateError, Updates, type Self } from "./updates.js";
+import { UpdateError, Updates, type UpdatesOptions } from "./updates.js";
 import { Auth, SESSION_COOKIE, type Need, type Principal } from "./auth.js";
 import { Access, browserName } from "./access.js";
 import { Helpers } from "./helpers.js";
@@ -392,7 +392,7 @@ const API_HEADERS = { "x-content-type-options": "nosniff", "content-security-pol
 /** Over plain HTTP once HTTPS is on (outside the grace window), only these answer: to find the https address. */
 const PLAIN_OK = /^\/(healthz|api\/ca)$/;
 
-export function startServer(c: Coordinator, cfg: CoordinatorConfig, opts: { tls?: TlsFiles; configFile?: string; /** The data folder, for the nightly backup and the updates. */ home?: string; /** Tests: stand-ins for the updates. */ updates?: { self?: Self; tickMs?: number } } = {}) {
+export function startServer(c: Coordinator, cfg: CoordinatorConfig, opts: { tls?: TlsFiles; configFile?: string; /** The data folder, for the nightly backup and the updates. */ home?: string; /** Tests: stand-ins for the updates. */ updates?: Partial<UpdatesOptions> } = {}) {
   let tlsFiles = opts.tls;
   // Settings: coordinator.json through the dashboard, and each worker's worker.json over its connection.
   const clients = new Clients();
@@ -456,6 +456,7 @@ export function startServer(c: Coordinator, cfg: CoordinatorConfig, opts: { tls?
         ...opts.updates,
         dataOf: (id) => workerSettings.get(id)?.folders?.data,
         doing: (id, made) => views.doing(id, made),
+        looks: () => cfg.checkForUpdates !== false,
         backup: async () => (backups!.view().on ? backups!.run() : undefined),
       })
     : undefined;
@@ -734,15 +735,16 @@ export function startServer(c: Coordinator, cfg: CoordinatorConfig, opts: { tls?
           if (req.method === "POST") {
             const b = JSON.parse((await readBody(req, 4096)) || "{}");
             const by = `${who!.name} (${who!.kind})`;
-            if (b.do === "start") updates.start(by);
+            if (b.do === "start") await updates.start(by);
+            else if (b.do === "check") await updates.look();
             else if (b.do === "back") updates.back(by);
             else if (b.do === "stop") updates.stop();
             else if (b.do === "resume") updates.resume();
             else if (b.do === "retry") updates.retry();
             else if (b.do === "skip" && typeof b.machine === "string") updates.skip(b.machine);
             else if (b.do === "restart-extras" && typeof b.machine === "string") await updates.restartExtras(b.machine);
-            else return json(res, 400, { error: "do is start, stop, resume, retry, back, or skip or restart-extras with a machine" });
-            log.info(`update: ${b.do}${b.machine ? ` ${b.machine}` : ""} by ${by}`);
+            else return json(res, 400, { error: "do is check, start, stop, resume, retry, back, or skip or restart-extras with a machine" });
+            if (b.do !== "check") log.info(`update: ${b.do}${b.machine ? ` ${b.machine}` : ""} by ${by}`);
           }
           return json(res, 200, updates.view());
         } catch (e) {

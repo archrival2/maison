@@ -95,10 +95,8 @@ For each release:
    and puts them in a draft release with the version's CHANGELOG section as its notes.
    [Releases](releases.md#building-on-github) has the details.
 7. Try the draft's installers, then publish the draft on GitHub's Releases page.
-8. Add the release to the coordinator: download the draft's `release.json`, `.tar.gz` and `.zip` into a folder, then
-   run `maison update upload <folder>`. To build it yourself instead, see below.
-9. Update the machines in the dashboard, under Settings, Updates. For a machine that runs from
-   a checkout, see [update a checkout](checkout.md#update-a-checkout).
+8. In the dashboard, under Settings, Updates, choose "Check for updates", then update the machines. For a machine that
+   runs from a checkout, see [update a checkout](checkout.md#update-a-checkout).
 
 A database migration that has been released never changes: add a new one. `node scripts/release/history.mjs check`
 says if one has, and so does the upgrade test.

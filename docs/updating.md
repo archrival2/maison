@@ -13,8 +13,12 @@ a git checkout:
 
 ## Update every machine from the dashboard
 
-When a new version is in the pool, the dashboard says so. The line opens Settings, Updates, which shows what is new and
-where each machine stands. Choose "Update all machines", and the pool does the rest:
+Every hour, the pool looks at Maison's releases on GitHub. When there is a new one, the dashboard says so. The line
+opens Settings, Updates, which shows what is new and where each machine stands. "Check for updates" on that page looks
+at once.
+
+Choose "Update all machines", and the pool does the rest. It downloads the release first, unless the pool already
+has it. A file that doesn't match the release's checksum is refused, and then no machine is touched. After that:
 
 1. It makes a backup of itself: the database and the settings, in `<data>/before-update`. If nightly backups are on, it
    makes one of those too.
@@ -30,6 +34,8 @@ If the new version doesn't start on a machine, or the test job fails, that machi
 itself and the update stops there. The page shows the reason. You can try again, skip that machine, or roll
 every machine back.
 
+When an update has failed or is paused and a later version is out, the page offers to update to that one instead.
+
 "Roll back" on the same page takes every machine back to the version before, the pool's own last. Jobs and settings are
 kept.
 When the new version changed how the pool keeps its jobs, the page warns you first: the job list then goes back to how
@@ -44,9 +50,22 @@ for more than two minutes, the dashboard says so, and the page has a "Restart ex
 sessions too, and the page says when there are any. A helper that can't be restarted from the page
 is restarted when you sign out on that machine and back in.
 
-### Add a version to the pool
+### How the pool looks for new versions
 
-The pool doesn't look for new versions by itself. Whoever builds a release adds it with an owner key, from any machine:
+Only the machine that runs the pool asks GitHub. It reads one public file of the latest release, and sends nothing about
+your pool. GitHub sees your network's internet address, as it does when you open its pages. Your other machines get the
+new version from the pool.
+
+Nothing is downloaded or installed until you choose to update. To stop the hourly check, turn off "Check GitHub every
+hour" on the same page, or set `checkForUpdates` to `false` in `coordinator.json`. "Check for updates" still works then.
+
+A pool without internet access, or one that reaches it only through a proxy, can't look. The page says so, and nothing
+else changes: add new versions by hand. A pool that runs from a git checkout doesn't look either.
+
+### Add a version by hand
+
+For a build of your own, or a pool without internet access, add the version with an owner key, from any machine. This
+builds one and adds it:
 
 ```bash
 node scripts/release/build.mjs --indicators && node scripts/release/index.mjs release
