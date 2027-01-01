@@ -53,6 +53,7 @@ export const COORDINATOR_SETTINGS: Record<string, Def> = {
   maxBundleMB: { edit: "live" },
   scheduling: { edit: "live" },
   sessionHours: { edit: "live" },
+  checkForUpdates: { edit: "live" },
   llmConcurrency: { edit: "restart" },
   host: { edit: "restart" },
   port: { edit: "restart" },

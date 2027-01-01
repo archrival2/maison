@@ -43,6 +43,10 @@
       "minimum": 0.1,
       "maximum": 2160
     },
+    "checkForUpdates": {
+      "description": "Look for a new release of Maison on GitHub every hour, and say so on the dashboard (default true)",
+      "type": "boolean"
+    },
     "tls": {
       "description": "HTTPS: \"auto\" (the coordinator's own name-constrained CA and certificate, in <data>/config/tls; the default for new installs), \"off\" (plain HTTP, a trusted LAN), or your own {cert, key} files",
       "anyOf": [

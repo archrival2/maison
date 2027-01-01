@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { WebSocket } from "ws";
@@ -21,6 +22,34 @@ export function addRelease(home, v = NEW) {
   fs.writeFileSync(path.join(dir, "release.json"), JSON.stringify({ name: "maison", ...v, archives: [{ file, bytes: body.length, sha256: crypto.createHash("sha256").update(body).digest("hex") }], changes }));
 }
 
+/** Stands in for Maison's releases page on GitHub: what `latest` is, and what was asked of it. */
+export class GitHub {
+  latest = NEW;
+  asked = [];
+  /** Changes what one file's answer is: {status} or {body}. */
+  wrong = {};
+  async open() {
+    this.server = http.createServer((req, res) => {
+      this.asked.push({ url: req.url, headers: req.headers });
+      const v = this.latest, tag = `v${v.version}`, file = req.url.split("/").pop();
+      if (req.url === "/latest/download/release.json") return res.writeHead(302, { location: `/download/${tag}/release.json` }).end();
+      const bodies = Object.fromEntries(["tar.gz", "zip"].map((x) => [`maison-${v.version}.${x}`, Buffer.from(`${v.commit} ${x}`)]));
+      const archives = Object.entries(bodies).map(([f, b]) => ({ file: f, bytes: b.length, sha256: crypto.createHash("sha256").update(b).digest("hex") }));
+      const changes = [{ version: v.version, at: "2026-01-20T00:00:00Z", text: "Something from `GitHub`." }];
+      const body = { ...bodies, "release.json": JSON.stringify({ name: "maison", tag, ...v, archives, changes }) }[file], w = this.wrong[file] ?? {};
+      if (!req.url.startsWith(`/download/${tag}/`) || !body || w.status) return res.writeHead(w.status ?? 404).end("no");
+      res.writeHead(200).end(w.body ?? body);
+    });
+    await once(this.server.listen(0, "127.0.0.1"), "listening");
+    this.url = `http://127.0.0.1:${this.server.address().port}`;
+    return this;
+  }
+  close() {
+    this.server.closeAllConnections();
+    this.server.close();
+  }
+}
+
 /** A pool on one computer with its worker "hub", as versions of it come and go; and the machines beside it. */
 export class Pool {
   home = tmpDir("bm-updates-");
@@ -29,18 +58,22 @@ export class Pool {
   /** What the hub's update does, once asked: the version it comes back with, and the result it leaves. */
   hub = (id) => ({ version: id === "back" ? OLD : NEW });
   asked = [];
+  /** How it looks for releases. Nothing answers at this address, and no test lasts until the first look. */
+  looks = { github: "http://127.0.0.1:9" };
   schema = { schema: 999, copy: true };
 
   async open() {
     const pool = this;
     this.co = await startCoordinator({
       home: this.home,
-      cfg: { port: this.port ?? 0 }, // the same one after a restart, as a page open in a browser expects
+      cfg: { port: this.port ?? 0, ...this.cfg }, // the same one after a restart, as a page open in a browser expects
       updates: {
+        ...this.looks,
         tickMs: 20,
         extrasMs: 200,
         self: {
           version: this.own,
+          ...this.self,
           update: (id, archive) => (assert.ok(fs.existsSync(archive)), pool.restart("hub", id)),
           back: (restore) => ((pool.restored = restore), pool.restart("hub", "back")),
           result: () => { const r = pool.left; pool.left = undefined; return r; },
@@ -115,11 +148,13 @@ export class Pool {
     rmQuiet(this.home);
   }
 }
-export const pool = async (fn) => {
-  const p = await new Pool().open();
+export const pool = async (fn, { release = true, looks } = {}) => {
+  const p = new Pool();
+  if (looks) p.looks = looks;
+  await p.open();
   try {
     await p.add("hub");
-    addRelease(p.home);
+    if (release) addRelease(p.home);
     await fn(p);
   } finally {
     await p.close();

@@ -39,6 +39,7 @@ export const CoordinatorConfigFile = z.object({
   enrollmentToken: z.string().optional().describe("Token workers present to register (generated on first start)"),
   clientToken: z.string().optional().describe("Token the CLI and MCP clients present (generated on first start); works like an owner key until the switch-over to keys"),
   sessionHours: z.number().min(0.1).max(24 * 90).optional().describe("How long a browser stays signed in to the dashboard (default 720, 30 days)"),
+  checkForUpdates: z.boolean().optional().describe("Look for a new release of Maison on GitHub every hour, and say so on the dashboard (default true)"),
   tls: z
     .union([z.enum(["auto", "off"]), z.object({ cert: z.string().describe("PEM file: the certificate (and its chain)"), key: z.string().describe("PEM file: its private key") }).strict()])
     .optional()

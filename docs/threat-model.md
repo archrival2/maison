@@ -47,6 +47,10 @@ These are deliberate or not yet solved. Each says what to do instead.
 * **The enrollment token is shared.** Unless `legacyTokens` is `false`, anyone with the config file's
   `enrollmentToken` can join a machine that has no key of its own. Machines with their own keys can't be
   taken over with it.
+* **Updates trust Maison's releases on GitHub.** The checksums come from the same place as the files. They catch a
+  damaged download, but not a release put there by somebody who took over the project's GitHub account. Nothing is
+  installed until someone who may change the pool's settings chooses to update. What helps: check a release yourself
+  first, as [the install guide](install.md#check-a-download) shows.
 * **Auth off means open.** With `requireAuth: false`, anyone who can reach the port is the owner. That is only for a
   network where everyone is; turn keys on otherwise.
 * **Text from jobs and agents reaches AI clients.** Logs, test failures, session transcripts and plugin descriptions

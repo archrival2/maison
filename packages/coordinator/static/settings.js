@@ -61,6 +61,7 @@ const POOL = {
   aiSummaries: ["Explain failed jobs", onOff, false],
   aiSummaryWorkers: ["Preferred machine for explanations", (v) => v[0] ?? "any", []],
   sessionHours: ["Stay signed in for", hours, 720],
+  checkForUpdates: ["Check GitHub every hour", onOff, true],
   maxBundleMB: ["Maximum project size", size, 2048],
   artifactMaxMB: ["Maximum job file size", size, 500],
   artifactMinFreeMB: ["Minimum free space for the pool", size, 2048],
@@ -169,6 +170,7 @@ function pick(key, label, value, values, say, save) {
   const all = values.includes(value) ? values : [...values, value].sort((a, b) => a - b);
   return h("select", { "aria-label": label, "data-key": `p:${key}`, "data-value": String(value), onchange: (e) => save(all[e.currentTarget.selectedIndex]) }, all.map((v) => h("option", { value: String(v), selected: v === value }, say(v))));
 }
+const hourly = () => toggle("checkForUpdates", POOL.checkForUpdates[0], pool("checkForUpdates"), (yes) => savePool("checkForUpdates", yes));
 const poolPick = (key, values) => pick(key, POOL[key][0], pool(key), values, POOL[key][1], (v) => savePool(key, v));
 const poolRow = (key, sub, values) => row(key, POOL[key][0], sub, poolPick(key, values));
 function poolText(key, sub, read = (t) => t) {
@@ -439,10 +441,12 @@ function backupGroups() {
 // ---------- updates ----------
 let away = false;
 const updatesBody = () => updatesPage(data.updates, {
-  button, when, away, redraw: () => draw(),
+  button, when, away, redraw: () => draw(), say: toast,
+  hourly,
   send: async (body) => {
+    let did;
     try {
-      data.updates = await api("POST", "/api/updates", body);
+      did = data.updates = await api("POST", "/api/updates", body);
     } catch (e) {
       toast(e instanceof TypeError ? "Can't reach the pool. Try again in a moment." : e.message);
     }
@@ -451,6 +455,7 @@ const updatesBody = () => updatesPage(data.updates, {
     // The button that was pressed is gone: the heading says what happens now.
     if (on && !document.activeElement?.closest("main")) $("main h2").focus({ preventScroll: true });
     setTimeout(() => void follow(), 1000);
+    return did;
   },
 });
 /** While machines update, their steps are asked for more often than the rest of the settings. */
@@ -501,7 +506,7 @@ const PARTS = {
   ai: { nav: "Local AI", title: "Local AI", lead: "Use AI models that run on your own machines.", groups: aiGroups },
   access: { nav: "Access", title: "Access", lead: "Apps, browsers and machines that can use the pool.", groups: accessGroups },
   backups: { nav: "Backups", title: "Backups", lead: "Encrypted nightly backups of the pool.", groups: backupGroups },
-  updates: { nav: "Updates", title: "Updates", groups: () => [{ rows: [row("updates", "Update your machines", data.updates ? `Current version: ${data.updates.own}.` : "", button("Open", () => go("updates"), "Open Updates"))] }], body: updatesBody },
+  updates: { nav: "Updates", title: "Updates", groups: () => [{ rows: [row("updates", "Update your machines", data.updates ? `Current version: ${data.updates.own}.` : "", button("Open", () => go("updates"), "Open Updates")), data.updates?.check && row("checkForUpdates", POOL.checkForUpdates[0], "Nothing is downloaded or installed until you choose to update.", hourly())] }], body: updatesBody },
   advanced: { nav: "Advanced", title: "Advanced", lead: "Limits, network and the settings file.", groups: () => [
     { title: "Limits", rows: [
       poolRow("maxBundleMB", "", [512, 2048, 10240]),

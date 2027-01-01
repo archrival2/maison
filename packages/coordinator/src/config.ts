@@ -19,6 +19,7 @@ export interface CoordinatorConfig {
   clientToken: string;
   /** How long a dashboard sign-in lasts (hours, default 24). */
   sessionHours?: number;
+  checkForUpdates?: boolean;
   /** HTTPS: "auto", "off" or the owner's own files. An existing config without it stays on plain HTTP. */
   tls?: "auto" | "off" | { cert: string; key: string };
   /** Switch-over grace window end (ISO): plain HTTP and requests without keys still work until then. */
