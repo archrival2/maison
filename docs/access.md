@@ -141,6 +141,9 @@ On a machine that joined the pool, "Open the dashboard" in `maison setup` signs 
 which can run jobs and read results. To approve machines or change settings from there, choose "Sign in as the owner"
 at the top of the dashboard, and approve the code in a browser that is signed in as the owner.
 
+"Open dashboard" in the icon's menu does the same. A browser that is already signed in as the owner stays signed in as
+the owner.
+
 However it signed in, the browser holds an HttpOnly, SameSite=Strict cookie with the key's scopes. Scripts on the page
 can't read it and other sites can't send it. It lasts 30 days, which "Stay signed in for" in Settings
 (`sessionHours` in `coordinator.json`) changes. The [browser protection](#browser-protection) checks still apply to
